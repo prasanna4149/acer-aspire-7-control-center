@@ -313,8 +313,9 @@ impl Control {
         self.firmware.write(command).map_err(|e| e.to_string())
     }
 
-    /// Does nothing when the GPU already is as wanted. Windows asks for permission otherwise.
-    fn switch_gpu(&self, on: bool) -> Result<(), String> {
+    /// Does nothing when the GPU already is as wanted. Windows asks for permission otherwise, which
+    /// `may_ask` allows.
+    fn switch_gpu(&self, on: bool, may_ask: bool) -> Result<(), String> {
         if !self.known {
             return Err(Error::OtherLaptop.to_string());
         }
@@ -322,6 +323,9 @@ impl Control {
         // Before the wait, so that a key never waits for the answer to someone else's question.
         if as_wanted() {
             return Ok(());
+        }
+        if !may_ask {
+            return Err("switching the NVIDIA GPU needs your permission".into());
         }
         let _one = self.gpu_turn.lock().unwrap_or_else(PoisonError::into_inner);
         if as_wanted() {
@@ -349,7 +353,7 @@ impl Control {
     /// An `Ok` text is a warning: the laptop mode changed, something after it did not.
     pub fn power_mode(&self, mode: PowerMode) -> Result<Option<String>, String> {
         // First, so that a refused permission leaves the mode as it was.
-        self.switch_gpu(mode != PowerMode::PowerSaving)?;
+        self.switch_gpu(mode != PowerMode::PowerSaving, true)?;
         let _turn = self.turn();
         let result = self.send_mode(mode);
         // The laptop may have put its own curve back.
@@ -419,14 +423,14 @@ impl Control {
 
     /// Sets every part the profile has. All are tried, and every failure is reported.
     /// What needs permission comes late, so that the rest does not wait for the answer.
-    pub fn apply(&self, profile: &Profile) -> Result<(), String> {
+    pub fn apply(&self, profile: &Profile, may_ask: bool) -> Result<(), String> {
         let light = self.apply_light(profile);
         let screen = match profile.refresh_hz {
             Some(hz) if !self.sample => display::set_refresh_hz(hz),
             _ => Ok(()),
         };
         let gpu = match profile.power_mode {
-            Some(mode) => self.switch_gpu(mode != PowerMode::PowerSaving),
+            Some(mode) => self.switch_gpu(mode != PowerMode::PowerSaving, may_ask),
             None => Ok(()),
         };
         let _turn = self.turn();
@@ -649,7 +653,7 @@ pub fn set_power_mode(
 
 #[tauri::command(async)]
 pub fn turn_gpu_on(control: State<'_, Control>) -> Result<(), String> {
-    control.switch_gpu(true)
+    control.switch_gpu(true, true)
 }
 
 #[tauri::command(async)]
@@ -723,7 +727,7 @@ pub fn apply_profile(
     name: String,
 ) -> Result<(), String> {
     let config = control.config.get();
-    let result = control.apply(profiles::find(&config, &name).ok_or("this profile is gone")?);
+    let result = control.apply(profiles::find(&config, &name).ok_or("this profile is gone")?, true);
     tell(&app, result)
 }
 
@@ -1031,13 +1035,13 @@ mod tests {
     fn a_profile_sends_only_its_own_parts() {
         let (control, written) = control();
         let mut profile = Profile { name: "A".into(), ..Profile::default() };
-        control.apply(&profile).unwrap();
+        control.apply(&profile, true).unwrap();
         assert!(written.lock().unwrap().is_empty());
         profile.power_mode = Some(PowerMode::Performance);
         profile.fan_mode = Some(FanMode::Custom);
         profile.curve = Some(STRONG);
         profile.light.brightness = Some(Brightness::Two);
-        let _ = control.apply(&profile);
+        let _ = control.apply(&profile, true);
         let all = [
             Write::Brightness(Brightness::Two),
             Write::Backlight(true),
