@@ -3,8 +3,9 @@
 
 use super::{
     Block, Error, Firmware,
-    commands::{Query, Read},
+    commands::{Query, Read, Write},
 };
+use std::sync::{Arc, Mutex};
 
 // Recorded on 31 Dec 2026, docs/data/laptop. The rest of each block is zero.
 const SENSORS: [u8; 26] = [
@@ -15,14 +16,24 @@ const CAPABILITIES: [u8; 25] = [
     0x01, 0x00, 0x25, 0x00, 0x69, 0x04, 0x53, 0x00, 0x02, 0x70, 0x1c, 0x02, 0x00, 0x93, 0x08, 0x02,
     0x00, 0x00, 0x00, 0x40, 0x00, 0x08, 0x00, 0x00, 0x08,
 ];
+// Recorded fan table: the curve this laptop ships with.
+const FAN_CURVE: [u8; 32] = [
+    0x00, 0x00, 0x00, 0x00, 0xc8, 0x00, 0x00, 0xc8, 0x00, 0x00, 0xc8, 0x00, 0x02, 0x00, 0x08, 0x06,
+    0x2d, 0x47, 0x3c, 0x80, 0x50, 0xa8, 0x64, 0xff, 0x2d, 0x47, 0x3c, 0x94, 0x50, 0xa8, 0x63, 0xff,
+];
 const CHARGE_LIMIT: [u8; 3] = [0x01, 0x46, 0x50];
 
-pub struct Mock;
+#[derive(Default)]
+pub struct Mock {
+    /// The writes that would have reached the laptop.
+    pub written: Arc<Mutex<Vec<Write>>>,
+}
 
 impl Firmware for Mock {
     fn read(&self, command: Read) -> Result<Block, Error> {
         Ok(match command {
             Read::Sensors => block(&SENSORS),
+            Read::FanCurve => block(&FAN_CURVE),
         })
     }
 
@@ -31,6 +42,13 @@ impl Firmware for Mock {
             Query::Capabilities => block(&CAPABILITIES),
             Query::ChargeLimit => block(&CHARGE_LIMIT),
         })
+    }
+
+    fn write(&self, command: Write) -> Result<(), Error> {
+        if let Ok(mut written) = self.written.lock() {
+            written.push(command);
+        }
+        Ok(())
     }
 }
 

@@ -16,7 +16,7 @@ export interface GpuReadings {
   memory_total_mb: number;
 }
 
-export type Gpu = { state: 'asleep' } | { state: 'unknown' } | ({ state: 'awake' } & GpuReadings);
+export type Gpu = { state: 'asleep' } | { state: 'off' } | { state: 'unknown' } | ({ state: 'awake' } & GpuReadings);
 
 export interface Battery {
   level_pct: number;
@@ -39,6 +39,7 @@ export interface Live {
   charge_stop_pct: number | null;
   capabilities: { nvidia_off: boolean; gpu_switch: boolean } | null;
   old_app_running: boolean;
+  refresh_hz: number | null;
   /** True when the fan readings are recorded, not read from the laptop. */
   sample: boolean;
 }
@@ -60,8 +61,32 @@ export interface System {
     size_gb: number;
     health: { temp_c: number; wear_pct: number; healthy: boolean } | null;
   }[];
-  display: { width: number; height: number; refresh_hz: number; max_refresh_hz: number } | null;
+  display: { width: number; height: number; refresh_hz: number; rates: number[] } | null;
+}
+
+export type PowerMode = 'quiet' | 'power-saving' | 'performance' | 'entertainment';
+export type FanMode = 'automatic' | 'maximum' | 'custom';
+export interface CurvePoint {
+  temp_c: number;
+  duty_pct: number;
+}
+export interface FanCurve {
+  cpu: CurvePoint[];
+  gpu: CurvePoint[];
+}
+export interface Config {
+  theme: 'dark' | 'light' | 'windows' | null;
+  match_charger: boolean;
 }
 
 export const getLive = () => invoke<Live>('get_live');
 export const getSystem = () => invoke<System>('get_system');
+export const getConfig = () => invoke<Config>('get_config');
+export const setTheme = (theme: NonNullable<Config['theme']>) => invoke<void>('set_theme', { theme });
+/** Answers with a warning when the laptop mode changed but the Windows one did not. */
+export const setPowerMode = (mode: PowerMode) => invoke<string | null>('set_power_mode', { mode });
+export const turnGpuOn = () => invoke<void>('turn_gpu_on');
+export const setFanMode = (mode: FanMode) => invoke<void>('set_fan_mode', { mode });
+export const getFanCurve = () => invoke<FanCurve>('get_fan_curve');
+export const setRefreshRate = (hz: number) => invoke<void>('set_refresh_rate', { hz });
+export const setMatchCharger = (on: boolean) => invoke<void>('set_match_charger', { on });

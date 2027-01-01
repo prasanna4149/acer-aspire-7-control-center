@@ -1,8 +1,10 @@
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ConfirmGpuOff from './lib/components/ConfirmGpuOff.svelte';
   import Palette from './lib/components/Palette.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import TitleBar from './lib/components/TitleBar.svelte';
+  import { controls } from './lib/stores/controls.svelte';
   import { live } from './lib/stores/live.svelte';
   import { theme } from './lib/stores/theme.svelte';
   import { view } from './lib/stores/view.svelte';
@@ -30,6 +32,7 @@
 
   theme.start();
   live.start();
+  controls.start();
   view.focused = document.hasFocus();
   $effect(() => {
     document.documentElement.toggleAttribute('data-idle', !view.focused);
@@ -58,6 +61,7 @@
   {/if}
 </div>
 <Palette bind:this={palette} />
+<ConfirmGpuOff />
 
 <style>
   .body { display: grid; grid-template-columns: auto minmax(0, 1fr); height: calc(100% - var(--cap)); }

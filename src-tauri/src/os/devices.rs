@@ -6,9 +6,9 @@ use windows::{
     Win32::{
         Devices::{
             DeviceAndDriverInstallation::{
-                CM_GETIDLIST_FILTER_CLASS, CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW,
-                CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW, CM_LOCATE_DEVNODE_NORMAL,
-                CM_Locate_DevNodeW, CR_SUCCESS,
+                CM_GETIDLIST_FILTER_CLASS, CM_GETIDLIST_FILTER_ENUMERATOR,
+                CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW, CM_Get_Device_ID_List_SizeW,
+                CM_Get_Device_ID_ListW, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CR_SUCCESS,
             },
             Properties::{
                 DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_DriverVersion, DEVPKEY_Device_PowerData,
@@ -55,9 +55,25 @@ pub fn nvidia_is_awake() -> bool {
         == Some(POWER_ON)
 }
 
+pub fn nvidia_gpu() -> Option<String> {
+    display_ids().into_iter().find(|id| id.starts_with(NVIDIA))
+}
+
+/// "NVIDIA Platform Controllers and Framework", which Power Saving switches off with the GPU.
+pub fn nvidia_platform() -> Option<String> {
+    ids("ACPI", CM_GETIDLIST_FILTER_ENUMERATOR)
+        .into_iter()
+        .find(|id| id.starts_with("ACPI\\NVDA0820\\"))
+}
+
 fn display_ids() -> Vec<String> {
-    let class = HSTRING::from(DISPLAY_CLASS);
-    let flags = CM_GETIDLIST_FILTER_CLASS | CM_GETIDLIST_FILTER_PRESENT;
+    ids(DISPLAY_CLASS, CM_GETIDLIST_FILTER_CLASS)
+}
+
+/// The devices that are plugged in, including disabled ones.
+fn ids(filter: &str, kind: u32) -> Vec<String> {
+    let class = HSTRING::from(filter);
+    let flags = kind | CM_GETIDLIST_FILTER_PRESENT;
     let mut length = 0;
     // SAFETY: the buffer has the length the first call asked for.
     let buffer = unsafe {

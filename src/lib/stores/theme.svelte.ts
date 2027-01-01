@@ -1,3 +1,5 @@
+import { getConfig, setTheme } from '../ipc';
+
 export type Theme = 'dark' | 'light';
 export type ThemeChoice = Theme | 'windows';
 
@@ -13,7 +15,7 @@ class ThemeStore {
   #windowsIsLight = $state(false);
   readonly shown: Theme = $derived(this.choice === 'windows' ? (this.#windowsIsLight ? 'light' : 'dark') : this.choice);
 
-  // shortcut: kept in localStorage until config.json exists (phase 2)
+  /** The copy in localStorage shows at once; the saved settings then decide. */
   start(): void {
     const windows = matchMedia('(prefers-color-scheme: light)');
     this.#windowsIsLight = windows.matches;
@@ -21,10 +23,20 @@ class ThemeStore {
       this.#windowsIsLight = windows.matches;
       this.#apply();
     });
-    this.set(parseTheme(localStorage.getItem(KEY)));
+    this.#show(parseTheme(localStorage.getItem(KEY)));
+    getConfig().then(
+      ({ theme }) => (theme ? this.#show(theme) : this.set(this.choice)),
+      () => undefined,
+    );
   }
 
   set(choice: ThemeChoice): void {
+    this.#show(choice);
+    // If it cannot be saved, the local copy still holds it.
+    void setTheme(choice).catch(() => undefined);
+  }
+
+  #show(choice: ThemeChoice): void {
     this.choice = choice;
     localStorage.setItem(KEY, choice);
     this.#apply();

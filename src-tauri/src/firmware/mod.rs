@@ -6,7 +6,7 @@ pub mod mock;
 pub mod queue;
 pub mod real;
 
-use commands::{Query, Read};
+use commands::{Query, Read, Write};
 use std::fmt;
 
 /// Every reply is a block of this size.
@@ -32,8 +32,9 @@ impl fmt::Display for Error {
     }
 }
 
-/// Read-only for now. Writes are added in phase 2, each with a read-back.
+/// Power and fan mode cannot be read back: the command number in the reply is the only confirmation.
 pub trait Firmware {
     fn read(&self, command: Read) -> Result<Block, Error>;
     fn query(&self, function: Query) -> Result<Block, Error>;
+    fn write(&self, command: Write) -> Result<(), Error>;
 }

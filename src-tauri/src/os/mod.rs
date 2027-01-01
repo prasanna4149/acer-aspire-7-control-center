@@ -1,10 +1,13 @@
-//! Readings from Windows itself. Nothing here needs admin rights or changes a setting.
+//! Windows itself: readings, and the settings in `power` and `display`. Nothing here needs admin rights.
 
 pub mod battery;
 pub mod cpu;
 pub mod devices;
+pub mod display;
 pub mod drives;
 pub mod memory;
+pub mod nvidia_power;
+pub mod power;
 pub mod process;
 pub mod system;
 

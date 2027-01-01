@@ -48,14 +48,14 @@ the standard library, `windows` or a few lines of our own code cannot do the job
 - First Rust builds are slow.
 
 ## Budgets
-Measured on 31 Dec 2026 with the phase 1 release build. Memory is the private working set, the number Task Manager
+Measured on 31 Dec 2026 with the phase 1 release build; memory and CPU in front again on 1 Jan 2027 with phase 2. Memory is the private working set, the number Task Manager
 shows. CPU is a share of one of the 12 processor threads. "-" is not measured yet.
 
 | Item | Target | Measured |
 |---|---|---|
 | Memory in tray, no window | under 40 MB | - (no tray yet) |
-| Memory with window open | under 200 MB | 163 MB: our program 21, the web view the rest |
-| CPU, Home in front, fans turning | none set | 26 to 30% |
+| Memory with window open | under 200 MB | 171 to 176 MB in front, 155 MB behind (phase 1: 163 MB, our program 21, the web view the rest) |
+| CPU, Home in front, fans turning | none set | about 35% in Quiet mode (phase 1: 26 to 30%; the cause of the difference is not known) |
 | CPU, window behind others | none set | 3 to 4% |
 | CPU when idle in tray | under 0.5% | - |
 | Window open to usable | under 1 s | - |

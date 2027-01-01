@@ -2,7 +2,7 @@
   import Box from '@lucide/svelte/icons/box';
   import Copy from '@lucide/svelte/icons/copy';
   import Card from '../../lib/components/Card.svelte';
-  import { batteryHealth, chipName, wh } from '../../lib/format';
+  import { batteryHealth, chipName, gpuRest, wh } from '../../lib/format';
   import type { System } from '../../lib/ipc';
   import { live } from '../../lib/stores/live.svelte';
   import { isNvidia, memoryGb, system } from '../../lib/stores/system';
@@ -48,7 +48,7 @@
       <p>{strings.coresAndThreads(s.cpu.cores.reduce((a, b) => a + b, 0), s.cpu.threads)}</p>
       <ChipArt kind="cpu" cores={s.cpu.cores} />
     </Card>
-    <Card title={strings.graphics} dot="gpu" aside={now?.gpu?.state === 'asleep' ? strings.asleep : degrees(now?.fans?.gpu.temp_c)}>
+    <Card title={strings.graphics} dot="gpu" aside={gpuRest(now?.gpu) ?? degrees(now?.fans?.gpu.temp_c)}>
       <h2>{chipName(nvidia(s)?.name ?? '') || strings.noData}</h2>
       <p>{other(s) ? strings.alsoHas(other(s)!.name.replace(/\((R|TM)\)/gi, '')) : ''}</p>
       <ChipArt kind="gpu" />

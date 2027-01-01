@@ -1,7 +1,7 @@
 //! NVIDIA readings. Asking the driver keeps the GPU awake, so its power state is checked first,
 //! and an idle GPU is left alone for a while so that it can fall asleep.
 
-use crate::os::devices;
+use crate::os::{devices, nvidia_power};
 use nvml_wrapper::{
     Nvml,
     enum_wrappers::device::{Clock, TemperatureSensor},
@@ -18,6 +18,8 @@ const REST: Duration = Duration::from_secs(30);
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Gpu {
     Asleep,
+    /// Switched off by Power Saving.
+    Off,
     Awake(Readings),
     /// The driver gave no answer.
     Unknown,
@@ -46,7 +48,10 @@ impl Monitor {
     }
 
     pub fn poll(&mut self) -> Gpu {
-        if !devices::nvidia_is_awake() {
+        if nvidia_power::is_off() {
+            self.release();
+            self.last = Gpu::Off;
+        } else if !devices::nvidia_is_awake() {
             // Dropping the connection lets the GPU stay asleep.
             self.nvml = None;
             self.idle_reads = 0;
@@ -57,6 +62,13 @@ impl Monitor {
             self.next_read = Instant::now() + self.pause();
         }
         self.last.clone()
+    }
+
+    /// Closes the connection to the driver, which would stop the GPU being disabled.
+    pub fn release(&mut self) {
+        self.nvml = None;
+        self.idle_reads = 0;
+        self.next_read = Instant::now();
     }
 
     fn pause(&mut self) -> Duration {

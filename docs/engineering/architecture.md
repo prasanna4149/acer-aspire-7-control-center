@@ -27,7 +27,7 @@ src/                    Svelte UI
 src-tauri/src/
   firmware/             DLL loading, commands, decoding, mock
   gpu.rs                NVIDIA readings, without keeping the chip awake
-  os/                   Windows readings: processor, memory, drives, battery, display
+  os/                   Windows: processor, memory, drives, battery; sets the power mode and refresh rate
   live.rs               reads everything once a second and sends it to the window
   devices/              external mouse and keyboard (phase 6)
   events/               Fn key events
@@ -73,16 +73,20 @@ At start, after resume and after a charger change: apply the active profile agai
 keyboard light, refresh rate).
 
 ## Permissions
-Run as a normal user. Sensor reads and the keyboard writes worked without admin. Actions that need
-admin (touchpad or camera on/off) go to a small elevated helper, added only when that feature is built.
+Run as a normal user. Sensor reads, keyboard writes and the mode writes work without admin. Switching the
+NVIDIA GPU needs it: the app starts itself again as `--nvidia off|on`, Windows asks, and that copy does only
+the switch (`os/nvidia_power.rs`). It leaves `ok` or the error in `%APPDATA%\ControlCenter\nvidia.log`. The
+install folder is writable by the user, so another program could swap the file before the prompt. Acceptable for
+a personal build, not for a published one. Touchpad and camera switches (phase 4) will need the same.
 
 ## Vendor files
 The build copies `InsydeDCHU.dll` from `vendor/` next to the program, and into the installer. So the
 installer is for your own use too: do not publish it.
 
 ## Living with the old app
-`FnKey.exe` re-applies its own settings. If it is running, show a notice and offer to continue read-only.
+`FnKey.exe` re-applies its own settings. If it is running, say on the Modes and Cooling pages that it may change
+them back.
 
 ## Data
-`%APPDATA%\ControlCenter\config.json` (settings and profiles, with a `version` field) and `logs\`
-(rotated, no personal data).
+`%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`
+field; profiles later). Planned: `logs\` (rotated, no personal data).

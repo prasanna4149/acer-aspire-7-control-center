@@ -11,6 +11,7 @@
   import type { System } from '../../lib/ipc';
   import { live } from '../../lib/stores/live.svelte';
   import { memoryGb } from '../../lib/stores/system';
+  import { gpuRest } from '../../lib/format';
   import { theme } from '../../lib/stores/theme.svelte';
   import { view, type Part } from '../../lib/stores/view.svelte';
   import { strings } from '../../lib/strings';
@@ -44,7 +45,8 @@
   const part = $derived(view.part);
   const kind: Kind = $derived(part === 'cooling' ? 'cooling' : part === 'lighting' ? 'keyboard' : 'laptop');
   const fans = $derived(live.now?.fans ?? null);
-  const asleep = $derived(live.now?.gpu?.state === 'asleep');
+  const rest = $derived(gpuRest(live.now?.gpu));
+  const asleep = $derived(rest !== null);
   const battery = $derived(live.now?.battery ?? null);
   const heat = $derived(
     shown === 'thermal' && !part ? { cpu: fans?.cpu.temp_c ?? null, gpu: asleep ? null : (fans?.gpu.temp_c ?? null) } : null,
@@ -66,7 +68,7 @@
         { ...cpuFan, right: false, y: 0.16 },
         { ...gpuFan, right: true, y: 0.3 },
         { name: 'CPU', value: degrees(heat?.cpu), go: 'cpu', at: [128, 70, 1], right: false, y: 0.55, colour: '#ff8544' },
-        { name: 'GPU', value: asleep ? strings.asleep : degrees(heat?.gpu), go: 'gpu', at: [224, 70, 1], right: true, y: 0.7, colour: '#69c5ff' },
+        { name: 'GPU', value: rest ?? degrees(heat?.gpu), go: 'gpu', at: [224, 70, 1], right: true, y: 0.7, colour: '#69c5ff' },
       ];
     }
     if (shown === 'laptop') {

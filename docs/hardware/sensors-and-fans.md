@@ -52,4 +52,9 @@ and offer "back to Automatic".
 ## Fan mode: command `121` sub 1
 
 0 = Automatic, 1 = Maximum, 6 = Custom [log]. The old app offers only these three on this laptop (screenshot).
-Sub 14 (0-255) is the extra duty offset in Automatic [code].
+All three were written from the new app on 1 Jan 2027 [tested]: Maximum gave 100% duty and about 5,400 rpm,
+Automatic came back within 20 s, and Custom followed the stored CPU curve (44% at 56 °C).
+
+Sub 14 is the extra duty offset in Automatic in the old code, sent as `round(255 × percent)`. Here it is
+accepted but changes nothing: duty stayed at 28% with 40% and 100%, at rest and at full load, also after sending
+Automatic again (1 Jan 2027, old app running). The new app does not offer it.
