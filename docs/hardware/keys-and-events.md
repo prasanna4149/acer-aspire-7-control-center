@@ -30,6 +30,12 @@ To finish this table: press each remaining Fn key and read the code from the log
 `CCDCHUService` writes them and must keep running. Reading the log needs no admin. Any program can write
 to this log, so a code only ever starts something harmless.
 
+**The laptop reports keys only after it was asked to.** `GetDCHU_Data_Integer(70)` does that; it answers 8448 here. The
+laptop forgets it when it is switched off. The old app sent it at every start, and the Linux drivers for Clevo laptops know it as
+"set events enabled" (`0x46`). Tested on 1 January 2027: in two starts with only the new app no key was reported; 19 seconds
+after sending it once, Fn+3 and Caps Lock arrived. The app sends it at every start and after sleep, up to five times,
+2 seconds apart. To test keys, start the laptop **without** the old app: once it has run, the keys work for everyone.
+
 Without the service this is not solved: `CLEVO_EVENT` is not registered on this laptop (`clevomof.dll`
 is missing), and the installed service talks to `CLV0001` directly.
 

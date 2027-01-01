@@ -10,7 +10,7 @@ body:
     attributes:
       label: Version of Control Center
       description: At the bottom of the Settings page
-      placeholder: 0.2.1
+      placeholder: 0.2.2
     validations:
       required: true
   - type: input

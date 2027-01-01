@@ -18,15 +18,14 @@ tried here. [idea] = not checked yet.
 | F5 | **A command that timed out may still run later.** The app says "failed" after 5 s, but the request stays in the queue | Drop requests nobody waits for any more | [code] | S |
 | F6 | **Windows asks for permission at every NVIDIA switch.** That is also why Fn+3 skips Power saving, and a rule can bring up the question by itself | Ask once, and set up a Windows task that can only switch the GPU | [code] | M |
 | F7 | **Charts start empty.** Readings are kept by the window and are gone when it closes | Keep the history in the backend, also in the tray (see N3) | [code] | M |
-| F8 | **Fn keys did not work after a restart.** Installing 0.2.0 over an older version deleted "Start with Windows" and let the old app start again | **Done in 0.2.1.** An update keeps both, and the app puts a lost start-up entry back | [measured] | S |
+| F8 | **Fn keys did not work after a restart.** Installing 0.2.0 over an older version deleted "Start with Windows" and let the old app start again | **Done in 0.2.1 and 0.2.2.** The laptop also has to be asked to report its keys; only the old app did that. An update keeps both, and the app puts a lost start-up entry back | [measured] | S |
 | F9 | **After a restart in Power saving the NVIDIA GPU is on**, while the app shows Power saving | Say so, with a button. With F6 the app can switch it off by itself | [code] | S |
-| F10 | **Checks run only for a release.** A pull request from someone else is not tested | Run types, lint and tests on each pull request. No build and no release | [code] | S |
 | F11 | **Cost with the window in front:** 30 to 35% of one processor thread, measured in phases 2 and 3 | Measure the real app first. A hidden test browser with sample data gave only 6% for Home and Cooling, 1.5% of it our own code, though it is not certain that everything was moving there. If that holds, the cost is in the sensor read (about 55 ms a second) and in WebView2 painting without the GPU. Aim: under 15% | [measured] earlier, to be measured again | L |
 | F12 | The heat warning is off at first | Switch it on for new users | [measured] | S |
 | F13 | **Settings can be lost.** The file is replaced safely, but not forced to the disk, so a power cut can leave it empty. A file that cannot be read gives the defaults without a word; this also happens when an older version meets a newer file. The bad file is kept, a good one is not | Force it to the disk, keep the last good copy, use that one, and tell the user | [code] | S |
 | F14 | **No warning when temperatures cannot be read.** The heat check is skipped then, also with an own fan curve | After some failed reads in a row: say so, and go back to Automatic if an own curve is on | [code] | S |
 | F15 | **A rule that failed is not tried again** until the charger or battery level changes | Try once more after a short wait, but never repeat a question for permission | [code] | S |
-| F16 | **Rust packages are not checked for known security problems.** npm packages are: none found | `cargo audit` in the checks of F10 | [measured] | S |
+| F16 | **Rust packages are not checked for known security problems.** npm packages are: none found | `cargo audit` in the checks before a release | [measured] | S |
 
 ### Checked, and fine
 - **Text contrast:** all text colours reach at least 4.5 to 1 on cards, dark and light, apart from the two chart colours in light, which are not used for text.
@@ -113,7 +112,7 @@ The app should let the owner test this once.
 ## 4. Order
 | Phase | Content | Numbers |
 |---|---|---|
-| **7 Strong base** | Safe on any laptop, a log, no blocked controls, one permission | F1 to F6, F8 to F10, F12 to F16, N24, N28 |
+| **7 Strong base** | Safe on any laptop, a log, no blocked controls, one permission | F1 to F6, F8, F9, F12 to F16, N24, N28 |
 | **8 Power and battery** | The biggest visible step | N1 to N3, N9 to N12, F7, F11 |
 | **9 Automatic** | The app does the right thing by itself | N18 to N21, N23 |
 | **10 Fine tuning** | Cooler and quieter | N4 to N8 |

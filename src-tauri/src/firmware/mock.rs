@@ -3,9 +3,12 @@
 
 use super::{
     Block, Error, Firmware,
-    commands::{Query, Read, Write},
+    commands::{Query, REPORT_KEYS, Read, Write},
 };
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU8, Ordering},
+};
 
 // Recorded on 31 Dec 2026, docs/data/laptop. The rest of each block is zero.
 const SENSORS: [u8; 26] = [
@@ -41,6 +44,8 @@ pub struct Mock {
     curve: Mutex<Option<[u8; 8]>>,
     /// Acts like a laptop that does not keep a curve.
     pub drops_curve: bool,
+    /// How often the next calls to report the keys fail.
+    pub keys_fail: AtomicU8,
 }
 
 impl Firmware for Mock {
@@ -94,6 +99,12 @@ impl Firmware for Mock {
             written.push(command);
         }
         Ok(())
+    }
+
+    fn report_keys(&self) -> Result<(), Error> {
+        let left = self.keys_fail.load(Ordering::Relaxed);
+        self.keys_fail.store(left.saturating_sub(1), Ordering::Relaxed);
+        if left == 0 { Ok(()) } else { Err(Error::Rejected { command: REPORT_KEYS, code: -2 }) }
     }
 }
 

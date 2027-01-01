@@ -54,7 +54,8 @@ The new app should not use it.
 | 15, 16 | flag bits | 2, 0 |
 | 17 | low nibble: which power modes exist. Bit 7: Quiet Plus | 0, so no Quiet Plus |
 
-Other reads: `GetDCHU_Data_Integer(70)` = 8448, `(84)` = `0x80000002`, `(72)` = 72. [log]
+`GetDCHU_Data_Integer(70)` = 8448. **Not only a read: it makes the laptop report its keys**, see
+[keys-and-events.md](keys-and-events.md) [tested]. Other reads: `(84)` = `0x80000002`, `(72)` = 72. [log]
 
 The old code tests bits `0x40000000` (white-only keyboard light) and `0x08000000` (charging status)
 in value 82. Both are off here. The charge limit works through its own query, see [battery-charging.md](battery-charging.md).
