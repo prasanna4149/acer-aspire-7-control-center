@@ -65,22 +65,22 @@
     const keyboard = { name: strings.parts.lighting, value: strings.threeZones, go: 'lighting', colour: '#e8ecf8' } as const;
     if (shown === 'thermal') {
       return [
-        { ...cpuFan, right: false, y: 0.16 },
-        { ...gpuFan, right: true, y: 0.3 },
-        { name: 'CPU', value: degrees(heat?.cpu), go: 'cpu', at: [128, 70, 1], right: false, y: 0.55, colour: '#ff8544' },
+        { ...cpuFan, right: false, y: 0.3 },
+        { ...gpuFan, right: true, y: 0.36 },
+        { name: 'CPU', value: degrees(heat?.cpu), go: 'cpu', at: [128, 70, 1], right: false, y: 0.62, colour: '#ff8544' },
         { name: 'GPU', value: rest ?? degrees(heat?.gpu), go: 'gpu', at: [224, 70, 1], right: true, y: 0.7, colour: '#69c5ff' },
       ];
     }
     if (shown === 'laptop') {
       const hz = system?.display?.refresh_hz;
       return [
-        { name: strings.display, value: hz ? `${hz} Hz` : strings.noData, go: 'system', at: [350, -33, 131], right: true, y: 0.22, colour: '#ff8149' },
+        { name: strings.display, value: hz ? `${hz} Hz` : strings.noData, go: 'system', at: [350, -33, 131], right: true, y: 0.34, colour: '#ff8149' },
         { ...keyboard, at: [35, 90, 9], right: false, y: 0.56 },
       ];
     }
     return [
-      { ...keyboard, at: [19, 86, top], right: false, y: 0.156 },
-      { ...gpuFan, at: [321, 86, middle + 1], right: true, y: 0.426 },
+      { ...keyboard, at: [19, 86, top], right: false, y: 0.3 },
+      { ...gpuFan, at: [321, 86, middle + 1], right: true, y: 0.45 },
       { name: strings.parts.battery, value: battery ? `${battery.level_pct}%` : strings.noData, go: 'battery', at: [91, 182, 2], right: false, y: 0.785, colour: '#55dca7' },
       { name: strings.parts.memory, value: system ? `${memoryGb(system)} GB` : strings.noData, go: 'memory', at: [328, 99, 3], right: true, y: 0.82, colour: '#76bbff' },
     ];

@@ -18,6 +18,8 @@
   import TempCard from '../../lib/components/TempCard.svelte';
   import { PART_INFO } from '../../lib/components/pages';
   import type { System } from '../../lib/ipc';
+  import { MODES } from '../../lib/modes';
+  import { controls } from '../../lib/stores/controls.svelte';
   import { system as readSystem } from '../../lib/stores/system';
   import { PARTS, view } from '../../lib/stores/view.svelte';
   import { strings } from '../../lib/strings';
@@ -37,6 +39,8 @@
   let shown = $state<LaptopView>('exploded');
   let labels = $state(true);
   let expanded = $state(false);
+  /** The power mode, written large behind the laptop. */
+  const word = $derived(MODES.find((mode) => mode.id === controls.powerMode)?.name);
   let system = $state.raw<System | null>(null);
 
   // Without it the labels and part tables say "No data".
@@ -55,6 +59,7 @@
 <div class={['home', { expanded }]}>
   <section class="stage bench">
     <i class="platform" aria-hidden="true"></i>
+    {#if word && !view.part}{#key word}<b class="word" aria-hidden="true" style:--length={word.length}>{word}</b>{/key}{/if}
     <header>
       {#if view.part}
         <button class="icon-btn" aria-label={strings.backToLaptop} title={strings.backToLaptop} onclick={() => (view.part = null)}><ArrowLeft size={20} strokeWidth={1.75} /></button>
@@ -64,7 +69,7 @@
         <Segment label={strings.laptopView} options={VIEWS} value={shown} choose={(id) => (shown = id)} />
       {/if}
     </header>
-    <div class="scene"><LaptopModel {shown} {labels} {pose} {system} /></div>
+    <div class={['scene', { low: !view.part }]}><LaptopModel {shown} {labels} {pose} {system} /></div>
     <div class="tools">
       <span><MouseIcon size={16} strokeWidth={1.75} />{strings.dragToTurn}</span>
       <div class="bar">
@@ -119,9 +124,14 @@
   .name :global(svg) { margin-left: -4px; color: var(--muted); transition: translate var(--t-fast); }
   .name:hover :global(svg) { translate: 3px; color: var(--text); }
   h1 { line-height: 1.1; }
+  .name h1 { font-size: 20px; }
   h1 span { color: var(--accent); }
   .name em { font: 600 14px/1 var(--font-num); color: var(--muted); }
   .scene { position: absolute; inset: 0; }
+  /* The laptop stands in front of the lower edge of the word. */
+  .scene.low { top: clamp(64px, 11.5cqw, 124px); }
+  /* As wide as the stage for every mode: short names get more air. It leans like the logo and ends as an outline. */
+  .word { --air: max(0em, calc(6.1em / var(--length) - 0.51em)); position: absolute; top: 52px; left: 0; z-index: -1; width: 100%; font: 600 min(14.6cqw, calc(172cqw / var(--length)), 190px)/0.86 var(--font-num); letter-spacing: var(--air); text-indent: var(--air); text-align: center; text-transform: uppercase; white-space: nowrap; color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, var(--text)) 10%, var(--accent) 42%, transparent 88%); background-clip: text; -webkit-text-stroke: 1px color-mix(in srgb, var(--accent) 50%, transparent); transform: skewX(-8deg); animation: rise 420ms var(--ease); }
   .tools { position: relative; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; }
   .tools span { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .bar { position: absolute; left: 50%; translate: -50%; display: flex; align-items: center; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--lift); }
@@ -141,5 +151,6 @@
   aside { grid-area: 1 / 2 / 3; display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
   aside > :global(article:not(:only-child)) { flex: none; }
   @media (max-width: 1160px) { .tools span { display: none; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(28px) skewX(-8deg); } }
   @keyframes enter { from { opacity: 0.25; } }
 </style>
