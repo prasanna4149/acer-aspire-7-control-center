@@ -19,7 +19,7 @@ Principles:
 6. **Alive but calm.** Motion shows state: fans turn at their real speed, slowed down.
 
 ## 2. Colour
-Dark is the default. Light is a full second theme. "Follow the Windows theme" is a choice in Settings.
+The app follows the Windows theme until another is chosen in Settings. Light is a full second theme.
 All values live in `src/lib/styles/tokens.css`, with the same names as in the reference file.
 
 ### Surfaces and text

@@ -70,7 +70,8 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 - Now: level, model, stored energy, voltage, power, charge limit, 100 cells with the stop line, health against
   the original capacity.
 - Charging limits: Full charge, Recommended (70 to 80%), Custom with the allowed values. Values where the start is
-  not below the stop are disabled. The choice shown is read from the laptop. Opening Custom sends nothing.
+  not below the stop are disabled. The choice and the values shown are read from the
+  laptop. Choosing Custom only opens its values; nothing is sent until one of them is chosen.
 
 ## Devices
 - Now: models and facts of the Ant Esports GM320 mouse and MK1200 Mini keyboard. The app does not check yet if they are

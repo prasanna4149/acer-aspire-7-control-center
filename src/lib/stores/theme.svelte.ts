@@ -3,15 +3,15 @@ import { getConfig, setTheme } from '../ipc';
 export type Theme = 'dark' | 'light';
 export type ThemeChoice = Theme | 'windows';
 
-/** A saved choice wins; without one the app starts dark (docs/design/DESIGN.md). */
+/** A saved choice wins; without one the app follows Windows (docs/design/DESIGN.md). */
 export function parseTheme(saved: string | null): ThemeChoice {
-  return saved === 'light' || saved === 'windows' ? saved : 'dark';
+  return saved === 'light' || saved === 'dark' ? saved : 'windows';
 }
 
 const KEY = 'theme';
 
 class ThemeStore {
-  choice = $state<ThemeChoice>('dark');
+  choice = $state<ThemeChoice>('windows');
   #windowsIsLight = $state(false);
   readonly shown: Theme = $derived(this.choice === 'windows' ? (this.#windowsIsLight ? 'light' : 'dark') : this.choice);
 
@@ -22,6 +22,10 @@ class ThemeStore {
     windows.addEventListener('change', () => {
       this.#windowsIsLight = windows.matches;
       this.#apply();
+    });
+    // Another window changed it. The popup stays loaded for a minute, so it has to follow.
+    addEventListener('storage', ({ key, newValue }) => {
+      if (key === KEY) this.#show(parseTheme(newValue));
     });
     this.#show(parseTheme(localStorage.getItem(KEY)));
     this.load();

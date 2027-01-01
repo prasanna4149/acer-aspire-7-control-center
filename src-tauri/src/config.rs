@@ -160,6 +160,9 @@ pub fn parse_backup(text: &str) -> Result<Config, String> {
     if config.light.sleep_s.is_some_and(|s| (1..5).contains(&s)) {
         return Err(refused());
     }
+    if config.charge.is_some_and(|c| c.on && (c.start >= c.stop || c.stop > 100)) {
+        return Err(refused());
+    }
     profiles::check(&config)?;
     Ok(config)
 }
@@ -225,6 +228,7 @@ mod tests {
             r#"{"version":1,"power_mode":"turbo"}"#,
             r#"{"version":1,"light":{"sleep_s":3}}"#,
             r#"{"version":1,"light":{"brightness":9}}"#,
+            r#"{"version":1,"charge":{"on":true,"start":80,"stop":70}}"#,
             // Too slow when hot, in the curve itself and inside a profile.
             r#"{"version":1,"curve":{"cpu":[{"temp_c":60,"duty_pct":30},{"temp_c":80,"duty_pct":40}],"gpu":[{"temp_c":60,"duty_pct":58},{"temp_c":80,"duty_pct":66}]}}"#,
             r#"{"version":1,"profiles":[{"name":"A","curve":{"cpu":[{"temp_c":60,"duty_pct":50},{"temp_c":80,"duty_pct":66}],"gpu":[{"temp_c":60,"duty_pct":58},{"temp_c":80,"duty_pct":59}]}}]}"#,

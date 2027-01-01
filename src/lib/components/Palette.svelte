@@ -6,6 +6,7 @@
   import { PAGES, PART_INFO } from './pages';
 
   let dialog = $state<HTMLDialogElement>();
+  let list = $state<HTMLElement>();
   let query = $state('');
   let picked = $state(0);
 
@@ -33,6 +34,8 @@
     else return;
     e.preventDefault();
   }
+  // Keeps the marked line in sight while the arrow keys move it.
+  $effect(() => list?.querySelector(`#find-${picked}`)?.scrollIntoView({ block: 'nearest' }));
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); } }} />
@@ -41,13 +44,14 @@
 <dialog bind:this={dialog} aria-label={strings.find} onclick={(e) => e.target === dialog && dialog?.close()}>
   <label>
     <Search size={18} strokeWidth={1.75} />
-    <input bind:value={query} oninput={() => (picked = 0)} onkeydown={key} placeholder={strings.findHint} aria-label={strings.findHint} autocomplete="off" />
+    <input bind:value={query} oninput={() => (picked = 0)} onkeydown={key} placeholder={strings.findHint} aria-label={strings.findHint} autocomplete="off"
+      role="combobox" aria-expanded="true" aria-controls="find-list" aria-activedescendant={found.length ? `find-${picked}` : undefined} />
     <kbd>Esc</kbd>
   </label>
-  <div class="list">
+  <div class="list" bind:this={list} id="find-list" role="listbox" aria-label={strings.find}>
     {#each found as item, i (item.key)}
-      {#if item.group !== found[i - 1]?.group}<small>{item.group}</small>{/if}
-      <button class={{ picked: i === picked }} onclick={() => choose(item)}><item.Icon size={18} strokeWidth={1.75} />{item.name}<ChevronRight size={15} strokeWidth={1.75} /></button>
+      {#if item.group !== found[i - 1]?.group}<small role="presentation">{item.group}</small>{/if}
+      <button id="find-{i}" role="option" aria-selected={i === picked} class={{ picked: i === picked }} onclick={() => choose(item)}><item.Icon size={18} strokeWidth={1.75} />{item.name}<ChevronRight size={15} strokeWidth={1.75} /></button>
     {:else}<p>{strings.noMatch}</p>{/each}
   </div>
 </dialog>

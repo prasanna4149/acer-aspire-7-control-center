@@ -115,9 +115,18 @@ window in both themes.
 | 5 | Turning on "Follow the charger" changed the refresh rate although a rule sets it | the rule wins there too |
 | 5 | The profile list in the tray panel kept a choice that was cancelled | goes back to the one in use |
 | 5 | Screen readers were told every point goes from 0 to 100% | the range that is allowed |
+| 1 | In the search window, screen readers did not hear the marked line, and the arrow keys could move it out of sight | both work |
+| 2 | The warning before Power saving was not read out with its title; "Turn NVIDIA on" was only 28 px high | read out; 32 px |
+| 4 | A backup with a charge limit that starts above its stop was accepted | refused |
+| 4 | A file too big to be a backup was refused only after the question | refused at once |
+| 4 | A switch without a reading sounded "off" to screen readers; the mode popup was pale in the light theme | says "No data"; uses the theme's own colour |
+| 4 | A popup within a minute of the last one kept the old theme after a switch | follows at once |
+| 2 | Without a choice the app started dark, whatever Windows uses | follows the Windows theme, as the owner asked; a saved choice stays |
+| 5 | A profile with own colours but without their values left the colour editor on older ones | the editor shows the colours sent |
 
 Checked with 44 backend and 13 UI tests and on sample data in the release build. Not tried on the laptop: the GPU switch
-taking over a minute, and airplane mode after this change.
+taking over a minute, and airplane mode after this change. The Windows theme as default and the popup following a theme
+switch passed the type check and unit tests only; they were not tried in the running app.
 
 ## Facts corrected or learned
 - Command 14 answers 20 when it worked.

@@ -32,7 +32,8 @@ switching. Windows removes the camera while it is off. Not the same as `121` sub
 | 8 | Capability block, see Feature detection below |
 | 30 / 31 | Read / set the battery charge limit, see [battery-charging.md](battery-charging.md) [tested] |
 | 63 | One byte: keyboard breathing, see [keyboard-backlight.md](keyboard-backlight.md) [tested] |
-| 3, 10, 12, 21, 24, 25, 35, 39, 50, 62 | Seen in the log, meaning not worked out |
+| 21 | GPU mode, see below [tested] |
+| 3, 10, 12, 24, 25, 35, 39, 50, 62 | Seen in the log, meaning not worked out |
 | 22 | Takes one byte; meaning unknown |
 | 34 | One byte: 0 before the NVIDIA GPU is switched off, 1 when it is switched on again, see [power-modes.md](power-modes.md) [log]. Not the same as command 121 sub 34 |
 

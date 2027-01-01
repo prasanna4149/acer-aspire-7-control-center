@@ -423,12 +423,13 @@ impl Control {
         let _turn = self.turn();
         let now = self.config.get().light;
         // Parts the profile leaves alone are sent as they are, because the others depend on them.
+        let (colour, zones) = (parts.colour.or(now.colour), parts.zones.or(now.zones));
         let light = Light {
-            colour: parts.colour.or(now.colour),
-            zones: parts.zones.or(now.zones),
+            colour,
+            zones,
             brightness: parts.brightness.or(now.brightness),
             breathing: parts.breathing.or(now.breathing),
-            custom: parts.zones.filter(|_| parts.colour == Some(ColourName::Custom)).or(now.custom),
+            custom: if colour == Some(ColourName::Custom) { zones } else { now.custom },
             ..now
         };
         self.send_all(restore_writes(&Light { sleep_s: None, ..light.clone() }))?;

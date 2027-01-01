@@ -15,7 +15,7 @@
   <header><Zap size={17} strokeWidth={1.8} /><h2>{strings.powerMode}</h2>{#if live.now?.gpu?.state === 'off'}<button class="btn gpu" onclick={() => controls.turnGpuOn()}>{strings.turnGpuOn}</button>{/if}<span class={{ bad: controls.error }} role="status">{controls.error ?? (controls.powerMode ? '' : strings.modeUnknown)}</span><em><kbd>Fn</kbd> + <kbd>3</kbd></em></header>
   <div class="modes">
     {#each MODES as { id, name, Icon, colour }, i (id)}
-      <button aria-pressed={controls.powerMode === id} style:--mode={colour} onclick={() => controls.setPowerMode(id)}>
+      <button aria-pressed={controls.powerMode === id} onclick={() => controls.setPowerMode(id)}>
         <svg style:stroke={colour} viewBox="0 0 218 84" preserveAspectRatio="none" aria-hidden="true">{#each wave(i) as w (w.d)}<path d={w.d} opacity={w.opacity} />{/each}</svg>
         <Icon size={21} strokeWidth={1.7} />{name}
       </button>
@@ -29,7 +29,7 @@
   header > :global(svg) { color: var(--accent); }
   h2 { font-size: 16px; white-space: nowrap; }
   span { margin-left: 5px; font-size: 12px; color: var(--muted); }
-  .gpu { min-height: 28px; }
+  .gpu { min-height: 32px; }
   .bad { color: var(--crit); }
   em { margin-left: auto; font-style: normal; font-size: 10px; color: var(--muted); white-space: nowrap; }
   .modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1vw, 16px); }
