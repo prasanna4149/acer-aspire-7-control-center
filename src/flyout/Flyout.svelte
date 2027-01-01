@@ -14,12 +14,11 @@
 
   theme.start();
   live.start();
-  controls.start();
-  light.start();
   settings.start();
 
   const now = $derived(live.now);
   const profiles = $derived(settings.config?.profiles ?? []);
+  const inUse = $derived(profiles.find((p) => settings.inUse(p))?.name ?? '');
   const fans: FanMode[] = ['automatic', 'maximum', 'custom'];
   const temp = (t: number | undefined) => (t === undefined ? strings.noData : `${t} °C`);
 </script>
@@ -50,8 +49,10 @@
   {#if profiles.length}
     <div class="light">
       <span>{strings.profile}</span>
-      <select aria-label={strings.profile} value={profiles.find((p) => settings.inUse(p))?.name ?? ''} onchange={(e) => {
+      <select aria-label={strings.profile} value={inUse} onchange={(e) => {
         const profile = profiles.find((p) => p.name === e.currentTarget.value);
+        // The list follows what is in use, also after Cancel or a failure.
+        e.currentTarget.value = inUse;
         if (profile) void controls.applyProfile(profile);
       }}>
         <option value="" disabled hidden>{strings.chooseProfile}</option>

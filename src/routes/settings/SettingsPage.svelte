@@ -41,7 +41,7 @@
     write(async () => {
       await ipc.importSettings(text);
       message = strings.importedDone;
-      theme.start();
+      theme.load();
     });
   }
 </script>

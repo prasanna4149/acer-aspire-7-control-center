@@ -21,17 +21,19 @@ pub fn start(app: AppHandle) {
             thread::sleep(INTERVAL);
             let Some((plugged_in, level_pct)) = control.power_now() else { continue };
             let config = control.config.get();
+            let before = watch.source;
             let due = watch.step(&config.rules, plugged_in, level_pct);
+            // While the old app runs it would change everything back. The rule stays due until then.
+            if due && !control.sample && process::old_app_is_running() {
+                watch.source = before;
+                continue;
+            }
             if watch.source != config.source {
                 // Not saved only means that the next start may act once more.
                 let _ = control.config.update(|c| c.source = watch.source);
             }
             let profile = watch.source.filter(|_| due).and_then(|s| profiles::ruled(&config, s));
             let Some(profile) = profile else { continue };
-            // While the old app runs it would change everything back.
-            if !control.sample && process::old_app_is_running() {
-                continue;
-            }
             let popup = match control.apply(profile) {
                 Ok(()) => Popup::Profile { name: profile.name.clone() },
                 Err(text) => Popup::Failed { text: format!("{}: {text}", profile.name) },

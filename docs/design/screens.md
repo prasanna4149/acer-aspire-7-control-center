@@ -62,7 +62,7 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 
 ## Lighting
 - Now: colours Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour and Custom (one colour for each of the
-  three zones), brightness Off and 1 to 4, breathing, sleep timer (Off, 30 s, 1, 5, 15 min), "Restore colours at
+  three zones), brightness Off and 1 to 4, breathing Off or On (neither is marked until chosen), sleep timer (Off, 30 s, 1, 5, 15 min), "Restore colours at
   start-up". The models take the chosen colours, and are neutral white until one is chosen, because the laptop
   does not report it. The picture does not pulse while breathing.
 
@@ -83,7 +83,7 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 
 ## Settings
 - Now: dark and light theme, follow Windows, the four mode colours; start with Windows, keep running in the tray,
-  restore after sleep, old Control Center off; Fn lock, Windows key lock, swap; notifications and the warning above
+  restore after sleep or a charger change, old Control Center off; Fn lock, Windows key lock, swap; notifications and the warning above
   90 °C; export, import, logs folder and about.
 
 ## Tray flyout (phase 4, 390 px wide)

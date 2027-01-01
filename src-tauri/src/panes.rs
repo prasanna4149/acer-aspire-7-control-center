@@ -5,7 +5,7 @@
 use crate::firmware::commands::{Brightness, FanMode, PowerMode};
 use serde::Serialize;
 use std::{
-    sync::Mutex,
+    sync::{Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -76,6 +76,9 @@ pub struct Popups {
     /// Counts popups, so that only the newest one hides the window.
     count: Mutex<u64>,
     flyout_closed: Mutex<Option<Instant>>,
+    /// Held while a popup is shown. Two threads making the window at once left one of them without
+    /// it, and the other's popup stayed on the screen.
+    showing: Mutex<()>,
 }
 
 impl Popups {
@@ -164,6 +167,7 @@ fn place(window: &WebviewWindow, at: impl Fn((i32, i32), (i32, i32)) -> (i32, i3
 /// Shows a popup for a moment. It never takes the keyboard or the mouse.
 pub fn popup(app: &AppHandle, popup: Popup) {
     let popups = app.state::<Popups>();
+    let _one = popups.showing.lock().unwrap_or_else(PoisonError::into_inner);
     if let Ok(mut latest) = popups.latest.lock() {
         *latest = Some(popup.clone());
     }

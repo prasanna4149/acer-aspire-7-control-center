@@ -80,8 +80,10 @@ pub struct Control {
     /// The modes sent since the app started. The laptop reports neither.
     pub sent: Mutex<(Option<PowerMode>, Option<FanMode>)>,
     pub sample_switches: Mutex<SampleSwitches>,
-    /// Held while modes, curve and light are sent, so that two changes do not mix.
+    /// Held while modes, curve, light and key locks are sent, so that two changes do not mix.
     turn: Mutex<()>,
+    /// Held while the GPU is switched. Not `turn`: Windows may wait a minute for an answer.
+    gpu_turn: Mutex<()>,
 }
 
 impl Control {
@@ -95,6 +97,7 @@ impl Control {
             sent: Default::default(),
             sample_switches: Default::default(),
             turn: Default::default(),
+            gpu_turn: Default::default(),
         }
     }
 
@@ -137,6 +140,7 @@ impl Control {
 
     /// Changes one byte, sends all five back, and reads them again.
     fn set_key_lock(&self, lock: KeyLock, on: bool) -> Result<(), String> {
+        let _turn = self.turn();
         let mut bytes = self.key_locks()?.raw;
         let (index, value) = match lock {
             KeyLock::FnLock => (0, if on { 1 } else { 2 }),
@@ -197,10 +201,13 @@ impl Control {
             return self.sample_switch(|s| s.airplane = on);
         }
         let changed = radios::set_airplane(on, &self.config.get().radios_off)?;
-        if on && !changed.is_empty() {
-            self.config.update(|c| c.radios_off = changed)?;
+        match (on, changed.is_empty()) {
+            // Already on: what it turned off before still counts.
+            (true, true) => Ok(()),
+            (true, false) => self.config.update(|c| c.radios_off = changed),
+            // They are on again, so the next time starts afresh.
+            (false, _) => self.config.update(|c| c.radios_off.clear()),
         }
-        Ok(())
     }
 
     /// Puts the chosen settings back after a start, sleep or charger change. Never asks for
@@ -277,7 +284,13 @@ impl Control {
 
     /// Does nothing when the GPU already is as wanted. Windows asks for permission otherwise.
     fn switch_gpu(&self, on: bool) -> Result<(), String> {
-        if self.sample || nvidia_power::is_off() != on {
+        let as_wanted = || self.sample || nvidia_power::is_off() != on;
+        // Before the wait, so that a key never waits for the answer to someone else's question.
+        if as_wanted() {
+            return Ok(());
+        }
+        let _one = self.gpu_turn.lock().unwrap_or_else(PoisonError::into_inner);
+        if as_wanted() {
             return Ok(());
         }
         if !on {
@@ -305,7 +318,7 @@ impl Control {
             Some(fan) if result.is_ok() => self.send_fans(fan, self.config.get().curve),
             _ => Ok(()),
         };
-        Ok(result?.or(fans.err()))
+        Ok(joined([result?, fans.err()]))
     }
 
     fn send_mode(&self, mode: PowerMode) -> Result<Option<String>, String> {
@@ -365,7 +378,7 @@ impl Control {
         }
     }
 
-    /// Sets every part the profile has. All are tried, and the first failure is reported.
+    /// Sets every part the profile has. All are tried, and every failure is reported.
     /// What needs permission comes late, so that the rest does not wait for the answer.
     pub fn apply(&self, profile: &Profile) -> Result<(), String> {
         let light = self.apply_light(profile);
@@ -397,7 +410,9 @@ impl Control {
             None => Ok(()),
         };
         self.mark_changed();
-        light.and(screen).and(gpu).and(mode).and(fans)
+        // The fans first: they may have gone to Automatic, and a popup has little room.
+        let failed = [fans.err(), gpu.err(), mode.err(), light.err(), screen.err()];
+        joined(failed).map_or(Ok(()), Err)
     }
 
     fn apply_light(&self, profile: &Profile) -> Result<(), String> {
@@ -434,6 +449,7 @@ impl Control {
     }
 
     fn colour(&self, name: ColourName, zones: Zones) -> Result<(), String> {
+        let _turn = self.turn();
         let light = self.config.get().light;
         self.send_all(colour_writes(zones, light.brightness))?;
         self.config.update(|c| {
@@ -446,11 +462,13 @@ impl Control {
     }
 
     pub fn brightness(&self, level: Brightness) -> Result<(), String> {
+        let _turn = self.turn();
         self.send_all(brightness_writes(level))?;
         self.config.update(|c| c.light.brightness = Some(level))
     }
 
     fn breathing(&self, on: bool) -> Result<(), String> {
+        let _turn = self.turn();
         self.send(Write::Breathing(on))?;
         // Without this the keyboard keeps the last shade of the effect.
         let light = self.config.get().light;
@@ -465,6 +483,7 @@ impl Control {
         if (1..5).contains(&seconds) {
             return Err("the sleep timer needs at least 5 seconds".into());
         }
+        let _turn = self.turn();
         self.send(Write::LightSleep((seconds > 0).then_some(seconds)))?;
         if let Some(level) = self.config.get().light.brightness {
             self.send_all(brightness_writes(level))?;
@@ -505,6 +524,12 @@ impl Control {
         let _ = self.config.update(|c| c.charge = Some(ChargeChoice { on, start, stop }));
         Ok(read)
     }
+}
+
+/// All the messages there are, as one.
+fn joined(texts: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    let texts: Vec<_> = texts.into_iter().flatten().collect();
+    (!texts.is_empty()).then(|| texts.join(". "))
 }
 
 const ZONES: [Zone; 3] = [Zone::Left, Zone::Middle, Zone::Right];
@@ -679,7 +704,14 @@ pub fn set_refresh_rate(control: State<'_, Control>, hz: u32) -> Result<(), Stri
 pub fn set_match_charger(control: State<'_, Control>, on: bool) -> Result<(), String> {
     control.config.update(|c| c.match_charger = on)?;
     match battery::plugged_in() {
-        Some(plugged_in) if on && !control.sample => display::match_charger(plugged_in),
+        // A rule with a screen rate decides instead.
+        Some(plugged_in)
+            if on
+                && !control.sample
+                && !profiles::rules_screen(&control.config.get(), plugged_in) =>
+        {
+            display::match_charger(plugged_in)
+        }
         _ => Ok(()),
     }
 }
@@ -917,6 +949,18 @@ mod tests {
         assert_eq!(written.lock().unwrap().last(), Some(&Write::Fan(FanMode::Automatic)));
         let config = control.config.get();
         assert_eq!((config.fan_mode, config.curve), (Some(FanMode::Automatic), None));
+    }
+
+    #[test]
+    fn a_mode_change_reports_every_failure() {
+        let mut mock = Mock::default();
+        mock.drops_curve = true;
+        // No folder for settings, and the curve is not kept.
+        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true);
+        let _ = control.config.update(|c| c.curve = Some(STRONG));
+        control.remember(|s| s.1 = Some(FanMode::Custom));
+        let text = control.power_mode(PowerMode::Quiet).unwrap().unwrap();
+        assert!(text.contains("settings") && text.contains("Automatic"), "{text}");
     }
 
     #[test]

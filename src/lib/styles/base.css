@@ -17,6 +17,8 @@ button, input { font: inherit; letter-spacing: inherit; color: inherit; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: none; border: 0; cursor: pointer; transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast), transform var(--t-fast) var(--ease); }
 button:active:not(:disabled) { transform: scale(0.98); }
 button:disabled { cursor: default; }
+/* A change is on its way to the laptop */
+:root[data-busy] :is(button, select, input) { cursor: progress; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 svg { flex: none; }
 

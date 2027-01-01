@@ -340,6 +340,9 @@ mod tests {
         assert_eq!(run(&mut watch, &rules, &[(true, 19); 5]), [Source::Charger]);
         // Unplugged while still low: one rule, not two.
         assert_eq!(run(&mut watch, &rules, &[(false, 19); 9]), [Source::Low]);
+        // Put off, as while the old app runs: due again after the same wait.
+        watch.source = Some(Source::Charger);
+        assert_eq!(run(&mut watch, &rules, &[(false, 19); 9]), [Source::Low]);
         let without = Rules { low: None, ..rules };
         assert_eq!(without.source(false, 5, None), Source::Battery);
     }

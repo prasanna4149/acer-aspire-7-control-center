@@ -94,6 +94,31 @@ window in both themes.
 - **While a rule's profile sets the refresh rate, "Follow the charger" keeps out of it.**
 - **No new packages.** The chart is plain SVG.
 
+## 12. Fixed after the review of all phases
+| Phase | What was wrong | Now |
+|---|---|---|
+| 1 | After the window was minimised, the temperature chart drew a straight line over the time without readings | a gap of more than 10 s stays a gap |
+| 1 | CPU and GPU on the dials were hard to read in the light theme | darker, above 4.5:1 |
+| 2 | Power saving chosen before the first reading arrived skipped the warning | it asks unless the laptop is known not to have the switch |
+| 2 | A switch of the GPU that took over a minute was reported with an old reason; two at once could overlap | says that it takes longer; the old reason is removed first; one at a time |
+| 2 | A theme chosen while the settings were still loading was put back | the new choice stays |
+| 2 | A settings file that could not be read was lost at the next change | kept as `config.broken.json` |
+| 2 | Nothing showed that a change was on its way | the pointer shows it |
+| 3 | Breathing looked "off" before it was ever chosen | Off and On, with none marked until chosen |
+| 3 | Light changes could mix with those of a profile or of waking up | sent under the same lock |
+| 4 | Airplane mode could turn on a radio remembered from an earlier time | the list is emptied when it goes off |
+| 4 | Two popups at the same moment could leave one on the screen | made one after the other |
+| 4 | "Follow the charger" on the Modes page kept its old position after an import | all settings come from one reader, which also saves two requests per change |
+| 4 | "Restore settings after sleep" did not say that it covers the charger too | it does |
+| 5 | A rule that became due while the old app ran was lost | it waits until the old app is closed |
+| 5 | When the curve failed after a mode change, another warning could hide that the fans went to Automatic | every failure is reported, the fans first in a profile |
+| 5 | Turning on "Follow the charger" changed the refresh rate although a rule sets it | the rule wins there too |
+| 5 | The profile list in the tray panel kept a choice that was cancelled | goes back to the one in use |
+| 5 | Screen readers were told every point goes from 0 to 100% | the range that is allowed |
+
+Checked with 44 backend and 13 UI tests and on sample data in the release build. Not tried on the laptop: the GPU switch
+taking over a minute, and airplane mode after this change.
+
 ## Facts corrected or learned
 - Command 14 answers 20 when it worked.
 - The third fan, which this laptop does not have, gets `00 03 00 05` and a last slope of 40. The notes said zero.

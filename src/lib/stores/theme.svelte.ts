@@ -24,8 +24,18 @@ class ThemeStore {
       this.#apply();
     });
     this.#show(parseTheme(localStorage.getItem(KEY)));
+    this.load();
+  }
+
+  /** Takes over the saved choice, unless another was made meanwhile. */
+  load(): void {
+    const before = this.choice;
     getConfig().then(
-      ({ theme }) => (theme ? this.#show(theme) : this.set(this.choice)),
+      ({ theme }) => {
+        if (this.choice !== before) return;
+        if (theme) this.#show(theme);
+        else this.set(this.choice);
+      },
       () => undefined,
     );
   }

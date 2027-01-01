@@ -57,7 +57,12 @@
         {/each}
       </div>
       {#if live.now?.capabilities?.breathing}
-        <button class="switch" role="switch" aria-checked={light.now.breathing === true} onclick={() => light.setBreathing(light.now.breathing !== true)}>{strings.breathing}<i></i></button>
+        <span>{strings.breathing}</span>
+        <div class="segment" role="group" aria-label={strings.breathing}>
+          {#each [false, true] as on (on)}
+            <button aria-pressed={light.now.breathing === on} onclick={() => light.setBreathing(on)}>{on ? strings.on : strings.off}</button>
+          {/each}
+        </div>
       {/if}
       <span>{strings.sleepTimer}</span>
       <div class="segment" role="group" aria-label={strings.sleepTimer}>

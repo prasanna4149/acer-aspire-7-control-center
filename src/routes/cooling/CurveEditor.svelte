@@ -113,7 +113,7 @@
       {#each [0, 1] as const as index (index)}
         {const point = $derived(shown[fan][index])}
         <g role="slider" tabindex="0" aria-label={strings.handle(names[fan], index + 1)} aria-orientation="vertical"
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={point.duty_pct} aria-valuetext={strings.curveAt(point.temp_c, point.duty_pct)}
+          aria-valuemin={place(shown[fan], index, point.temp_c, 0)[index].duty_pct} aria-valuemax={place(shown[fan], index, point.temp_c, 100)[index].duty_pct} aria-valuenow={point.duty_pct} aria-valuetext={strings.curveAt(point.temp_c, point.duty_pct)}
           class={[fan, { held: dragging === index }]}
           onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragging = index; }}
           onpointermove={(e) => drag(index, e)} onlostpointercapture={() => (dragging = null)} onkeydown={(e) => key(index, e)}>
@@ -155,7 +155,7 @@
   .grid { stroke: var(--edge); stroke-width: 0.8; stroke-dasharray: 4 5; }
   .no { fill: color-mix(in srgb, var(--crit) 11%, transparent); stroke: color-mix(in srgb, var(--crit) 45%, transparent); stroke-width: 1; }
   .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; }
-  .line.other { opacity: 0.38; stroke-dasharray: 5 4; }
+  .line.other { opacity: 0.6; stroke-dasharray: 5 4; }
   .line.cpu { stroke: var(--cpu); }
   .line.gpu { stroke: var(--gpu); }
   .now { fill: var(--panel); stroke-width: 2; }

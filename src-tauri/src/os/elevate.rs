@@ -2,7 +2,7 @@
 
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_CANCELLED},
+        Foundation::{CloseHandle, ERROR_CANCELLED, WAIT_OBJECT_0},
         System::Threading::{GetExitCodeProcess, WaitForSingleObject},
         UI::{
             Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
@@ -37,10 +37,13 @@ pub fn run(arguments: &str) -> Result<u32, String> {
                 e.to_string()
             }
         })?;
-        WaitForSingleObject(info.hProcess, TIME_LIMIT_MS);
+        let waited = WaitForSingleObject(info.hProcess, TIME_LIMIT_MS);
         let mut code = u32::MAX;
         let read = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);
+        if waited != WAIT_OBJECT_0 {
+            return Err("this takes longer than a minute and may still finish by itself".into());
+        }
         read.map_err(|e| e.to_string())?;
         Ok(code)
     }

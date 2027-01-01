@@ -87,7 +87,8 @@ charge limit are read at start and after waking, and sent only if they differ. T
 
 The laptop forgets the fan curve, so Custom always means: curve first, then the mode. This happens in one place
 (`Control::send_fans`), which every button, key, profile and rule goes through, and again after every power mode
-change. Modes, curve and light are sent under one lock, so two changes never mix.
+change. Modes, curve, light and key locks are sent under one lock, so two changes never mix. Switching the NVIDIA GPU
+has a lock of its own, because Windows can wait a minute for the answer.
 
 ## Profiles and rules
 A profile is a copy of the choices: power mode, fan mode with its curve, light and refresh rate. What was never
@@ -96,7 +97,8 @@ chosen is empty and left alone. "In use" is worked out by comparing and never st
 `rules.rs` checks charger and battery level once a second, on its own thread, because a profile may open the
 Windows permission question and the keys have to keep working. A new source has to last 3 s. A rule acts only when
 the source changes, also if it changed while the app was closed; editing a rule does not act. Low battery lasts
-until the charger is back. Without permission the power mode stays, and the other parts are still set.
+until the charger is back. Without permission the power mode stays, and the other parts are still set. While the old
+app runs a due rule waits, and acts once the old app is closed.
 
 ## Permissions
 Run as a normal user. Sensor reads, keyboard writes and the mode writes work without admin. Switching the
@@ -120,4 +122,5 @@ if it still appears. Every vendor file stays in place and the vendor service kee
 `%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`
 field, fan curve, profiles and rules). With `CC_MOCK=1` it is `config-sample.json`, so nothing chosen there reaches the laptop.
 The keyboard light in it is sent again when the app opens, unless that is switched off or the old app runs.
+A settings file that cannot be read is kept as `config.broken.json`, and the app starts with the defaults.
 Settings can be exported to the Downloads folder and imported again; a bad file changes nothing.

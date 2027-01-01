@@ -177,10 +177,14 @@ impl Store {
         Self::at(folder.map(|f| f.join("ControlCenter").join(name)))
     }
 
-    /// A missing or broken file gives the defaults.
+    /// A missing or broken file gives the defaults. The next change writes over a broken one, so it is
+    /// kept next to it as `config.broken.json`.
     pub(crate) fn at(path: Option<PathBuf>) -> Self {
         let saved = path.as_ref().and_then(|p| fs::read(p).ok());
         let value = saved.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let (None, Some(path)) = (&value, path.as_ref().filter(|p| p.is_file())) {
+            let _ = fs::copy(path, path.with_extension("broken.json"));
+        }
         Self { path, value: Mutex::new(value.unwrap_or_default()) }
     }
 
@@ -188,6 +192,7 @@ impl Store {
         self.value.lock().map(|c| c.clone()).unwrap_or_default()
     }
 
+    /// After a failed save the change still holds until the app ends, because the laptop already has it.
     pub fn update(&self, change: impl FnOnce(&mut Config)) -> Result<(), String> {
         let mut config = self.value.lock().map_err(|_| "settings are locked")?;
         change(&mut config);
@@ -247,6 +252,7 @@ mod tests {
 
         fs::write(&path, "not json").unwrap();
         assert_eq!(Store::at(Some(path)).get(), Config::default());
+        assert_eq!(fs::read(folder.join("config.broken.json")).unwrap(), b"not json");
         fs::remove_dir_all(folder).unwrap();
     }
 }
