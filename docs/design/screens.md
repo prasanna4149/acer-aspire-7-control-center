@@ -56,16 +56,16 @@ airplane mode in place of Readings (4).
   "Apply", and "Reset" is always there.
 
 ## Lighting
-- Now: the keyboard model in neutral white.
-- Later (3): colours Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour and Custom (one colour for each
-  of the three zones), brightness Off and 1 to 4, breathing, sleep timer, restore at start-up. The model takes
-  the chosen colours.
+- Now: colours Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour and Custom (one colour for each of the
+  three zones), brightness Off and 1 to 4, breathing, sleep timer (Off, 30 s, 1, 5, 15 min), "Restore colours at
+  start-up". The models take the chosen colours, and are neutral white until one is chosen, because the laptop
+  does not report it. The picture does not pulse while breathing.
 
 ## Battery
 - Now: level, model, stored energy, voltage, power, charge limit, 100 cells with the stop line, health against
   the original capacity.
-- Later (3): Full charge, Recommended (70 to 80%), Custom with the allowed values. The start must be lower than the
-  stop, so values that break this cannot be picked.
+- Charging limits: Full charge, Recommended (70 to 80%), Custom with the allowed values. Values where the start is
+  not below the stop are disabled. The choice shown is read from the laptop. Opening Custom sends nothing.
 
 ## Devices
 - Now: models and facts of the Ant Esports GM320 mouse and MK1200 Mini keyboard. The app does not check yet if they are

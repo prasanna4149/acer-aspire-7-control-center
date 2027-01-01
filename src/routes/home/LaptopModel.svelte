@@ -2,13 +2,13 @@
   import { cubicOut } from 'svelte/easing';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import { untrack } from 'svelte';
-  import { NEUTRAL_LOOK } from '../../lib/art/models/look';
-  import { drawPart } from '../../lib/art/models/parts';
+    import { drawPart } from '../../lib/art/models/parts';
   import { FANS, camera, drawScene, movingArea, type Kind, type Layer } from '../../lib/art/models/scene';
   import type { Angles, Pose } from '../../lib/art/pose.svelte';
   import { Spin } from '../../lib/art/spin.svelte';
   import Turntable from '../../lib/art/Turntable.svelte';
   import type { System } from '../../lib/ipc';
+  import { light } from '../../lib/stores/light.svelte';
   import { live } from '../../lib/stores/live.svelte';
   import { memoryGb } from '../../lib/stores/system';
   import { gpuRest } from '../../lib/format';
@@ -109,7 +109,7 @@
     })?.[0];
   }
 
-  const still = $derived({ ...shape, look: { ...NEUTRAL_LOOK, gpuAwake: !asleep }, spin: { cpu: 0, gpu: 0 }, time: 0, lightTheme: theme.shown === 'light' });
+  const still = $derived({ ...shape, look: { ...light.look, gpuAwake: !asleep }, spin: { cpu: 0, gpu: 0 }, time: 0, lightTheme: theme.shown === 'light' });
   function draw(ctx: CanvasRenderingContext2D) {
     if (part && part !== 'cooling' && part !== 'lighting') return drawPart(ctx, part, pose.shot, battery?.level_pct);
     drawScene(ctx, cam, still, moving ? 'still' : undefined);

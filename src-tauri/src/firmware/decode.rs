@@ -57,15 +57,41 @@ pub struct Capabilities {
     pub nvidia_off: bool,
     /// The laptop has a switch between hybrid and NVIDIA-only graphics.
     pub gpu_switch: bool,
+    /// The keyboard light can breathe.
+    pub breathing: bool,
 }
 
 pub fn capabilities(block: &Block) -> Capabilities {
-    Capabilities { nvidia_off: block[19] & 0x40 != 0, gpu_switch: block[18] & 1 != 0 }
+    Capabilities {
+        nvidia_off: block[19] & 0x40 != 0,
+        gpu_switch: block[18] & 1 != 0,
+        breathing: block[24] & 0x08 != 0,
+    }
 }
 
-/// The percentage charging stops at, or `None` when the battery charges fully.
-pub fn charge_stop_pct(block: &Block) -> Option<u8> {
-    (block[0] == 1).then_some(block[2])
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ChargeLimit {
+    /// False means the battery charges to 100%.
+    pub on: bool,
+    pub start_pct: u8,
+    pub stop_pct: u8,
+    /// The values the laptop allows.
+    pub starts: Vec<u8>,
+    pub stops: Vec<u8>,
+}
+
+/// See docs/hardware/battery-charging.md. `None` when the laptop has no charge limit.
+pub fn charge_limit(block: &Block) -> Option<ChargeLimit> {
+    let allowed =
+        |from: usize| block[from..from + 16].iter().copied().filter(|&v| v != 0).collect();
+    let limit = ChargeLimit {
+        on: block[0] == 1,
+        start_pct: block[1],
+        stop_pct: block[2],
+        starts: allowed(16),
+        stops: allowed(32),
+    };
+    (!limit.starts.is_empty() && !limit.stops.is_empty()).then_some(limit)
 }
 
 /// The firmware reports the time per turn, so 0 means the fan is stopped.
@@ -119,8 +145,11 @@ mod tests {
     #[test]
     fn decodes_recorded_capabilities_and_charge_limit() {
         let caps = capabilities(&Mock::default().query(Query::Capabilities).unwrap());
-        assert_eq!(caps, Capabilities { nvidia_off: true, gpu_switch: false });
-        assert_eq!(charge_stop_pct(&Mock::default().query(Query::ChargeLimit).unwrap()), Some(80));
-        assert_eq!(charge_stop_pct(&[0; 256]), None);
+        assert_eq!(caps, Capabilities { nvidia_off: true, gpu_switch: false, breathing: true });
+        let limit = charge_limit(&Mock::default().query(Query::ChargeLimit).unwrap()).unwrap();
+        assert_eq!((limit.on, limit.start_pct, limit.stop_pct), (true, 70, 80));
+        assert_eq!(limit.starts, [40, 50, 60, 70, 80, 95]);
+        assert_eq!(limit.stops, [60, 70, 80, 90, 100]);
+        assert_eq!(charge_limit(&[0; 256]), None);
     }
 }

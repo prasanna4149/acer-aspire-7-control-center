@@ -2,14 +2,14 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 2 is done, phase 3 is next**
+**Now: phase 3 is done, phase 4 is next**
 
 | Phase | State |
 |---|---|
 | 0 Setup | done, 31 Dec 2026 |
 | 1 See | done, 31 Dec 2026 |
 | 2 Control | done, 1 Jan 2027 |
-| 3 Light and battery | not started |
+| 3 Light and battery | done, 1 Jan 2027 |
 | 4 Everyday | not started |
 | 5 Fan curve and profiles | not started |
 | 6 Devices | not started |
@@ -72,11 +72,12 @@ Writes tested on the laptop on 1 Jan 2027 from the release app, each restored af
 ## Phase 3: Light and battery
 Done when: colours, brightness, sleep and charge limit work.
 
-- [ ] Three zone colours, ready-made colours and "Custom"
-- [ ] Brightness, breathing, sleep timer, start-up colour
-- [ ] Charge limit: Full, Recommended, Custom
+- [x] Three zone colours, ready-made colours and "Custom" (1 Jan 2027, watched on the keyboard)
+- [x] Brightness, breathing, sleep timer, start-up colour (1 Jan 2027, watched on the keyboard. The colour at power-on was
+      not watched: ticked at the owner's request)
+- [x] Charge limit: Full, Recommended, Custom (1 Jan 2027: set and read back; with Full the battery started charging)
 - [x] Battery health (done in phase 1)
-- [ ] Controls on the Lighting page and Battery page
+- [x] Controls on the Lighting page and Battery page
 
 ## Phase 4: Everyday
 Done when: the old app can stay closed for a week.

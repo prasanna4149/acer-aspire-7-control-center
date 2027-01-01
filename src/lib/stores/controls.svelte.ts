@@ -23,7 +23,7 @@ class Controls {
     const closesPrograms = mode === 'power-saving' && live.now?.capabilities?.nvidia_off && live.now.gpu?.state !== 'off';
     this.asking = !!closesPrograms && !agreed;
     if (this.asking) return Promise.resolve();
-    return this.#write(async () => {
+    return this.write(async () => {
       this.error = await ipc.setPowerMode(mode);
       this.powerMode = mode;
       // The accent colour follows the mode (tokens.css).
@@ -32,30 +32,38 @@ class Controls {
   }
 
   turnGpuOn(): Promise<void> {
-    return this.#write(() => ipc.turnGpuOn());
+    return this.write(() => ipc.turnGpuOn());
   }
 
   setFanMode(mode: FanMode): Promise<void> {
-    return this.#write(async () => {
+    return this.write(async () => {
       await ipc.setFanMode(mode);
       this.fanMode = mode;
     });
   }
 
   setRefreshRate(hz: number): Promise<void> {
-    return this.#write(() => ipc.setRefreshRate(hz));
+    return this.write(() => ipc.setRefreshRate(hz));
   }
 
   setMatchCharger(on: boolean): Promise<void> {
-    return this.#write(async () => {
+    return this.write(async () => {
       // Saved first by the backend, so the switch is on even if the screen did not change.
       this.matchCharger = on;
       await ipc.setMatchCharger(on);
     });
   }
 
+  setChargeLimit(limit: [number, number] | null): Promise<void> {
+    return this.write(async () => {
+      const charge_limit = await ipc.setChargeLimit(limit);
+      // Shown at once; the live reading follows.
+      if (live.now) live.now = { ...live.now, charge_limit };
+    });
+  }
+
   /** One change at a time. The choice only moves when the write worked. */
-  async #write(action: () => Promise<void>): Promise<void> {
+  async write(action: () => Promise<void>): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     this.error = null;

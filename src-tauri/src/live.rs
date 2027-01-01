@@ -32,7 +32,7 @@ pub struct Live {
     gpu: Option<gpu::Gpu>,
     memory: Option<memory::Usage>,
     battery: Option<battery::Battery>,
-    charge_stop_pct: Option<u8>,
+    charge_limit: Option<decode::ChargeLimit>,
     capabilities: Option<decode::Capabilities>,
     old_app_running: bool,
     refresh_hz: Option<u32>,
@@ -89,9 +89,13 @@ pub fn start(app: AppHandle) {
                 let reply = firmware.query(Query::Capabilities).ok();
                 live.capabilities = reply.map(|block| decode::capabilities(&block));
             }
-            if round.is_multiple_of(SLOW_ROUNDS) {
+            // Read again at once after a change, so that an older reading does not undo the screen.
+            let limit_changed = control.limit_changed.swap(false, Ordering::Relaxed);
+            if limit_changed || round.is_multiple_of(SLOW_ROUNDS) {
                 let limit = firmware.query(Query::ChargeLimit).ok();
-                live.charge_stop_pct = limit.and_then(|block| decode::charge_stop_pct(&block));
+                live.charge_limit = limit.and_then(|block| decode::charge_limit(&block));
+            }
+            if round.is_multiple_of(SLOW_ROUNDS) {
                 live.old_app_running = process::old_app_is_running();
             }
             if let Ok(mut latest) = app.state::<Latest>().0.lock() {
