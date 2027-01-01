@@ -159,6 +159,8 @@ export const strings = {
   off: 'Off',
 
   temperatures: 'Temperatures',
+  heatAndFans: 'Heat and fans',
+  history: 'Temperature history',
   chartSpan: 'Time shown',
   minutes: (n: number) => `${n} min`,
   minutesAgo: (n: number) => `${n}m ago`,
@@ -252,6 +254,7 @@ export const strings = {
   keys: 'Keys',
   fnLock: 'Fn lock',
   winLock: 'Windows key lock',
+  airplaneShort: 'Airplane',
   winLockShort: 'Win lock',
   swapKeys: 'Swap Windows and Fn keys',
   keysNotWorking: "The Fn keys can't be watched, so they will not work in this app.",

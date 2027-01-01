@@ -1,12 +1,12 @@
 <script lang="ts">
   import CoolingModel from '../../lib/art/CoolingModel.svelte';
+  import Dial from '../../lib/art/Dial.svelte';
   import Rotor from '../../lib/art/Rotor.svelte';
   import Card from '../../lib/components/Card.svelte';
   import Meter from '../../lib/components/Meter.svelte';
   import Notice from '../../lib/components/Notice.svelte';
   import PageHead from '../../lib/components/PageHead.svelte';
   import Segment from '../../lib/components/Segment.svelte';
-  import Stat from '../../lib/components/Stat.svelte';
   import TempCard from '../../lib/components/TempCard.svelte';
   import { ghz, gpuRest } from '../../lib/format';
   import { controls } from '../../lib/stores/controls.svelte';
@@ -35,7 +35,7 @@
     {#each parts as { id, name, fan, temp, rest, load } (id)}
       <Card title={name} dot={id} aside={load ? `${load.load_pct}% · ${ghz(load.clock_mhz)}` : undefined}>
         <div class="part">
-          <Stat label={strings.temperature} value={rest ?? temp} unit={rest ? '' : '°C'} size={rest ? 28 : 44} />
+          <Dial kind={id} {temp} {rest} note="" />
           <Rotor kind={id} fan={fan ?? null} />
         </div>
         <div class="fan">
@@ -52,8 +52,9 @@
 <style>
   .grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: var(--gap); }
   .now { display: grid; gap: var(--gap); }
-  .part { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .fan { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px; margin-top: 12px; }
+  .part { --dial: 164px; --wheel: 104px; flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-items: center; gap: 12px; margin-top: 4px; }
+  .part > :global(.dial) { width: 100%; margin-bottom: -20px; }
+  .fan { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px; margin-top: 8px; }
   .fan > :global(div) { grid-column: span 2; }
   b { font: 600 20px/1 var(--font-num); font-variant-numeric: tabular-nums; }
   small { margin-left: 4px; font-size: 13px; color: var(--muted); }

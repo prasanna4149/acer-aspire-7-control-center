@@ -52,7 +52,7 @@
     shown === 'thermal' && !part ? { cpu: fans?.cpu.temp_c ?? null, gpu: asleep ? null : (fans?.gpu.temp_c ?? null) } : null,
   );
   const shape = $derived({ kind, spread: spread.current, heat });
-  const cam = $derived(camera(pose.shot, shape, labels && !part && pose.width > 530 ? 0.824 : 0.955));
+  const cam = $derived(camera(pose.shot, shape, labels && !part && pose.width > 530 ? (pose.width < 720 ? 0.7 : 0.8) : 0.9));
 
   const degrees = (t: number | null | undefined) => (t == null ? strings.noData : `${t} °C`);
   const rpm = (n: number | undefined) => (n === undefined ? strings.noData : strings.rpm(n));

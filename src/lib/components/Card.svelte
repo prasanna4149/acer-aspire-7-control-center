@@ -21,7 +21,7 @@
 </article>
 
 <style>
-  article { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--pad); border-radius: var(--round); background: var(--panel); box-shadow: var(--lift); }
+  article { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--pad); border-radius: var(--round); background: var(--card); box-shadow: var(--lift); }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
   h2 { display: flex; align-items: center; gap: 8px; }
   h2 :global(svg) { color: var(--muted); }

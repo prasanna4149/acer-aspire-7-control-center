@@ -5,10 +5,8 @@
   interface Props {
     history: Sample[];
     minutes: number;
-    /** Also write the temperatures beside the lines of the grid. */
-    scale?: boolean;
   }
-  let { history, minutes, scale = false }: Props = $props();
+  let { history, minutes }: Props = $props();
 
   let width = $state(240);
   let height = $state(90);
@@ -18,7 +16,7 @@
   const TOP = 6;
   const LOW = 30;
   const HIGH = 100;
-  const left = $derived(scale ? 34 : 2);
+  const left = 30;
   const span = $derived(minutes * 60_000);
   const end = $derived(history.at(-1)?.time ?? 0);
   const recent = $derived(history.filter((s) => s.time >= end - span));
@@ -57,7 +55,7 @@
     </defs>
     {#each [30, 50, 70, 90] as t (t)}
       <line class="grid" x1={left} x2={width} y1={y(t)} y2={y(t)} />
-      {#if scale}<text x="0" y={y(t) + 4}>{t}°</text>{/if}
+      <text x="0" y={y(t) + 4}>{t}°</text>
     {/each}
     {#each series as { kind, lines } (kind)}
       {#each lines as l, i (i)}

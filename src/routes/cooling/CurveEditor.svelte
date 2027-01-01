@@ -93,16 +93,20 @@
 {#if shown}
   <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
     <svg bind:this={svg} {width} {height} role="group" aria-label={strings.curveChart}>
+      <defs><linearGradient id="under" x2="0" y2="1"><stop stop-color="var(--{fan})" stop-opacity=".34" /><stop offset="1" stop-color="var(--{fan})" stop-opacity=".02" /></linearGradient>
+        <pattern id="slow" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><rect width="1.4" height="7" /></pattern></defs>
       {#each [0, 25, 50, 75, 100] as duty (duty)}
         <line class="grid" x1={LEFT} x2={width - RIGHT} y1={y(duty)} y2={y(duty)} /><text x={LEFT - 8} y={y(duty) + 4} text-anchor="end">{duty}%</text>
       {/each}
       {#each [40, 50, 60, 70, 80, 90, 100] as temp (temp)}
         <text x={x(temp)} y={height - 5} text-anchor={temp === 100 ? 'end' : 'middle'}>{temp} °C</text>
       {/each}
+      <path fill="url(#under)" d="{line(shown, fan)}L{x(100)} {y(0)}L{x(40)} {y(0)}Z" />
+      <path class="bare" d="{path([[HOT, 0], [HOT, lowest(HOT)], [100, lowest(100)], [100, 0]])}Z" />
       <path class="no" d="{path([[HOT, 0], [HOT, lowest(HOT)], [100, lowest(100)], [100, 0]])}Z" />
-      <text x={x(90)} y={y(8)} text-anchor="middle">{strings.tooSlow}</text>
-      <path class={['under', fan]} d="{line(shown, fan)}L{x(100)} {y(0)}L{x(40)} {y(0)}Z" />
+      <text class="slow" x={x(90)} y={y(8)} text-anchor="middle">{strings.tooSlow}</text>
       {#each FANS.filter((id) => id !== fan).concat(fan) as id (id)}
+        {#if id === fan}<path class={['halo', id]} d={line(shown, id)} />{/if}
         <path class={['line', id, { other: id !== fan }]} d={line(shown, id)} />
       {/each}
       {#each FANS as id (id)}
@@ -148,15 +152,18 @@
   .chart { position: relative; flex: 1; min-height: clamp(220px, 36vh, 420px); margin-top: 16px; }
   svg { position: absolute; inset: 0; display: block; overflow: visible; }
   text { font: 11px var(--font-body); fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .slow { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 6px; }
   .grid { stroke: var(--line); }
-  .no { fill: color-mix(in srgb, var(--crit) 12%, transparent); stroke: color-mix(in srgb, var(--crit) 45%, transparent); stroke-width: 1; }
+  .bare { fill: var(--panel); }
+  rect { fill: var(--crit); opacity: 0.45; }
+  .no { fill: url(#slow); stroke: color-mix(in srgb, var(--crit) 45%, transparent); stroke-width: 1; }
   .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
   .line.other { opacity: 0.5; stroke-width: 2; stroke-dasharray: 5 4; }
+  .halo { fill: none; stroke-width: 10; stroke-linejoin: round; opacity: 0.14; }
+  .halo.cpu { stroke: var(--cpu); }
+  .halo.gpu { stroke: var(--gpu); }
   .line.cpu { stroke: var(--cpu); }
   .line.gpu { stroke: var(--gpu); }
-  .under { opacity: 0.1; }
-  .under.cpu { fill: var(--cpu); }
-  .under.gpu { fill: var(--gpu); }
   .now { fill: var(--panel); stroke-width: 2; }
   .now.cpu { stroke: var(--cpu); }
   .now.gpu { stroke: var(--gpu); }

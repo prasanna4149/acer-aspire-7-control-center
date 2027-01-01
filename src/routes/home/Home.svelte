@@ -1,6 +1,5 @@
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Focus from '@lucide/svelte/icons/focus';
   import LaptopIcon from '@lucide/svelte/icons/laptop';
@@ -14,15 +13,11 @@
   import Thermometer from '@lucide/svelte/icons/thermometer';
   import { onMount } from 'svelte';
   import { Pose } from '../../lib/art/pose.svelte';
-  import Card from '../../lib/components/Card.svelte';
   import QuickControls from '../../lib/components/QuickControls.svelte';
-  import Meter from '../../lib/components/Meter.svelte';
   import Segment from '../../lib/components/Segment.svelte';
-  import Stat from '../../lib/components/Stat.svelte';
   import TempCard from '../../lib/components/TempCard.svelte';
   import { PART_INFO } from '../../lib/components/pages';
   import type { System } from '../../lib/ipc';
-  import { live } from '../../lib/stores/live.svelte';
   import { system as readSystem } from '../../lib/stores/system';
   import { PARTS, view } from '../../lib/stores/view.svelte';
   import { strings } from '../../lib/strings';
@@ -47,8 +42,6 @@
   // Without it the labels and part tables say "No data".
   onMount(() => void readSystem().then((s) => (system = s), () => undefined));
 
-  const FANS = [['cpu', strings.cpuFan], ['gpu', strings.gpuFan]] as const;
-  const fans = $derived(live.now?.fans);
 
   function escape(e: KeyboardEvent) {
     if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
@@ -61,6 +54,7 @@
 
 <div class={['home', { expanded }]}>
   <section class="stage bench">
+    <i class="platform" aria-hidden="true"></i>
     <header>
       {#if view.part}
         <button class="icon-btn" aria-label={strings.backToLaptop} title={strings.backToLaptop} onclick={() => (view.part = null)}><ArrowLeft size={20} strokeWidth={1.75} /></button>
@@ -101,14 +95,6 @@
         <PartPanel part={view.part} {system} />
       {:else}
         <TempCard />
-        <Card title={strings.fans}>
-          {#snippet aside()}<button class="icon-btn more" aria-label={strings.openPage(strings.titles.cooling)} title={strings.openPage(strings.titles.cooling)} onclick={() => view.open('cooling')}><ArrowUpRight size={18} strokeWidth={1.75} /></button>{/snippet}
-          <div class="fans">
-            {#each FANS as [id, name] (id)}
-              <div><Stat label={name} value={fans?.[id].fan_rpm.toLocaleString('en-US')} unit="rpm" /><Meter value={fans?.[id].duty_pct} tone="var(--{id})" /><em>{fans ? strings.dutyOf(fans[id].duty_pct) : ''}</em></div>
-            {/each}
-          </div>
-        </Card>
         <QuickControls />
       {/if}
     </aside>
@@ -116,12 +102,17 @@
 </div>
 
 <style>
-  .home { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(300px, 26vw, 400px); gap: var(--gap); min-height: 0; padding: 0 16px 16px 8px; animation: enter var(--t-entry) var(--ease); }
+  .home { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(308px, 27vw, 420px); gap: var(--gap); min-height: 0; padding: 0 16px 16px 8px; animation: enter var(--t-entry) var(--ease); }
   .expanded { grid-template: minmax(0, 1fr) / 1fr; }
-  .bench { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; border-radius: var(--round); }
-  /* Light from behind the laptop, in the colour of the mode. */
-  .bench::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 46% 44% at 50% 54%, color-mix(in srgb, var(--accent) 15%, transparent), transparent); }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 0 12px; }
+  /* The picture fills the whole stage; the controls lie on top of it. */
+  .bench { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; container-type: inline-size; }
+  /* A soft light from above and a round platform, in the colour of the mode. */
+  .bench::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 44% 52% at 50% 42%, color-mix(in srgb, var(--accent) 17%, transparent), transparent); }
+  .platform { position: absolute; left: 50%; bottom: 7%; z-index: -1; width: min(92cqw, 940px); aspect-ratio: 2.7; translate: -50%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 36%, transparent), color-mix(in srgb, var(--accent) 9%, transparent) 70%, transparent 99%); mask: linear-gradient(#0006, #000 70%); }
+  .platform::before, .platform::after { content: ''; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 50%; }
+  .platform::after { inset: 12%; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  header { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 0 12px; pointer-events: none; }
+  header > :global(*), .tools > * { pointer-events: auto; }
   header .part { margin-right: auto; }
   header .icon-btn { margin-left: -8px; }
   .name { gap: 12px; white-space: nowrap; }
@@ -130,8 +121,8 @@
   h1 { line-height: 1.1; }
   h1 span { color: var(--accent); }
   .name em { font: 600 14px/1 var(--font-num); color: var(--muted); }
-  .scene { position: relative; min-height: 0; }
-  .tools { position: relative; display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; }
+  .scene { position: absolute; inset: 0; }
+  .tools { position: relative; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; }
   .tools span { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .bar { position: absolute; left: 50%; translate: -50%; display: flex; align-items: center; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--lift); }
   .bar button { width: 32px; height: 32px; border-radius: 8px; color: var(--sub); }
@@ -142,18 +133,13 @@
   .bar i { width: 1px; height: 16px; margin: 0 4px; background: var(--edge); }
   .under { grid-row: 2; display: grid; gap: var(--gap); min-width: 0; }
   .parts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-  .parts button { --ink: color-mix(in srgb, var(--part) 84%, var(--text)); position: relative; flex-direction: column; gap: 8px; height: 80px; border-radius: var(--round); background: var(--panel); box-shadow: var(--lift); color: var(--sub); font-size: 13px; }
+  .parts button { --ink: color-mix(in srgb, var(--part) 84%, var(--text)); position: relative; flex-direction: column; gap: 8px; height: 80px; border-radius: var(--round); background: var(--card); box-shadow: var(--lift); color: var(--sub); font-size: 13px; }
   :global(:root[data-theme='light']) .parts button { --ink: color-mix(in srgb, var(--part) 54%, #000); }
   .parts button:hover { background: var(--raised); color: var(--text); }
   .parts button[aria-pressed='true'] { color: var(--text); background: color-mix(in srgb, var(--part) 14%, var(--panel)); }
   .parts button[aria-pressed='true'] :global(svg) { color: var(--ink); }
   aside { grid-area: 1 / 2 / 3; display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
   aside > :global(article:not(:only-child)) { flex: none; }
-  .more { width: 32px; height: 32px; margin: -4px -8px -4px 0; }
-  .fans { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 12px; }
-  .fans div { display: grid; gap: 8px; min-width: 0; }
-  .fans em { font-style: normal; font-size: 12px; line-height: 1.2; color: var(--muted); }
   @media (max-width: 1160px) { .tools span { display: none; } }
-  @media (max-height: 760px) { .fans em { display: none; } }
   @keyframes enter { from { opacity: 0.25; } }
 </style>
