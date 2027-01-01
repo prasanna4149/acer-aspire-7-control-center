@@ -126,7 +126,7 @@ window in both themes.
 
 Checked with 44 backend and 13 UI tests and on sample data in the release build. Not tried on the laptop: the GPU switch
 taking over a minute, and airplane mode after this change. The Windows theme as default and the popup following a theme
-switch passed the type check and unit tests only; they were not tried in the running app.
+switch were checked in the built app on sample data.
 
 ## Facts corrected or learned
 - Command 14 answers 20 when it worked.
