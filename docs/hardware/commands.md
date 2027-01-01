@@ -52,7 +52,7 @@ The new app should not use it.
 | 12 | 60 | 0 |
 | 13-14 | 16 | `0x0893` |
 | 15, 16 | flag bits | 2, 0 |
-| 17 | low nibble: which power modes exist | read at runtime |
+| 17 | low nibble: which power modes exist. Bit 7: Quiet Plus | 0, so no Quiet Plus |
 
 Other reads: `GetDCHU_Data_Integer(70)` = 8448, `(84)` = `0x80000002`, `(72)` = 72. [log]
 

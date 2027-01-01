@@ -15,7 +15,7 @@ Each phase ends with something usable. Do not start a phase before the previous 
 | 6 Devices | External mouse and keyboard | Reading is solid; writing only after a checked backup |
 
 ## Extra features, after phase 6
-These go beyond the old app or are its larger parts. Pick them one at a time.
+The full list, with fixes, sizes and an order, is in [next.md](next.md). The first ideas were:
 - Switch profile when a chosen program starts.
 - Global shortcuts for modes and light.
 - Temperature alerts and longer history.

@@ -47,13 +47,17 @@ Reading the GPU often can keep it awake and cost battery. Poll slowly on battery
 Use `mscms.dll`: `InstallColorProfileW`, `ColorProfileAddDisplayAssociation`, `ColorProfileSetDisplayDefaultAssociation`, `ColorProfileRemoveDisplayAssociation` (restore), `ColorProfileGetDisplayDefault`. The old app imports these. A calibrated profile for this panel has to come from somewhere else (for example your own colorimeter).
 
 ## Battery health
-Designed for 52,514 mWh, now holds 36,313 mWh: **about 69% of original** (cycle count reports 0,
+Designed for 52,514 mWh. It held 36,313 mWh on 31 December 2026 and 34,835 mWh on 1 January 2027: **about 66% of original** (cycle count reports 0,
 so the firmware does not track it).
+
+## CPU power
+Windows reports the power of the whole processor without a driver or admin rights: counter
+`\Energy Meter(RAPL_Package0_PKG)\Power`, in milliwatts. About 9 W with light use, 16 to 22 W under load. [tested]
 
 ## Not available, or not known
 | What | Why |
 |---|---|
-| CPU package power and per-core temperature | Needs a kernel driver |
+| Temperature of each CPU core | Needs a kernel driver |
 | CPU overclocking or undervolting | Locked chip |
 | GPU switching (MUX) | None found; the screen is wired to the Intel GPU |
 | Fn key events without the old service | Not worked out |
