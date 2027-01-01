@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { FanReading } from '../ipc';
-  import { strings } from '../strings';
   import { steps, turned } from './spin.svelte';
+  /** A fan that turns as fast as the real one, with its duty around it. */
   let { kind, fan }: { kind: 'cpu' | 'gpu'; fan: FanReading | null } = $props();
   const TICKS = 64;
   const turns = (n: number) => Array.from({ length: n }, (_, i) => (i * 360) / n);
@@ -13,8 +13,7 @@
   });
 </script>
 
-<div class={['rotor', kind]}>
-  <div class="wheel" aria-hidden="true">
+<div class={['wheel', kind]} aria-hidden="true">
     <svg viewBox="-66 -66 132 132">
       <defs>
         <linearGradient id="blade-{kind}" x2=".93" y2=".72"><stop stop-color="#353941" /><stop offset=".32" stop-color="#979ca5" /><stop offset=".53" stop-color="#5d636c" /><stop offset="1" stop-color="#232730" /></linearGradient>
@@ -35,24 +34,15 @@
       <circle r="19.3" fill="#0c0d11" />
       <circle r="17.6" fill="url(#cap-{kind})" stroke="#545760" />
     </svg>
-  </div>
-  <span>{kind === 'cpu' ? strings.cpuFan : strings.gpuFan}</span>
-  {#if fan}<strong>{fan.fan_rpm.toLocaleString('en-US')}<small>RPM</small></strong><em>{strings.dutyOf(fan.duty_pct)}</em>
-  {:else}<strong>{strings.noData}</strong>{/if}
 </div>
 
 <style>
-  .rotor { display: flex; flex-direction: column; align-items: center; min-width: 0; font-size: 11.5px; color: var(--sub); }
+  .wheel { position: relative; flex: none; width: var(--wheel, 96px); aspect-ratio: 1; }
   .cpu { --tone: var(--cpu); }
   .gpu { --tone: var(--gpu); }
-  .wheel { position: relative; height: clamp(65px, 11.4vh, 130px); aspect-ratio: 1; margin-bottom: 5px; }
   svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  svg:first-child { filter: drop-shadow(0 4px 5px var(--shade)); }
-  .tick { stroke: var(--rail); stroke-width: 2.35; stroke-linecap: round; transition: stroke var(--t-fast); }
+  .tick { stroke: var(--rail); stroke-width: 2.35; transition: stroke var(--t-fast); }
   .lit { stroke: var(--tone); }
   /* Own layer, so that turning it repaints nothing. */
   .blades { will-change: transform; }
-  strong { font: 700 19px/1.25 var(--font-title); letter-spacing: -0.04em; color: var(--text); font-variant-numeric: tabular-nums; }
-  small { margin-left: 5px; font: 10px var(--font-body); letter-spacing: 0.03em; color: var(--muted); }
-  em { font-style: normal; color: var(--muted); }
 </style>

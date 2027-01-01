@@ -105,11 +105,13 @@
 </article>
 
 <style>
-  article { --ink: color-mix(in srgb, var(--part) 84%, var(--text)); --row: 44px; flex: 1; display: flex; flex-direction: column; padding: clamp(14px, 1.6vw, 28px); border: 1px solid var(--line); border-radius: var(--round); background: linear-gradient(147deg, color-mix(in srgb, var(--part) 9%, transparent), transparent 36%), var(--panel); }
-  :global(:root[data-theme='light']) article { --ink: color-mix(in srgb, var(--part) 54%, #000); }
-  .kind { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; color: var(--ink); font: 13px var(--font-mono); }
-  h2 { font-size: clamp(18px, 1.6vw, 27px); }
-  .value { padding: clamp(20px, 4vh, 50px) 0; font: 700 clamp(28px, 2.9vw, 50px)/1.2 var(--font-title); letter-spacing: -0.046em; color: var(--ink); font-variant-numeric: tabular-nums; }
-  small { display: block; margin-top: 6px; font: 12px/1.5 var(--font-body); letter-spacing: 0; color: var(--sub); }
-  .btn { margin-top: 20px; }
+  article { --row: 40px; flex: 1; display: flex; flex-direction: column; min-height: 0; padding: var(--pad); border-radius: var(--round); background: radial-gradient(ellipse 90% 45% at 80% 0, color-mix(in srgb, var(--part) 14%, transparent), transparent), var(--panel); box-shadow: var(--lift); overflow: auto; }
+  .kind { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--sub); }
+  .kind :global(svg) { color: color-mix(in srgb, var(--part) 84%, var(--text)); }
+  :global(:root[data-theme='light']) .kind :global(svg) { color: color-mix(in srgb, var(--part) 54%, #000); }
+  h2 { font-size: 20px; }
+  .value { padding: clamp(16px, 4vh, 40px) 0; font: 600 44px/1 var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  small { display: block; margin-top: 8px; font: 12px/1.5 var(--font-body); color: var(--sub); white-space: normal; }
+  article > :global(dl) { flex: 1; max-height: 340px; }
+  .btn { flex: none; margin-top: auto; }
 </style>

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { DEFAULT_CURVE, FIRST, HOT, LAST, allowed, lowest, place } from '../../lib/curve';
+  import Card from '../../lib/components/Card.svelte';
+  import Segment from '../../lib/components/Segment.svelte';
   import * as ipc from '../../lib/ipc';
   import type { Curve } from '../../lib/ipc';
   import { controls } from '../../lib/stores/controls.svelte';
@@ -28,13 +30,13 @@
   let width = $state(600);
   let svg = $state<SVGSVGElement>();
   let dragging = $state<0 | 1 | null>(null);
-  const HEIGHT = 270;
+  let height = $state(300);
   const LEFT = 38;
   const RIGHT = 14;
   const TOP = 14;
   const BOTTOM = 24;
   const x = $derived((temp: number) => LEFT + ((Math.max(40, Math.min(100, temp)) - 40) / 60) * (width - LEFT - RIGHT));
-  const y = (duty: number) => TOP + (1 - duty / 100) * (HEIGHT - TOP - BOTTOM);
+  const y = $derived((duty: number) => TOP + (1 - duty / 100) * (height - TOP - BOTTOM));
   const path = (points: [number, number][]) => points.map(([t, d], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)} ${y(d).toFixed(1)}`).join('');
   const line = (curve: Curve, which: 'cpu' | 'gpu') =>
     path([[40, FIRST.duty_pct], ...[FIRST, ...curve[which], LAST].map((p): [number, number] => [p.temp_c, p.duty_pct])]);
@@ -49,7 +51,7 @@
     move(
       index,
       40 + ((event.clientX - box.left - LEFT) / (width - LEFT - RIGHT)) * 60,
-      (1 - (event.clientY - box.top - TOP) / (HEIGHT - TOP - BOTTOM)) * 100,
+      (1 - (event.clientY - box.top - TOP) / (height - TOP - BOTTOM)) * 100,
     );
   }
 
@@ -83,25 +85,23 @@
   }
 </script>
 
-<div class="top">
-  <h3>{strings.ownCurve}</h3>
-  <div class="segment" role="group" aria-label={strings.curveOf}>
-    {#each FANS as id (id)}<button aria-pressed={fan === id} onclick={() => (fan = id)}><i class={id}></i>{names[id]}</button>{/each}
-  </div>
-</div>
+{#snippet which()}<Segment label={strings.curveOf} options={FANS.map((id) => ({ id, name: names[id], dot: id }))} value={fan} choose={(id) => (fan = id)} />{/snippet}
+
+<Card title={strings.ownCurve} aside={which}>
 <p>{strings.curveWhy}</p>
 
 {#if shown}
-  <div class="chart" bind:clientWidth={width}>
-    <svg bind:this={svg} {width} height={HEIGHT} role="group" aria-label={strings.curveChart}>
+  <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
+    <svg bind:this={svg} {width} {height} role="group" aria-label={strings.curveChart}>
       {#each [0, 25, 50, 75, 100] as duty (duty)}
         <line class="grid" x1={LEFT} x2={width - RIGHT} y1={y(duty)} y2={y(duty)} /><text x={LEFT - 8} y={y(duty) + 4} text-anchor="end">{duty}%</text>
       {/each}
       {#each [40, 50, 60, 70, 80, 90, 100] as temp (temp)}
-        <text x={x(temp)} y={HEIGHT - 5} text-anchor={temp === 100 ? 'end' : 'middle'}>{temp} °C</text>
+        <text x={x(temp)} y={height - 5} text-anchor={temp === 100 ? 'end' : 'middle'}>{temp} °C</text>
       {/each}
       <path class="no" d="{path([[HOT, 0], [HOT, lowest(HOT)], [100, lowest(100)], [100, 0]])}Z" />
       <text x={x(90)} y={y(8)} text-anchor="middle">{strings.tooSlow}</text>
+      <path class={['under', fan]} d="{line(shown, fan)}L{x(100)} {y(0)}L{x(40)} {y(0)}Z" />
       {#each FANS.filter((id) => id !== fan).concat(fan) as id (id)}
         <path class={['line', id, { other: id !== fan }]} d={line(shown, id)} />
       {/each}
@@ -118,8 +118,8 @@
           onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragging = index; }}
           onpointermove={(e) => drag(index, e)} onlostpointercapture={() => (dragging = null)} onkeydown={(e) => key(index, e)}>
           <circle class="reach" cx={x(point.temp_c)} cy={y(point.duty_pct)} r="18" />
-          <circle class="dot" cx={x(point.temp_c)} cy={y(point.duty_pct)} r="7.5" />
-          <text class="value" x={x(point.temp_c)} y={y(point.duty_pct) - 15} text-anchor="middle">{strings.curveAt(point.temp_c, point.duty_pct)}</text>
+          <circle class="dot" cx={x(point.temp_c)} cy={y(point.duty_pct)} r="8" />
+          <text class="value" x={x(point.temp_c)} y={y(point.duty_pct) - 17} text-anchor="middle">{strings.curveAt(point.temp_c, point.duty_pct)}</text>
         </g>
       {/each}
     </svg>
@@ -128,8 +128,8 @@
     {#each [0, 1] as const as index (index)}
       <fieldset>
         <legend>{strings.point(index + 1)}</legend>
-        <label><input type="number" aria-label={strings.pointTemp(index + 1)} value={shown[fan][index].temp_c} onchange={(e) => typed(index, 'temp_c', e.currentTarget)} />°C</label>
-        <label><input type="number" aria-label={strings.pointDuty(index + 1)} value={shown[fan][index].duty_pct} onchange={(e) => typed(index, 'duty_pct', e.currentTarget)} />%</label>
+        <label><input class="field" type="number" aria-label={strings.pointTemp(index + 1)} value={shown[fan][index].temp_c} onchange={(e) => typed(index, 'temp_c', e.currentTarget)} />°C</label>
+        <label><input class="field" type="number" aria-label={strings.pointDuty(index + 1)} value={shown[fan][index].duty_pct} onchange={(e) => typed(index, 'duty_pct', e.currentTarget)} />%</label>
       </fieldset>
     {/each}
     <div class="actions">
@@ -141,23 +141,22 @@
   </div>
   <p>{strings.curveLimits}</p>
 {:else if failed}<p>{strings.curveFailed}</p>{/if}
+</Card>
 
 <style>
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
-  h3 { font-size: 15px; }
-  p { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
-  .segment i { width: 7px; height: 7px; border-radius: 50%; }
-  i.cpu { background: var(--cpu); }
-  i.gpu { background: var(--gpu); }
-  .chart { position: relative; height: 270px; margin-top: 12px; }
+  p { margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .chart { position: relative; flex: 1; min-height: clamp(220px, 36vh, 420px); margin-top: 16px; }
   svg { position: absolute; inset: 0; display: block; overflow: visible; }
-  text { font: 10.5px var(--font-body); fill: var(--muted); font-variant-numeric: tabular-nums; }
-  .grid { stroke: var(--edge); stroke-width: 0.8; stroke-dasharray: 4 5; }
-  .no { fill: color-mix(in srgb, var(--crit) 11%, transparent); stroke: color-mix(in srgb, var(--crit) 45%, transparent); stroke-width: 1; }
-  .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; }
-  .line.other { opacity: 0.6; stroke-dasharray: 5 4; }
+  text { font: 11px var(--font-body); fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .grid { stroke: var(--line); }
+  .no { fill: color-mix(in srgb, var(--crit) 12%, transparent); stroke: color-mix(in srgb, var(--crit) 45%, transparent); stroke-width: 1; }
+  .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+  .line.other { opacity: 0.5; stroke-width: 2; stroke-dasharray: 5 4; }
   .line.cpu { stroke: var(--cpu); }
   .line.gpu { stroke: var(--gpu); }
+  .under { opacity: 0.1; }
+  .under.cpu { fill: var(--cpu); }
+  .under.gpu { fill: var(--gpu); }
   .now { fill: var(--panel); stroke-width: 2; }
   .now.cpu { stroke: var(--cpu); }
   .now.gpu { stroke: var(--gpu); }
@@ -166,16 +165,15 @@
   g { cursor: grab; touch-action: none; outline: none; }
   g.held { cursor: grabbing; }
   .reach { fill: transparent; }
-  .dot { stroke: var(--panel); stroke-width: 2; }
-  g:hover .reach, g.held .reach { fill: color-mix(in srgb, var(--text) 9%, transparent); }
+  .dot { stroke: var(--panel); stroke-width: 3; }
+  g:hover .reach, g.held .reach { fill: color-mix(in srgb, var(--text) 10%, transparent); }
   g:focus-visible .reach { stroke: var(--accent); stroke-width: 2; }
-  .value { font-size: 11.5px; font-weight: 700; fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
-  .bottom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin: 10px 0 12px; }
-  fieldset { display: flex; gap: 10px; border: 0; }
-  legend { margin-bottom: 5px; font-size: 12px; color: var(--sub); }
-  label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-  input { width: 66px; height: 37px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--well); color: var(--text); font-variant-numeric: tabular-nums; }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
-  .actions span { font-size: 12px; color: var(--warn); }
-  .btn:disabled { opacity: 0.45; }
+  .value { font: 600 15px var(--font-num); fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+  .bottom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin: 16px 0 12px; }
+  fieldset { display: flex; gap: 8px; border: 0; }
+  legend { margin-bottom: 4px; font-size: 12px; color: var(--sub); }
+  label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  input { width: 64px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+  .actions span { margin-right: 4px; font-size: 13px; color: var(--warn); }
 </style>

@@ -2,7 +2,7 @@
   import { cubicOut } from 'svelte/easing';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import { untrack } from 'svelte';
-    import { drawPart } from '../../lib/art/models/parts';
+  import { drawPart } from '../../lib/art/models/parts';
   import { FANS, camera, drawScene, movingArea, type Kind, type Layer } from '../../lib/art/models/scene';
   import type { Angles, Pose } from '../../lib/art/pose.svelte';
   import { Spin } from '../../lib/art/spin.svelte';
@@ -92,7 +92,7 @@
   const leads = $derived(
     callouts.map((c) => {
       const [x, y] = cam.point(...c.at);
-      const from = c.right ? pose.width - margin - 83 : margin + 83;
+      const from = c.right ? pose.width - margin - 92 : margin + 92;
       return { name: c.name, colour: c.colour, x, y, d: `M${from} ${c.y * pose.height}H${from + (c.right ? -22 : 22)}L${x} ${y}` };
     }),
   );
@@ -144,9 +144,9 @@
 <style>
   svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   path { fill: none; stroke: var(--wire); }
-  button { position: absolute; left: min(4%, 36px); flex-direction: column; align-items: flex-start; gap: 2px; min-width: 65px; border-radius: 5px; line-height: 1.3; translate: 0 -50%; }
+  button { position: absolute; left: min(4%, 36px); flex-direction: column; align-items: flex-start; gap: 2px; min-width: 65px; border-radius: var(--small); line-height: 1.25; translate: 0 -50%; }
   .right { left: auto; right: min(4%, 36px); align-items: flex-end; }
-  span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  button:hover b { color: var(--accent); }
-  button:hover span { color: var(--text); }
+  b { font-size: 12px; font-weight: 400; color: var(--sub); }
+  span { font: 600 20px/1.1 var(--font-num); font-variant-numeric: tabular-nums; }
+  button:hover span { color: var(--accent); }
 </style>

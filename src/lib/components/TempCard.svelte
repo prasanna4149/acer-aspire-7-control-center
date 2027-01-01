@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Activity from '@lucide/svelte/icons/activity';
   import Dial from '../art/Dial.svelte';
   import { ghz, gpuRest } from '../format';
   import { SPANS } from '../stores/history';
@@ -24,25 +23,28 @@
   </div>
 {/snippet}
 
-<Card title={strings.temperatures} Icon={Activity} aside={picker}>
+<div class={['card', { wide }]}><Card title={strings.temperatures} aside={picker}>
   {#if !wide}
     <div class="dials">
       <Dial kind="cpu" temp={now?.fans?.cpu.temp_c ?? null} note={now?.cpu ? note(now.cpu.load_pct, now.cpu.clock_mhz) : ''} />
       <Dial kind="gpu" temp={now?.fans?.gpu.temp_c ?? null} note={gpu ? note(gpu.load_pct, gpu.clock_mhz) : ''} rest={gpuRest(now?.gpu)} />
     </div>
-  {:else}<div class="gap"></div>{/if}
-  <TempChart history={live.history} {minutes} scale={wide} />
-</Card>
+  {/if}
+  <div class="chart"><TempChart history={live.history} {minutes} scale={wide} /></div>
+</Card></div>
 
 <style>
-  .dials { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: clamp(8px, 1.55vh, 20px) 0; }
-  .gap { height: 18px; }
-  .pick { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--sub); }
-  .pick span { display: flex; align-items: center; gap: 7px; }
+  .card { flex: 1 1 0; display: flex; min-width: 0; min-height: 0; }
+  .card > :global(article) { flex: 1; }
+  .dials { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0; }
+  .chart { flex: 1 1 0; display: flex; min-height: 0; margin-top: 8px; }
+  .pick { display: flex; align-items: center; gap: 16px; margin: -4px -8px -4px 0; font-size: 13px; color: var(--sub); }
+  .pick span { display: flex; align-items: center; gap: 8px; }
   i { width: 8px; height: 8px; border-radius: 50%; }
   .cpu { background: var(--cpu); }
   .gpu { background: var(--gpu); }
-  select { padding: 2px 0; border: 0; background: transparent; color: var(--muted); font: 12px var(--font-body); cursor: pointer; }
-  select:hover { color: var(--text); }
-  option { background: var(--panel); color: var(--text); }
+  select { height: 32px; padding: 0 30px 0 10px; line-height: 32px; border-radius: 8px; background: none; color: var(--sub); font-size: 13px; }
+  /* No room for a chart one can read. */
+  @media (max-height: 760px) { .card:not(.wide) .chart, .card:not(.wide) .pick { display: none; } .dials { flex: 1; align-items: center; } }
+  select:hover { background: var(--raised); color: var(--text); }
 </style>
