@@ -1,41 +1,57 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actions;
 mod config;
 mod firmware;
 mod gpu;
+mod heat;
 mod ipc;
 mod live;
 mod os;
+mod panes;
+mod tray;
 
 use firmware::{mock::Mock, queue::Queue, real::Real};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 fn main() {
-    // The elevated copy that only switches the GPU.
+    // The elevated copies, which each do one thing and end.
     let mut arguments = std::env::args().skip(1);
-    if arguments.next().as_deref() == Some(os::nvidia_power::ARGUMENT) {
+    let first = arguments.next();
+    let helper: Option<fn(bool) -> i32> = match first.as_deref() {
+        Some(os::nvidia_power::ARGUMENT) => Some(os::nvidia_power::helper),
+        // "off" blocks the old app, so the helper gets "blocked".
+        Some(os::old_app::ARGUMENT) => Some(|on| os::old_app::helper(!on)),
+        _ => None,
+    };
+    if let Some(helper) = helper {
         match arguments.next().as_deref() {
-            Some("on") => std::process::exit(os::nvidia_power::helper(true)),
-            Some("off") => std::process::exit(os::nvidia_power::helper(false)),
+            Some("on") => std::process::exit(helper(true)),
+            Some("off") => std::process::exit(helper(false)),
             _ => std::process::exit(2),
         }
     }
+    let in_tray = first.as_deref() == Some(os::autostart::ARGUMENT);
     let sample = std::env::var_os("CC_MOCK").is_some();
     let firmware =
         if sample { Queue::start(|| Ok(Mock::default())) } else { Queue::start(Real::load) };
-    let result = tauri::Builder::default()
+    let (events, inbox) = actions::channel_pair();
+    let app = tauri::Builder::default()
+        // First, so that a second copy stops before it does anything.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let app = app.clone();
+            std::thread::spawn(move || panes::open_main(&app));
+        }))
         .manage(live::Latest::default())
-        .manage(ipc::Control {
-            firmware,
-            config: config::Store::open(sample),
-            sample,
-            gpu_busy: Default::default(),
-            limit_changed: Default::default(),
-        })
+        .manage(panes::Popups::default())
+        .manage(events)
+        .manage(ipc::Control::new(firmware, config::Store::open(sample), sample))
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
             ipc::get_system,
             ipc::get_config,
+            ipc::get_popup,
             ipc::set_theme,
             ipc::set_power_mode,
             ipc::turn_gpu_on,
@@ -49,15 +65,67 @@ fn main() {
             ipc::set_light_sleep,
             ipc::set_light_restore,
             ipc::set_charge_limit,
+            ipc::set_key_lock,
+            ipc::set_touchpad,
+            ipc::set_camera,
+            ipc::set_airplane,
+            ipc::set_option,
+            ipc::set_autostart,
+            ipc::set_old_app,
+            ipc::export_settings,
+            ipc::import_settings,
+            ipc::open_logs,
+            ipc::show_main,
+            ipc::sample_key,
         ])
-        .setup(|app| {
-            live::start(app.handle().clone());
-            ipc::restore_light(app.handle().clone());
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            tray::create(app)?;
+            actions::start(handle.clone(), inbox);
+            // A sample run does not watch the laptop.
+            let keys_ok = sample || {
+                let keys = handle.clone();
+                let woke = handle.clone();
+                os::resume::watch(move || {
+                    woke.state::<actions::Events>().send(actions::Event::Woke);
+                });
+                os::key_events::watch(move |code| {
+                    keys.state::<actions::Events>().send(actions::Event::Key(code));
+                })
+            };
+            live::start(handle.clone(), keys_ok);
+            handle.state::<actions::Events>().send(actions::Event::Start);
+            if !in_tray {
+                panes::open_main(&handle);
+            }
             Ok(())
         })
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        eprintln!("Control Center could not start: {error}");
-        std::process::exit(1);
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            match (window.label(), event) {
+                ("flyout", WindowEvent::Focused(false)) => {
+                    let app = app.clone();
+                    std::thread::spawn(move || panes::close_left_flyout(&app));
+                }
+                ("main", WindowEvent::Destroyed)
+                    if !app.state::<ipc::Control>().config.get().keep_in_tray =>
+                {
+                    app.exit(0);
+                }
+                _ => {}
+            }
+        })
+        .build(tauri::generate_context!());
+    match app {
+        // Without a code the last window closed; the app stays in the tray. "Exit" has one.
+        Ok(app) => app.run(|_, event| {
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        }),
+        Err(error) => {
+            eprintln!("Control Center could not start: {error}");
+            std::process::exit(1);
+        }
     }
 }

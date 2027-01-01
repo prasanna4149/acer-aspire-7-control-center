@@ -2,10 +2,11 @@ import * as ipc from '../ipc';
 import { live } from './live.svelte';
 import type { FanMode, PowerMode } from '../ipc';
 
-/** What was chosen since the app started. The laptop reports none of it, so nothing is guessed. */
+/** What was sent since the app started. The laptop reports none of it, so nothing is guessed. */
 class Controls {
-  powerMode = $state<PowerMode | null>(null);
-  fanMode = $state<FanMode | null>(null);
+  // What the app has sent, from any window or a key. Shown at once after a click here.
+  powerMode = $derived<PowerMode | null>(live.now?.power_mode ?? null);
+  fanMode = $derived<FanMode | null>(live.now?.fan_mode ?? null);
   matchCharger = $state(false);
   busy = $state(false);
   /** True while the warning before switching the GPU off is shown. */
@@ -26,8 +27,6 @@ class Controls {
     return this.write(async () => {
       this.error = await ipc.setPowerMode(mode);
       this.powerMode = mode;
-      // The accent colour follows the mode (tokens.css).
-      document.documentElement.dataset.mode = mode;
     });
   }
 

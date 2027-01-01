@@ -14,6 +14,8 @@ class LiveStore {
 
   #add(live: Live): void {
     this.now = live;
+    // The accent colour follows the mode (tokens.css).
+    if (live.power_mode) document.documentElement.dataset.mode = live.power_mode;
     this.history = addSample(this.history, toSample(live, Date.now()));
   }
 }

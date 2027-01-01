@@ -1,6 +1,9 @@
 //! The app's own settings, in `%APPDATA%\ControlCenter\config.json`.
 
-use crate::firmware::commands::{Brightness, FanMode, PowerMode};
+use crate::{
+    firmware::commands::{Brightness, FanMode, PowerMode},
+    os::radios,
+};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, sync::Mutex};
 
@@ -62,6 +65,23 @@ impl Default for Light {
     }
 }
 
+/// The key locks as chosen here. Empty until chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyChoice {
+    pub fn_lock: Option<bool>,
+    pub win_lock: Option<bool>,
+    pub swap: Option<bool>,
+}
+
+/// The charge limit as chosen here. `on: false` charges to 100%.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChargeChoice {
+    pub on: bool,
+    pub start: u8,
+    pub stop: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -73,6 +93,19 @@ pub struct Config {
     pub power_mode: Option<PowerMode>,
     pub fan_mode: Option<FanMode>,
     pub light: Light,
+    pub keys: KeyChoice,
+    pub charge: Option<ChargeChoice>,
+    /// Closing the window leaves the app in the tray.
+    pub keep_in_tray: bool,
+    pub restore_after_sleep: bool,
+    pub notify_mode: bool,
+    pub notify_locks: bool,
+    pub warn_heat: bool,
+    /// The old Control Center is closed whenever it appears.
+    pub old_app_off: bool,
+    pub welcome_seen: bool,
+    /// The radios airplane mode turned off, to turn the same ones on again.
+    pub radios_off: Vec<radios::Kind>,
 }
 
 impl Default for Config {
@@ -84,8 +117,38 @@ impl Default for Config {
             power_mode: None,
             fan_mode: None,
             light: Light::default(),
+            keys: KeyChoice::default(),
+            charge: None,
+            keep_in_tray: true,
+            restore_after_sleep: true,
+            notify_mode: true,
+            notify_locks: true,
+            warn_heat: false,
+            old_app_off: false,
+            welcome_seen: false,
+            radios_off: Vec::new(),
         }
     }
+}
+
+/// A settings backup is small; anything bigger is not one.
+const BACKUP_LIMIT: usize = 100_000;
+
+/// Reads a backup made with Export. Anything unexpected refuses the whole file.
+pub fn parse_backup(text: &str) -> Result<Config, String> {
+    let refused = || "this is not a Control Center backup".to_owned();
+    if text.len() > BACKUP_LIMIT {
+        return Err(refused());
+    }
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| refused())?;
+    if value.get("version").and_then(serde_json::Value::as_u64) != Some(u64::from(VERSION)) {
+        return Err(refused());
+    }
+    let config: Config = serde_json::from_value(value).map_err(|_| refused())?;
+    if config.light.sleep_s.is_some_and(|s| (1..5).contains(&s)) {
+        return Err(refused());
+    }
+    Ok(config)
 }
 
 pub struct Store {
@@ -130,6 +193,26 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_real_backup_is_imported() {
+        let good = serde_json::to_string(&Config::default()).unwrap();
+        assert_eq!(parse_backup(&good), Ok(Config::default()));
+        let big = format!("{good}{}", " ".repeat(BACKUP_LIMIT));
+        let bad = [
+            "{}",
+            "[]",
+            "not json",
+            r#"{"version":2}"#,
+            r#"{"version":1,"power_mode":"turbo"}"#,
+            r#"{"version":1,"light":{"sleep_s":3}}"#,
+            r#"{"version":1,"light":{"brightness":9}}"#,
+            &big,
+        ];
+        for text in bad {
+            assert!(parse_backup(text).is_err(), "{:.60}", text);
+        }
+    }
 
     #[test]
     fn saves_and_loads_and_falls_back_to_defaults() {

@@ -1,0 +1,314 @@
+//! What the app does on its own: keys, waking up, and the charger. One thread, so that one
+//! change happens at a time.
+
+use crate::{
+    config::Config,
+    firmware::commands::{Brightness, FanMode, PowerMode, Write},
+    ipc::{self, Control},
+    os::{battery, nvidia_power, process},
+    panes::{self, Popup},
+};
+use std::{
+    sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Emitter, Manager};
+
+/// Quick presses of Fn+3 are joined into one change.
+const MODE_PAUSE: Duration = Duration::from_millis(600);
+/// Time for the touchpad key to take effect before its state is read.
+const TOUCHPAD_PAUSE: Duration = Duration::from_millis(200);
+/// The firmware needs a moment after waking.
+const WAKE_PAUSE: Duration = Duration::from_secs(3);
+
+/// Codes the vendor service reports. See docs/hardware/keys-and-events.md.
+mod key {
+    pub const FN_LOCK: u16 = 37;
+    pub const NEXT_MODE: u16 = 89;
+    pub const TOUCHPAD: u16 = 93;
+    pub const LIGHT_DOWN: u16 = 129;
+    pub const LIGHT_UP: u16 = 130;
+    pub const LIGHT_TOGGLE: [u16; 2] = [158, 159];
+    pub const CONTROL_CENTER: u16 = 149;
+    // The other keyboard light codes the old app answers to.
+    pub const LIGHT_LOWER: u16 = 32;
+    pub const LIGHT_HIGHER: u16 = 33;
+    pub const LIGHT_SWITCH: u16 = 63;
+    pub const LIGHT_CYCLE: u16 = 138;
+    pub const FAN_CUSTOM: u16 = 107;
+    pub const FAN_AUTOMATIC: u16 = 112;
+    pub const FAN_MAXIMUM: u16 = 143;
+    pub const SCROLL_OFF: u16 = 203;
+    pub const SCROLL_ON: u16 = 204;
+    pub const CHARGING: [u16; 2] = [240, 241];
+    pub const NUM_OFF: u16 = 199;
+    pub const NUM_ON: u16 = 200;
+    pub const CAPS_OFF: u16 = 201;
+    pub const CAPS_ON: u16 = 202;
+    pub const CAMERA_OFF: u16 = 246;
+    pub const CAMERA_ON: u16 = 247;
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Event {
+    Start,
+    Woke,
+    Charger,
+    Key(u16),
+}
+
+pub struct Events(pub Sender<Event>);
+
+impl Events {
+    pub fn send(&self, event: Event) {
+        // The thread lives as long as the app.
+        let _ = self.0.send(event);
+    }
+}
+
+pub fn channel_pair() -> (Events, Receiver<Event>) {
+    let (sender, inbox) = channel();
+    (Events(sender), inbox)
+}
+
+pub fn start(app: AppHandle, inbox: Receiver<Event>) {
+    thread::spawn(move || {
+        let mut actions = Actions { app, mode: None, last_level: Brightness::Two };
+        loop {
+            let event = match actions.mode {
+                Some((_, due)) => inbox.recv_timeout(due.saturating_duration_since(Instant::now())),
+                None => inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match event {
+                Ok(event) => actions.handle(event),
+                Err(RecvTimeoutError::Timeout) => actions.send_mode(),
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    });
+}
+
+struct Actions {
+    app: AppHandle,
+    /// The mode Fn+3 has reached, and when to send it.
+    mode: Option<(PowerMode, Instant)>,
+    /// What "light on" goes back to.
+    last_level: Brightness,
+}
+
+impl Actions {
+    fn handle(&mut self, event: Event) {
+        match event {
+            Event::Key(code) => self.key(code),
+            Event::Start => self.reapply(Why::Start),
+            Event::Woke => {
+                thread::sleep(WAKE_PAUSE);
+                self.reapply(Why::Woke);
+            }
+            Event::Charger => self.reapply(Why::Charger),
+        }
+    }
+
+    fn reapply(&self, why: Why) {
+        let control = self.app.state::<Control>();
+        // While the old app runs it would change everything back.
+        if !control.sample && process::old_app_is_running() {
+            return;
+        }
+        if let Err(error) = control.reapply(why) {
+            panes::popup(&self.app, Popup::Failed { text: error });
+        }
+        control.mark_changed();
+    }
+
+    fn key(&mut self, code: u16) {
+        let control = self.app.state::<Control>();
+        // The old app answers the keys itself; doing it twice would go wrong.
+        if !control.sample && process::old_app_is_running() {
+            return;
+        }
+        let config = control.config.get();
+        let locks = |popup| config.notify_locks.then_some(popup);
+        let popup = match code {
+            key::NEXT_MODE => return self.next_mode(&config),
+            key::CONTROL_CENTER => return panes::open_main(&self.app),
+            key::CAPS_OFF | key::CAPS_ON => locks(Popup::Caps { on: code == key::CAPS_ON }),
+            key::NUM_OFF | key::NUM_ON => locks(Popup::Num { on: code == key::NUM_ON }),
+            // The key switches the touchpad itself; switching it here would undo that.
+            key::TOUCHPAD => {
+                thread::sleep(TOUCHPAD_PAUSE);
+                control.touchpad().map(|on| Popup::Touchpad { on })
+            }
+            // The camera key only asks. The app has to switch the camera.
+            key::CAMERA_OFF | key::CAMERA_ON => {
+                let on = code == key::CAMERA_ON;
+                Some(popup_or_failure(control.set_camera(on), Popup::Camera { on }))
+            }
+            key::FN_LOCK => control.key_locks().ok().map(|l| Popup::FnLock { on: l.fn_lock }),
+            key::SCROLL_OFF | key::SCROLL_ON => locks(Popup::Scroll { on: code == key::SCROLL_ON }),
+            key::FAN_AUTOMATIC | key::FAN_MAXIMUM | key::FAN_CUSTOM => {
+                let mode = match code {
+                    key::FAN_MAXIMUM => FanMode::Maximum,
+                    key::FAN_CUSTOM => FanMode::Custom,
+                    _ => FanMode::Automatic,
+                };
+                Some(popup_or_failure(control.fan_mode(mode), Popup::Fan { mode }))
+            }
+            // Read from Windows, so that the popup does not depend on which code means what.
+            _ if key::CHARGING.contains(&code) => {
+                battery::read().filter(|b| b.plugged_in).map(|b| Popup::Charging { on: b.charging })
+            }
+            _ if is_light_key(code) => {
+                let now = config.light.brightness.unwrap_or(Brightness::Two);
+                if now != Brightness::Off {
+                    self.last_level = now;
+                }
+                let level = next_level(now, code, self.last_level);
+                Some(popup_or_failure(control.brightness(level), Popup::Light { level }))
+            }
+            _ => None,
+        };
+        if let Some(popup) = popup {
+            panes::popup(&self.app, popup);
+        }
+        control.mark_changed();
+        let _ = self.app.emit("config:changed", ());
+    }
+
+    /// Shows the next mode at once and sends it when the presses stop.
+    fn next_mode(&mut self, config: &Config) {
+        let control = self.app.state::<Control>();
+        let current = self.mode.map(|(mode, _)| mode).or_else(|| control.sent().0);
+        let current = current.or(config.power_mode);
+        let gpu_off = !control.sample && nvidia_power::is_off();
+        let popup = match after(current, gpu_off) {
+            Some(mode) => {
+                self.mode = Some((mode, Instant::now() + MODE_PAUSE));
+                config.notify_mode.then_some(Popup::Mode { mode })
+            }
+            None => Some(Popup::OpenApp),
+        };
+        if let Some(popup) = popup {
+            panes::popup(&self.app, popup);
+        }
+    }
+
+    fn send_mode(&mut self) {
+        let Some((mode, _)) = self.mode.take() else { return };
+        let control = self.app.state::<Control>();
+        match control.power_mode(mode) {
+            Ok(None) => {}
+            Ok(Some(text)) | Err(text) => panes::popup(&self.app, Popup::Failed { text }),
+        }
+        control.mark_changed();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Why {
+    Start,
+    Woke,
+    Charger,
+}
+
+/// The firmware writes that put the chosen settings back. Nothing chosen sends nothing.
+pub fn reapply_writes(config: &Config, why: Why) -> Vec<Write> {
+    let mut writes = Vec::new();
+    if why != Why::Start && !config.restore_after_sleep {
+        return writes;
+    }
+    writes.extend(config.power_mode.map(Write::Power));
+    writes.extend(config.fan_mode.map(Write::Fan));
+    if why != Why::Start || config.light.restore {
+        writes.extend(ipc::restore_writes(&config.light));
+    }
+    writes
+}
+
+fn popup_or_failure(result: Result<(), String>, popup: Popup) -> Popup {
+    match result {
+        Ok(()) => popup,
+        Err(text) => Popup::Failed { text },
+    }
+}
+
+/// The mode Fn+3 goes to, in the order of the Modes page. A key never asks for admin rights:
+/// with the NVIDIA GPU off there is none, and Power saving, which switches it off, is skipped.
+fn after(current: Option<PowerMode>, gpu_off: bool) -> Option<PowerMode> {
+    use PowerMode::{Entertainment, Performance, Quiet};
+    if gpu_off {
+        return None;
+    }
+    Some(match current {
+        Some(Quiet) | Some(PowerMode::PowerSaving) => Entertainment,
+        Some(Entertainment) => Performance,
+        Some(Performance) | None => Quiet,
+    })
+}
+
+fn is_light_key(code: u16) -> bool {
+    use key::*;
+    [LIGHT_UP, LIGHT_DOWN, LIGHT_LOWER, LIGHT_HIGHER, LIGHT_SWITCH, LIGHT_CYCLE].contains(&code)
+        || LIGHT_TOGGLE.contains(&code)
+}
+
+fn next_level(now: Brightness, code: u16, last: Brightness) -> Brightness {
+    let step = |by: i8| {
+        let level = (u8::from(now) as i8 + by).clamp(0, 4) as u8;
+        Brightness::try_from(level).unwrap_or(now)
+    };
+    match code {
+        key::LIGHT_UP | key::LIGHT_HIGHER => step(1),
+        key::LIGHT_DOWN | key::LIGHT_LOWER => step(-1),
+        key::LIGHT_CYCLE if now == Brightness::Four => Brightness::Off,
+        key::LIGHT_CYCLE => step(1),
+        _ if now == Brightness::Off => last,
+        _ => Brightness::Off,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mode_key_never_needs_admin_rights() {
+        use PowerMode::*;
+        let mut mode = None;
+        let seen: Vec<_> = (0..4)
+            .map(|_| {
+                mode = after(mode, false);
+                mode.unwrap()
+            })
+            .collect();
+        assert_eq!(seen, [Quiet, Entertainment, Performance, Quiet]);
+        assert_eq!(after(Some(PowerSaving), true), None);
+    }
+
+    #[test]
+    fn light_keys_stop_at_the_ends_and_toggle_back() {
+        use Brightness::{Four, Off, Three};
+        assert_eq!(next_level(Four, key::LIGHT_UP, Off), Four);
+        assert_eq!(next_level(Off, key::LIGHT_DOWN, Off), Off);
+        assert_eq!(next_level(Three, 158, Three), Off);
+        assert_eq!(next_level(Off, 159, Three), Three);
+        assert_eq!(next_level(Four, 138, Three), Off);
+        assert_eq!(next_level(Three, 63, Three), Off);
+    }
+
+    #[test]
+    fn only_chosen_settings_are_sent_again() {
+        let mut config = Config::default();
+        assert!(reapply_writes(&config, Why::Start).is_empty());
+        config.power_mode = Some(PowerMode::Quiet);
+        config.fan_mode = Some(FanMode::Automatic);
+        config.light.brightness = Some(Brightness::One);
+        config.light.restore = false;
+        let both = [Write::Power(PowerMode::Quiet), Write::Fan(FanMode::Automatic)];
+        assert_eq!(reapply_writes(&config, Why::Start), both);
+        assert!(reapply_writes(&config, Why::Woke).len() > both.len());
+        config.restore_after_sleep = false;
+        assert!(reapply_writes(&config, Why::Woke).is_empty());
+    }
+}

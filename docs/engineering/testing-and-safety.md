@@ -40,6 +40,9 @@ Use the readings in `docs/data` as fixtures.
 | NVIDIA GPU off and on | yes, 1 Jan 2027 |
 | Fan curve | no |
 | Battery charge limit (function 31) | yes, 1 Jan 2027 |
-| Fn lock, Win key lock, Win/Fn swap | no |
+| Fn lock, Win key lock, Win/Fn swap (function 25) | yes, 1 Jan 2027 |
+| Camera off and on (command 34) | yes, 1 Jan 2027 |
+| Touchpad shortcut and airplane mode (not firmware) | yes, 1 Jan 2027 |
+| Old app blocked from starting (not firmware) | set 1 Jan 2027; not yet checked after a restart |
 
 Update this table after each test.

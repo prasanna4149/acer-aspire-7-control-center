@@ -1,15 +1,23 @@
-//! Windows itself: readings, and the settings in `power` and `display`. Nothing here needs admin rights.
+//! Windows itself: readings, and the settings in `power` and `display`. Admin rights are asked only through `elevate`.
 
+pub mod autostart;
 pub mod battery;
+pub mod camera;
 pub mod cpu;
 pub mod devices;
 pub mod display;
 pub mod drives;
+pub mod elevate;
+pub mod key_events;
 pub mod memory;
 pub mod nvidia_power;
+pub mod old_app;
 pub mod power;
 pub mod process;
+pub mod radios;
+pub mod resume;
 pub mod system;
+pub mod touchpad;
 
 use std::{fs::File, os::windows::io::AsRawHandle};
 use windows::Win32::{Foundation::HANDLE, System::IO::DeviceIoControl};

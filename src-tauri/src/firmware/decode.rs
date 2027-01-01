@@ -19,6 +19,12 @@ pub struct Readings {
     pub gpu: FanReading,
 }
 
+impl Readings {
+    pub fn hottest(&self) -> u32 {
+        u32::from(self.cpu.temp_c.max(self.gpu.temp_c))
+    }
+}
+
 pub fn sensors(block: &Block) -> Readings {
     let fan = |speed: usize, duty: usize, temp: usize| FanReading {
         temp_c: block[temp],
@@ -95,6 +101,29 @@ pub fn charge_limit(block: &Block) -> Option<ChargeLimit> {
 }
 
 /// The firmware reports the time per turn, so 0 means the fan is stopped.
+/// The key lock bytes as read, kept so that a change sends the others back unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct KeyLocks {
+    pub fn_lock: bool,
+    pub win_lock: bool,
+    pub swap: bool,
+    #[serde(skip)]
+    pub raw: [u8; 5],
+}
+
+/// `None` unless all three read 1 or 2, so that an unexpected reply is never written back.
+pub fn key_locks(block: &Block) -> Option<KeyLocks> {
+    let raw: [u8; 5] = block[..5].try_into().ok()?;
+    let known = raw[..3].iter().all(|b| matches!(b, 1 | 2));
+    // 1 is on for all three; for the Windows key 2 is locked.
+    known.then_some(KeyLocks {
+        fn_lock: raw[0] == 1,
+        win_lock: raw[1] == 2,
+        swap: raw[2] == 1,
+        raw,
+    })
+}
+
 fn rpm(raw: u16) -> u32 {
     if raw == 0 { 0 } else { (RPM_FACTOR / f64::from(raw)).round() as u32 }
 }
@@ -140,6 +169,15 @@ mod tests {
     #[test]
     fn full_duty_is_one_hundred_percent() {
         assert_eq!(percent(255), 100);
+    }
+
+    #[test]
+    fn decodes_key_locks_and_refuses_other_replies() {
+        let mut block = [0; 256];
+        block[..3].copy_from_slice(&[2, 1, 2]);
+        let locks = key_locks(&block).unwrap();
+        assert_eq!((locks.fn_lock, locks.win_lock, locks.swap), (false, false, false));
+        assert!(key_locks(&[0; 256]).is_none());
     }
 
     #[test]

@@ -38,8 +38,7 @@ Now:
 - Expand hides the side column and the deck. Esc goes back.
 - Side column: temperatures with load and clock, fans with rpm and duty, and memory, GPU and battery readings.
 
-Later: working mode buttons (2), fan mode under the fans (2), Quick controls for touchpad, camera, Windows key lock and
-airplane mode in place of Readings (4).
+Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 
 ## Modes
 - Now: four cards with line art, one sentence, speed, noise, NVIDIA state and a "Use this mode" button. The same
@@ -77,9 +76,9 @@ airplane mode in place of Readings (4).
   "Copy details" copies them as text without serial numbers. "Inside view" goes to the model on Home.
 
 ## Settings
-- Now: dark and light theme, follow Windows, the four mode colours.
-- Later (4): start with Windows, keep running in the tray, restore after sleep, notifications, warning above 90 °C, import and
-  export, logs folder, about.
+- Now: dark and light theme, follow Windows, the four mode colours; start with Windows, keep running in the tray,
+  restore after sleep, old Control Center off; Fn lock, Windows key lock, swap; notifications and the warning above
+  90 °C; export, import, logs folder and about.
 
 ## Tray flyout (phase 4, 390 px wide)
 Name and battery, four modes in two rows, CPU and GPU temperature, fan mode, keyboard brightness, "Open Control Center".

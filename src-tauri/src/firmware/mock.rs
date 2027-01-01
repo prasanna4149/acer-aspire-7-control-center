@@ -27,12 +27,16 @@ const CHARGE_LIMIT: [u8; 37] = [
     0, 0, 0, 60, 70, 80, 90, 100,
 ];
 
+// Fn lock off, Windows key not locked, no swap.
+const KEY_LOCKS: [u8; 5] = [2, 1, 2, 0, 0];
+
 #[derive(Default)]
 pub struct Mock {
     /// The writes that would have reached the laptop.
     pub written: Arc<Mutex<Vec<Write>>>,
     /// The charge limit last written, so that reading it back works.
     limit: Mutex<Option<[u8; 3]>>,
+    locks: Mutex<Option<[u8; 5]>>,
 }
 
 impl Firmware for Mock {
@@ -46,6 +50,7 @@ impl Firmware for Mock {
     fn query(&self, function: Query) -> Result<Block, Error> {
         Ok(match function {
             Query::Capabilities => block(&CAPABILITIES),
+            Query::KeyLocks => block(&self.locks.lock().ok().and_then(|l| *l).unwrap_or(KEY_LOCKS)),
             Query::ChargeLimit => {
                 let mut reply = block(&CHARGE_LIMIT);
                 if let Some(limit) = self.limit.lock().ok().and_then(|l| *l) {
@@ -61,6 +66,9 @@ impl Firmware for Mock {
             (command, self.limit.lock())
         {
             *limit = Some([u8::from(on), start, stop]);
+        }
+        if let (Write::KeyLocks(bytes), Ok(mut locks)) = (command, self.locks.lock()) {
+            *locks = Some(bytes);
         }
         if let Ok(mut written) = self.written.lock() {
             written.push(command);
