@@ -6,9 +6,11 @@ use windows::{
     Win32::{
         Devices::{
             DeviceAndDriverInstallation::{
-                CM_GETIDLIST_FILTER_CLASS, CM_GETIDLIST_FILTER_ENUMERATOR,
-                CM_GETIDLIST_FILTER_PRESENT, CM_Get_DevNode_PropertyW, CM_Get_Device_ID_List_SizeW,
-                CM_Get_Device_ID_ListW, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CR_SUCCESS,
+                CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_GETIDLIST_FILTER_CLASS,
+                CM_GETIDLIST_FILTER_ENUMERATOR, CM_GETIDLIST_FILTER_PRESENT,
+                CM_Get_DevNode_PropertyW, CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW,
+                CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW,
+                CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CR_SUCCESS,
             },
             Properties::{
                 DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_DriverVersion, DEVPKEY_Device_PowerData,
@@ -16,7 +18,7 @@ use windows::{
         },
         Foundation::DEVPROPKEY,
     },
-    core::{HSTRING, PCWSTR},
+    core::{GUID, HSTRING, PCWSTR},
 };
 
 const DISPLAY_CLASS: &str = "{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -92,6 +94,29 @@ fn ids(filter: &str, kind: u32) -> Vec<String> {
         }
         buffer
     };
+    texts(&buffer)
+}
+
+/// The paths of one kind of device, which a program can open.
+pub fn interfaces(kind: &GUID) -> Vec<String> {
+    let flags = CM_GET_DEVICE_INTERFACE_LIST_PRESENT;
+    let mut length = 0;
+    // SAFETY: the buffer has the length the first call asked for.
+    let buffer = unsafe {
+        if CM_Get_Device_Interface_List_SizeW(&mut length, kind, None, flags) != CR_SUCCESS {
+            return Vec::new();
+        }
+        let mut buffer = vec![0u16; length as usize];
+        if CM_Get_Device_Interface_ListW(kind, None, &mut buffer, flags) != CR_SUCCESS {
+            return Vec::new();
+        }
+        buffer
+    };
+    texts(&buffer)
+}
+
+/// A list of texts with a zero after each.
+fn texts(buffer: &[u16]) -> Vec<String> {
     buffer.split(|&c| c == 0).filter(|id| !id.is_empty()).map(String::from_utf16_lossy).collect()
 }
 

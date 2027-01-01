@@ -3,6 +3,7 @@
 use crate::{
     curve::Curve,
     firmware::commands::{Brightness, FanMode, PowerMode},
+    mouse::{self, MouseProfile},
     os::radios,
     profiles::{self, Profile, Rules, Source},
 };
@@ -109,6 +110,8 @@ pub struct Config {
     pub old_app_off: bool,
     pub welcome_seen: bool,
     pub profiles: Vec<Profile>,
+    /// Settings for the external mouse, to put into it later.
+    pub mouse_profiles: Vec<MouseProfile>,
     pub rules: Rules,
     /// The power source the rules last saw.
     pub source: Option<Source>,
@@ -136,6 +139,7 @@ impl Default for Config {
             old_app_off: false,
             welcome_seen: false,
             profiles: Vec::new(),
+            mouse_profiles: Vec::new(),
             rules: Rules::default(),
             source: None,
             radios_off: Vec::new(),
@@ -144,7 +148,7 @@ impl Default for Config {
 }
 
 /// A settings backup is small; anything bigger is not one.
-const BACKUP_LIMIT: usize = 100_000;
+const BACKUP_LIMIT: usize = 500_000;
 
 /// Reads a backup made with Export. Anything unexpected refuses the whole file.
 pub fn parse_backup(text: &str) -> Result<Config, String> {
@@ -164,6 +168,7 @@ pub fn parse_backup(text: &str) -> Result<Config, String> {
         return Err(refused());
     }
     profiles::check(&config)?;
+    mouse::check_profiles(&config.mouse_profiles)?;
     Ok(config)
 }
 

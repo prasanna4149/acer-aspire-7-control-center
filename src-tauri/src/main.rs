@@ -9,6 +9,7 @@ mod gpu;
 mod heat;
 mod ipc;
 mod live;
+mod mouse;
 mod os;
 mod panes;
 mod profiles;
@@ -50,6 +51,7 @@ fn main() {
         .manage(panes::Popups::default())
         .manage(events)
         .manage(ipc::Control::new(firmware, config::Store::open(sample), sample))
+        .manage(ipc::devices::Desk::new(sample))
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
             ipc::get_system,
@@ -86,6 +88,17 @@ fn main() {
             ipc::import_settings,
             ipc::open_logs,
             ipc::show_main,
+            ipc::devices::get_plugged,
+            ipc::devices::read_mouse,
+            ipc::devices::back_up_mouse,
+            ipc::devices::save_mouse,
+            ipc::devices::undo_mouse,
+            ipc::devices::restore_mouse,
+            ipc::devices::preview_mouse_light,
+            ipc::devices::set_mouse_profiles,
+            ipc::devices::get_input,
+            ipc::devices::set_input,
+            ipc::devices::sample_cable,
             ipc::sample_key,
             ipc::sample_power,
         ])

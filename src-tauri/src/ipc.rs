@@ -2,6 +2,8 @@
 //! Arguments are enums or are checked here, so the UI cannot send anything else.
 //! With `CC_MOCK=1` nothing on the laptop or in Windows is changed.
 
+pub mod devices;
+
 use crate::{
     actions::{self, Why},
     config::{self, ChargeChoice, ColourName, Config, Light, Theme, Zones},

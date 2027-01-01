@@ -12,6 +12,7 @@ pub mod key_events;
 pub mod memory;
 pub mod nvidia_power;
 pub mod old_app;
+pub mod pointer;
 pub mod power;
 pub mod process;
 pub mod radios;
