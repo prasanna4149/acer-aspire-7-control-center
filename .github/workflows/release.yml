@@ -3,8 +3,6 @@
 name: Release
 
 on:
-  push:
-    branches: [release-on-github] # TEMPORARY TEST
   workflow_dispatch:
     inputs:
       draft:
@@ -45,9 +43,7 @@ jobs:
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "package.json: '$version' is not a version like 1.2.3"
           grep -qx "version = \"$version\"" src-tauri/Cargo.toml || fail "src-tauri/Cargo.toml has another version than package.json ($version)"
           [ -f "docs/releases/$version.md" ] || fail "docs/releases/$version.md is missing: write what is new"
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            [ "$GITHUB_REF" = refs/heads/main ] || fail "releases are made from main only"
-          fi
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "releases are made from main only"
           tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName')
           ! grep -qx "v$version" <<< "$tags" || fail "v$version already exists: raise the version first"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -62,18 +58,24 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
+      # A new app version changes the lock file, so the newest older cache is used then: only the app is compiled.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: check-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: check-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: check-${{ steps.rust.outputs.version }}-
       - run: npm ci
       - run: npm run check
       - run: npm test
       # The backend needs the built pages to compile.
       - run: npm run build
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - run: cargo fmt --check
         working-directory: src-tauri
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -93,14 +95,19 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - id: rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: build-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: build-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: build-${{ steps.rust.outputs.version }}-
       - run: npm ci
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Load the signing certificate
         env:
@@ -180,7 +187,6 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.event_name == 'workflow_dispatch'
     needs: [version, check, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5

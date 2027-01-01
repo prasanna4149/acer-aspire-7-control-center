@@ -9,7 +9,8 @@ The app is built on GitHub, only when someone starts it by hand, and installed f
 3. Merge that into `main`.
 4. GitHub > **Actions** > **Release** > **Run workflow**. Tick "draft" to look at it before it is published.
 
-It takes about 10 minutes. Nothing is published unless every step passes:
+npm packages, Rust packages and compiled Rust parts are kept between runs on `main`, also when the version changes. The
+first run, a new Rust version, or a week without a run starts without them and takes longer. Nothing is published unless every step passes:
 
 | Job | What |
 |---|---|

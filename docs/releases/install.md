@@ -1,17 +1,55 @@
-## Install
-1. Download **`ControlCenter-{version}-setup.exe`** below and open it.
-2. Windows may say "Windows protected your PC", because the free certificate is not known to Microsoft.
-   Choose **More info**, then **Run anyway**.
-3. Allow the admin question. The app goes to `C:\Program Files\Control Center`. Your settings are kept.
+---
 
-**Needs:** Acer Aspire A715-79G, Windows 11, and the old Control Center installed. The installer copies
-`InsydeDCHU.dll` from it, because that file belongs to the vendor and may not be published here.
-Do not use this app on another laptop model.
+## How to install
+**You need:** an Acer Aspire A715-79G, Windows 11, and the old Control Center installed (it does not have to run).
+**Do not use this app on another laptop model:** it writes to the firmware.
 
-**Update:** run the newer installer over the old one. **Remove:** Windows Settings > Apps.
+1. Download **`ControlCenter-{version}-setup.exe`** under *Assets* below.
+2. Open it. If Windows says **"Windows protected your PC"**, choose **More info**, then **Run anyway**. The file is signed, but
+   with a free certificate that Microsoft does not know.
+3. Answer **Yes** to the admin question. It may say "Unknown publisher" for the same reason.
+4. Follow the steps. The app goes to `C:\Program Files\Control Center`.
+
+The installer also:
+- copies `InsydeDCHU.dll` from the old Control Center, because that file belongs to the vendor and may not be published here;
+- points "Start with Windows" to this version, if you had it on;
+- installs WebView2 from Microsoft, if Windows does not have it.
+
+### Update
+Run the newer installer over the old version. Your settings stay, they are in `%APPDATA%\ControlCenter`.
+
+### Remove
+Windows Settings > Apps > Control Center > Uninstall. The old Control Center is allowed to start again. Your settings
+stay in `%APPDATA%\ControlCenter`; delete that folder if you do not want them. Set the fans to **Automatic** first.
+
+### If it does not work
+| What you see | What to do |
+|---|---|
+| "InsydeDCHU.dll was not found" | Install the old Control Center from Acer, then run this installer again |
+| No temperatures, or "vendor library" in an error | The same |
+| Settings jump back | The old app is running: Settings > **Old Control Center off** |
+| Fn keys show no popup | The service `CCDCHUService` of the old app has to run. See `services.msc` |
+
+## Files in this release
+| File | For |
+|---|---|
+| `ControlCenter-{version}-setup.exe` | the installer, the only file you need |
+| `ControlCenter.cer` | the public part of the signing certificate |
+| `SHA256SUMS.txt` | checksums of both files |
 
 ### Check the download (optional)
+In PowerShell, in the download folder:
 ```powershell
-(Get-FileHash .\ControlCenter-{version}-setup.exe).Hash.ToLower()   # the same as below
-(Get-AuthenticodeSignature .\ControlCenter-{version}-setup.exe).SignerCertificate.Thumbprint   # 4AF2D05665EA316008410FFF0CA8374A8435665D
+(Get-FileHash .\ControlCenter-{version}-setup.exe).Hash.ToLower()
+(Get-AuthenticodeSignature .\ControlCenter-{version}-setup.exe).SignerCertificate.Thumbprint
 ```
+The first has to match the checksum below. The second has to be `4AF2D05665EA316008410FFF0CA8374A8435665D`.
+
+### Trust the certificate (optional)
+This replaces "Unknown publisher" with the name of the app. In PowerShell **as admin**, in the download folder:
+```powershell
+Import-Certificate .\ControlCenter.cer -CertStoreLocation Cert:\LocalMachine\Root
+Import-Certificate .\ControlCenter.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher
+```
+Windows then trusts every program signed with this certificate. Do it only on your own laptop. To undo it, delete
+"Control Center (self-signed)" from both lists in `certlm.msc`.
