@@ -138,7 +138,7 @@ impl Default for Config {
             restore_after_sleep: true,
             notify_mode: true,
             notify_locks: true,
-            warn_heat: false,
+            warn_heat: true,
             old_app_off: false,
             welcome_seen: false,
             profiles: Vec::new(),
