@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getHistory, getLive, type Live } from '../ipc';
 import { addSample, toSample, withKept, type Sample } from './history';
 
-/** With a window in front there is a reading every 1 to 3 seconds. */
+/** With a window in front there is a reading every 2 to 3 seconds. */
 const MISSED_MS = 5000;
 
 class LiveStore {

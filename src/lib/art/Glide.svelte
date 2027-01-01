@@ -12,7 +12,7 @@
     if (untrack(() => shown) === target) return;
     const stop = steps(() => {
       const left = target - shown;
-      shown = Math.abs(left) < 1 ? target : shown + left * 0.32;
+      shown = Math.abs(left) < 1 ? target : shown + left * 0.44;
       if (shown === target) stop?.();
     });
     if (!stop) shown = target;

@@ -10,7 +10,8 @@ use nvml_wrapper::{
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
-const INTERVAL: Duration = Duration::from_secs(2);
+/// A little less than the 2 s between two looks of `live.rs`, so that none is missed.
+const INTERVAL: Duration = Duration::from_millis(1500);
 const IDLE_READS: u32 = 5;
 const REST: Duration = Duration::from_secs(30);
 

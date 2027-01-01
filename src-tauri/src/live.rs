@@ -1,4 +1,4 @@
-//! Reads everything that changes, once a second, and sends it to the window.
+//! Reads everything that changes, every 2 seconds, and sends it to the window.
 
 use crate::{
     actions::{Event, Events},
@@ -23,7 +23,10 @@ use tauri::{AppHandle, Emitter, Manager};
 const INTERVAL: Duration = Duration::from_secs(1);
 /// Things that rarely change are read every this many rounds.
 const SLOW_ROUNDS: u32 = 10;
-/// Behind other windows only every third round reads: one sensor read keeps a core busy for about 55 ms.
+/// With a window in front every second round reads: one sensor read keeps a core busy for about 55 ms,
+/// and each new reading draws the page again.
+const FRONT_ROUNDS: u32 = 2;
+/// Behind other windows, only every third.
 const BEHIND_ROUNDS: u32 = 3;
 /// In the tray, temperatures are read this often when a warning may be due, and otherwise only for
 /// the charts.
@@ -79,6 +82,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
         let mut blind = heat::Blind::default();
         let mut skipped = 0u32;
         let mut round = 0u32;
+        let mut slow_due = true;
         // Slow values are due when the window is next looked at.
         let mut stale = true;
         loop {
@@ -103,6 +107,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             }
             let slow = round.is_multiple_of(SLOW_ROUNDS);
             round = round.wrapping_add(1);
+            slow_due |= slow;
             if slow {
                 live.old_app_running = process::old_app_is_running();
                 if live.old_app_running && config.old_app_off && !sample {
@@ -139,12 +144,11 @@ pub fn start(app: AppHandle, keys_ok: bool) {
                 thread::sleep(INTERVAL);
                 continue;
             }
-            // Behind other windows, not looking closely: skip some of the work.
-            let behind = !flyout
-                && main.is_some_and(|w| !w.is_focused().unwrap_or(true))
-                && skipped + 1 < BEHIND_ROUNDS;
+            // Not every round, and fewer behind other windows, where nobody looks closely.
+            let behind = !flyout && main.is_some_and(|w| !w.is_focused().unwrap_or(true));
+            let every = if behind { BEHIND_ROUNDS } else { FRONT_ROUNDS };
             let changed = control.changed.swap(false, Ordering::Relaxed);
-            if behind && !changed && !stale {
+            if skipped + 1 < every && !changed && !stale {
                 skipped += 1;
                 thread::sleep(INTERVAL);
                 continue;
@@ -173,7 +177,8 @@ pub fn start(app: AppHandle, keys_ok: bool) {
                 live.capabilities = reply.map(|block| decode::capabilities(&block));
             }
             // Read again at once after a change, so that an older reading does not undo the screen.
-            if changed || stale || slow {
+            if changed || stale || slow_due {
+                slow_due = false;
                 let limit = firmware.query(Query::ChargeLimit).ok();
                 live.charge_limit = limit.and_then(|block| decode::charge_limit(&block));
                 live.key_locks = control.key_locks().ok();
