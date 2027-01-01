@@ -12,7 +12,7 @@ fit, not on what is already installed.
 | UI | Svelte 5 + TypeScript + Vite | Little code shipped, built-in transitions and springs |
 | Styling | Plain CSS with design tokens | Full control of the look, no UI kit to fight |
 | Icons | Lucide (`@lucide/svelte`) | One consistent line style |
-| Fonts | Manrope, Inter, DM Mono, bundled (115 KB, SIL Open Font License) | Part of the design; works offline |
+| Fonts | Barlow Semi Condensed, Manrope, Inter, bundled (120 KB, SIL Open Font License) | Part of the design; works offline |
 | 3D models | Own code on a 2D canvas | No 3D library to ship |
 | Charts | Own SVG components | Only a few chart types are needed |
 | Config | JSON with `serde` in `%APPDATA%` | Simple, readable |
