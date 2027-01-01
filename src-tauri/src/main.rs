@@ -105,6 +105,9 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             tray::create(app)?;
+            if let Err(text) = handle.state::<ipc::Control>().keep_autostart() {
+                panes::popup(&handle, panes::Popup::Failed { text });
+            }
             actions::start(handle.clone(), inbox);
             // A sample run does not watch the laptop.
             let keys_ok = sample || {

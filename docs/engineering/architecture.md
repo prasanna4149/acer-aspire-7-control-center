@@ -118,6 +118,7 @@ installer puts the app in Program Files, so no other program can swap the file b
 runs from the project folder does not have that protection.
 Switching the old app off or on needs it too (`--old-app off|on`, shared code in `os/elevate.rs`). The touchpad
 and camera switches do not. "Start with Windows" is one `HKCU\...\Run` value.
+Without a choice by the user it is on when the old app is off, because then nothing else answers the Fn keys. The app puts a lost value back when it starts.
 
 ## Vendor files
 A build on this laptop copies `InsydeDCHU.dll` from `vendor/` next to the program (`build.rs`). It is never in the

@@ -12,7 +12,8 @@
 
 The installer also:
 - copies `InsydeDCHU.dll` from the old Control Center, because that file belongs to the vendor and may not be published here;
-- points "Start with Windows" to this version, if you had it on;
+- points "Start with Windows" to this version, if you had it on. Up to 0.2.0 an update switched it off; later versions
+  switch it on again when they first start, if the old Control Center is off;
 - installs WebView2 from Microsoft, if Windows does not have it.
 
 ### Update
