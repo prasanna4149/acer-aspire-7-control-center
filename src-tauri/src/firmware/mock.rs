@@ -21,12 +21,18 @@ const FAN_CURVE: [u8; 32] = [
     0x00, 0x00, 0x00, 0x00, 0xc8, 0x00, 0x00, 0xc8, 0x00, 0x00, 0xc8, 0x00, 0x02, 0x00, 0x08, 0x06,
     0x2d, 0x47, 0x3c, 0x80, 0x50, 0xa8, 0x64, 0xff, 0x2d, 0x47, 0x3c, 0x94, 0x50, 0xa8, 0x63, 0xff,
 ];
-const CHARGE_LIMIT: [u8; 3] = [0x01, 0x46, 0x50];
+// On, 70 to 80%, then the allowed starts at 16 and stops at 32.
+const CHARGE_LIMIT: [u8; 37] = [
+    1, 70, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40, 50, 60, 70, 80, 95, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 60, 70, 80, 90, 100,
+];
 
 #[derive(Default)]
 pub struct Mock {
     /// The writes that would have reached the laptop.
     pub written: Arc<Mutex<Vec<Write>>>,
+    /// The charge limit last written, so that reading it back works.
+    limit: Mutex<Option<[u8; 3]>>,
 }
 
 impl Firmware for Mock {
@@ -40,11 +46,22 @@ impl Firmware for Mock {
     fn query(&self, function: Query) -> Result<Block, Error> {
         Ok(match function {
             Query::Capabilities => block(&CAPABILITIES),
-            Query::ChargeLimit => block(&CHARGE_LIMIT),
+            Query::ChargeLimit => {
+                let mut reply = block(&CHARGE_LIMIT);
+                if let Some(limit) = self.limit.lock().ok().and_then(|l| *l) {
+                    reply[..3].copy_from_slice(&limit);
+                }
+                reply
+            }
         })
     }
 
     fn write(&self, command: Write) -> Result<(), Error> {
+        if let (Write::ChargeLimit { on, start, stop }, Ok(mut limit)) =
+            (command, self.limit.lock())
+        {
+            *limit = Some([u8::from(on), start, stop]);
+        }
         if let Ok(mut written) = self.written.lock() {
             written.push(command);
         }

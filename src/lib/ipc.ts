@@ -29,6 +29,32 @@ export interface Battery {
   rate_mw: number | null;
 }
 
+export interface ChargeLimit {
+  /** False means the battery charges to 100%. */
+  on: boolean;
+  start_pct: number;
+  stop_pct: number;
+  /** The values the laptop allows. */
+  starts: number[];
+  stops: number[];
+}
+
+export type ColourName = 'ember' | 'ocean' | 'violet' | 'rose' | 'amber' | 'mint' | 'white' | 'tricolour' | 'custom';
+export type Rgb = [number, number, number];
+/** Left, middle, right. */
+export type Zones = [Rgb, Rgb, Rgb];
+
+/** The keyboard light as last set. The laptop cannot report it. */
+export interface Light {
+  colour: ColourName | null;
+  zones: Zones | null;
+  custom: Zones | null;
+  brightness: number | null;
+  breathing: boolean | null;
+  sleep_s: number | null;
+  restore: boolean;
+}
+
 export interface Live {
   fans: { cpu: FanReading; gpu: FanReading } | null;
   fans_error: string | null;
@@ -36,8 +62,8 @@ export interface Live {
   gpu: Gpu | null;
   memory: { used_mb: number; total_mb: number } | null;
   battery: Battery | null;
-  charge_stop_pct: number | null;
-  capabilities: { nvidia_off: boolean; gpu_switch: boolean } | null;
+  charge_limit: ChargeLimit | null;
+  capabilities: { nvidia_off: boolean; gpu_switch: boolean; breathing: boolean } | null;
   old_app_running: boolean;
   refresh_hz: number | null;
   /** True when the fan readings are recorded, not read from the laptop. */
@@ -77,6 +103,7 @@ export interface FanCurve {
 export interface Config {
   theme: 'dark' | 'light' | 'windows' | null;
   match_charger: boolean;
+  light: Light;
 }
 
 export const getLive = () => invoke<Live>('get_live');
@@ -90,3 +117,10 @@ export const setFanMode = (mode: FanMode) => invoke<void>('set_fan_mode', { mode
 export const getFanCurve = () => invoke<FanCurve>('get_fan_curve');
 export const setRefreshRate = (hz: number) => invoke<void>('set_refresh_rate', { hz });
 export const setMatchCharger = (on: boolean) => invoke<void>('set_match_charger', { on });
+export const setColour = (name: ColourName, zones: Zones) => invoke<void>('set_colour', { name, zones });
+export const setBrightness = (level: number) => invoke<void>('set_brightness', { level });
+export const setBreathing = (on: boolean) => invoke<void>('set_breathing', { on });
+export const setLightSleep = (seconds: number) => invoke<void>('set_light_sleep', { seconds });
+export const setLightRestore = (on: boolean) => invoke<void>('set_light_restore', { on });
+/** `[start, stop]`, or null to charge to 100%. Answers with what the laptop then reports. */
+export const setChargeLimit = (limit: [number, number] | null) => invoke<ChargeLimit>('set_charge_limit', { limit });

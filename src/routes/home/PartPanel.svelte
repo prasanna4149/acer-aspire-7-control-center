@@ -4,6 +4,7 @@
   import { PART_INFO } from '../../lib/components/pages';
   import { batteryHealth, batteryState, chipName, gb, ghz, gpuRest, wh } from '../../lib/format';
   import type { System } from '../../lib/ipc';
+  import { light } from '../../lib/stores/light.svelte';
   import { live } from '../../lib/stores/live.svelte';
   import { isNvidia, memoryGb } from '../../lib/stores/system';
   import { view, type Part } from '../../lib/stores/view.svelte';
@@ -78,12 +79,18 @@
             [strings.whenNew, energy(battery?.design_mwh)],
             [strings.health, health !== null && `${health}%`],
             [strings.voltage, battery?.voltage_mv != null && `${(battery.voltage_mv / 1000).toFixed(1)} V`],
-            [strings.chargeLimit, now?.charge_stop_pct != null && `${now.charge_stop_pct}%`],
+            [strings.chargeLimit, now?.charge_limit != null && `${now.charge_limit.on ? now.charge_limit.stop_pct : 100}%`],
           ],
         };
       }
       case 'lighting':
-        return { title: strings.keyboardBacklight, value: strings.threeZones, note: strings.lightLater, rows: [] };
+        return {
+          title: strings.keyboardBacklight, value: strings.threeZones, note: light.summary,
+          rows: [
+            [strings.breathing, light.now.breathing !== null && (light.now.breathing ? strings.on : strings.off)],
+            [strings.sleepTimer, light.now.sleep_s !== null && strings.sleepName(light.now.sleep_s)],
+          ],
+        };
     }
   });
   const info = $derived(PART_INFO[part]);

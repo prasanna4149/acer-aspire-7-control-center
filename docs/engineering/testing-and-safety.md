@@ -30,14 +30,16 @@ Use the readings in `docs/data` as fixtures.
 |---|---|
 | Keyboard zone colours | yes, 31 Dec 2026 |
 | Keyboard breathing | yes, 31 Dec 2026 |
-| Keyboard brightness, sleep timer, boot effect | no (old app did) |
+| Keyboard brightness, light on/off, sleep timer | yes, 1 Jan 2027 |
+| Keyboard breathing with function 63 | yes, 1 Jan 2027 |
+| Keyboard colour at power-on (`121` sub 30) | sent 1 Jan 2027; effect at power-on not watched |
 | Power mode | yes, 1 Jan 2027 |
 | Fan mode | yes, 1 Jan 2027 |
 | Extra fan speed | yes, 1 Jan 2027: no effect |
 | Windows power mode, refresh rate (not firmware) | yes, 1 Jan 2027 |
 | NVIDIA GPU off and on | yes, 1 Jan 2027 |
 | Fan curve | no |
-| Battery charge limit | no |
+| Battery charge limit (function 31) | yes, 1 Jan 2027 |
 | Fn lock, Win key lock, Win/Fn swap | no |
 
 Update this table after each test.

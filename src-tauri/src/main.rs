@@ -27,9 +27,10 @@ fn main() {
         .manage(live::Latest::default())
         .manage(ipc::Control {
             firmware,
-            config: config::Store::open(),
+            config: config::Store::open(sample),
             sample,
             gpu_busy: Default::default(),
+            limit_changed: Default::default(),
         })
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
@@ -42,9 +43,16 @@ fn main() {
             ipc::get_fan_curve,
             ipc::set_refresh_rate,
             ipc::set_match_charger,
+            ipc::set_colour,
+            ipc::set_brightness,
+            ipc::set_breathing,
+            ipc::set_light_sleep,
+            ipc::set_light_restore,
+            ipc::set_charge_limit,
         ])
         .setup(|app| {
             live::start(app.handle().clone());
+            ipc::restore_light(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!());

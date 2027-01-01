@@ -84,9 +84,11 @@ The build copies `InsydeDCHU.dll` from `vendor/` next to the program, and into t
 installer is for your own use too: do not publish it.
 
 ## Living with the old app
-`FnKey.exe` re-applies its own settings. If it is running, say on the Modes and Cooling pages that it may change
+`FnKey.exe` re-applies its own settings. If it is running, say on the pages with controls that it may change
 them back.
 
 ## Data
 `%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`
-field; profiles later). Planned: `logs\` (rotated, no personal data).
+field; profiles later). With `CC_MOCK=1` it is `config-sample.json`, so nothing chosen there reaches the laptop.
+The keyboard light in it is sent again when the app opens, unless that is switched off or the old app runs.
+ Planned: `logs\` (rotated, no personal data).

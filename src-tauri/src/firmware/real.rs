@@ -2,7 +2,7 @@
 
 use super::{
     Block, Error, Firmware,
-    commands::{FUNCTION, Query, Read, SETTING, Write},
+    commands::{FUNCTION, LIGHT, Query, Read, SETTING, Write},
 };
 use libloading::Library;
 use std::path::PathBuf;
@@ -56,7 +56,7 @@ impl Firmware for Real {
     fn write(&self, command: Write) -> Result<(), Error> {
         let (number, data) = command.encode();
         let mut out = [0; 256];
-        let code = if number == SETTING {
+        let code = if number == SETTING || number == LIGHT {
             // SAFETY: the DLL reads the 4 bytes whose length is passed.
             unsafe { (self.set_data)(number, data.as_ptr(), 4) }
         } else {

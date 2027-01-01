@@ -5,6 +5,7 @@
   import Sidebar from './lib/components/Sidebar.svelte';
   import TitleBar from './lib/components/TitleBar.svelte';
   import { controls } from './lib/stores/controls.svelte';
+  import { light } from './lib/stores/light.svelte';
   import { live } from './lib/stores/live.svelte';
   import { theme } from './lib/stores/theme.svelte';
   import { view } from './lib/stores/view.svelte';
@@ -33,6 +34,7 @@
   theme.start();
   live.start();
   controls.start();
+  light.start();
   view.focused = document.hasFocus();
   $effect(() => {
     document.documentElement.toggleAttribute('data-idle', !view.focused);

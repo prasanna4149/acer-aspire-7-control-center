@@ -49,6 +49,6 @@ int ReadAppSettings / WriteAppSettings (int page, int offset, int len, ref byte 
 1. How to get key events without the vendor service: WMI as admin, or talk to `CLV0002` directly?
 2. Do the calls need admin rights?
 3. Fan mode names 5 and 8.
-4. Does writing the battery charge limit work as documented?
+4. ~~Does writing the battery charge limit work as documented?~~ Yes, with function 31 (1 Jan 2027).
 5. Effect names for the values in [keyboard-backlight.md](keyboard-backlight.md), apart from breathing.
-6. Do the fan curve, key lock and charge limit writes work? None has been tried.
+6. Do the fan curve and key lock writes work? Neither has been tried.
