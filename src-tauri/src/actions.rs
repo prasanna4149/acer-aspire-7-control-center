@@ -81,6 +81,8 @@ pub struct Modes(Mutex<Turns>);
 struct Turns {
     now: Option<PowerMode>,
     next: Option<PowerMode>,
+    /// The last one that did not work. The next press goes on from here, and not to it again.
+    failed: Option<PowerMode>,
 }
 
 impl Modes {
@@ -88,10 +90,11 @@ impl Modes {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Where the laptop will end up, while something is still to do.
+    /// Where the laptop will end up, while something is still to do, or what just failed.
     fn heading_for(&self) -> Option<PowerMode> {
-        let turns = self.turns();
-        turns.next.or(turns.now)
+        let mut turns = self.turns();
+        let failed = turns.failed.take();
+        turns.next.or(turns.now).or(failed)
     }
 
     /// True when a thread has to be started for it. Only the newest wish is kept.
@@ -106,8 +109,9 @@ impl Modes {
     }
 
     /// The next one to send, after one is done.
-    fn done(&self) -> Option<PowerMode> {
+    fn done(&self, worked: bool) -> Option<PowerMode> {
         let mut turns = self.turns();
+        turns.failed = turns.now.filter(|_| !worked);
         turns.now = turns.next.take();
         turns.now
     }
@@ -279,13 +283,15 @@ impl Actions {
             let (control, modes) = (app.state::<Control>(), app.state::<Modes>());
             let mut next = Some(mode);
             while let Some(mode) = next {
-                if let Ok(Some(text)) | Err(text) = control.power_mode(mode, false) {
+                let result = control.power_mode(mode, false);
+                let worked = result.is_ok();
+                if let Ok(Some(text)) | Err(text) = result {
                     log::line(format!("Fn+3 failed: {text}"));
                     panes::popup(&app, Popup::Failed { text });
                 }
                 control.mark_changed();
                 let _ = app.emit("config:changed", ());
-                next = modes.done();
+                next = modes.done(worked);
             }
         });
     }
@@ -383,8 +389,11 @@ mod tests {
         assert!(modes.wish(PowerSaving));
         assert!(!modes.wish(Entertainment) && !modes.wish(Performance));
         assert_eq!(modes.heading_for(), Some(Performance));
-        assert_eq!((modes.done(), modes.done()), (Some(Performance), None));
-        assert!(modes.wish(Quiet));
+        assert_eq!((modes.done(true), modes.done(true)), (Some(Performance), None));
+        assert!(modes.wish(PowerSaving));
+        // A program holds the GPU: the next press goes past Power saving, once.
+        assert_eq!(modes.done(false), None);
+        assert_eq!((modes.heading_for(), modes.heading_for()), (Some(PowerSaving), None));
     }
 
     #[test]

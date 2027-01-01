@@ -1,31 +1,15 @@
 # What comes next
 
-Everything found in the deep check of 1 January 2027, after version 0.2.0: what to fix, what to add, and in which order. Nothing here is
-built yet. When work on a part starts, its tasks move to [phases.md](phases.md).
+Everything found in the deep check of 1 January 2027, after version 0.2.0: what to fix, what to add, and in which order. The
+fixes are done; none of the new features is built yet. When work on a part starts, its tasks move to [phases.md](phases.md).
 
 **How sure:** [measured] = seen on this laptop. [code] = read in our code, not provoked. [others] = other projects say so, not
 tried here. [idea] = not checked yet.
 **Size:** S, M or L.
 
-## 1. Fix first
-
-| No. | Problem | What to do | How sure | Size |
-|---|---|---|---|---|
-| F1 | **No check of the laptop model.** The app is public now. On another Clevo laptop with the same DLL it would send this laptop's commands. Only the fan curve looks first whether the laptop is the expected one | Read the model at start. Another model: "watch only", so readings but no commands. Also warn in the installer | [code] | S |
-| F2 | **Almost no log.** Only the NVIDIA switch and a mouse save leave a file. After a crash there is nothing to look at, and the app does not start again | A small log file with a size limit, without serial numbers or key presses; write the reason of a crash; start once more after one | [code] | M |
-| F3 | **One wait blocks every control.** While Windows asks for permission or the GPU switches, other clicks do nothing and say nothing | Block only the control that is busy; keep the rest working | [code] | M |
-| F4 | **The refresh rate goes to the main screen.** With an external monitor as the main screen, "Follow the charger", profiles and the rate switch change the monitor, or fail if it has no 60 Hz | Find the laptop's own screen and change only that one | [code] | M |
-| F5 | **A command that timed out may still run later.** The app says "failed" after 5 s, but the request stays in the queue | Drop requests nobody waits for any more | [code] | S |
-| F6 | **Windows asks for permission at every NVIDIA switch.** That is also why Fn+3 skips Power saving, and a rule can bring up the question by itself | Ask once, and set up a Windows task that can only switch the GPU | [code] | M |
-| F7 | **Charts start empty.** Readings are kept by the window and are gone when it closes | Keep the history in the backend, also in the tray (see N3) | [code] | M |
-| F8 | **Fn keys did not work after a restart.** Installing 0.2.0 over an older version deleted "Start with Windows" and let the old app start again | **Done in 0.2.1 and 0.2.2.** The laptop also has to be asked to report its keys; only the old app did that. An update keeps both, and the app puts a lost start-up entry back | [measured] | S |
-| F9 | **After a restart in Power saving the NVIDIA GPU is on**, while the app shows Power saving | Say so, with a button. With F6 the app can switch it off by itself | [code] | S |
-| F11 | **Cost with the window in front:** 30 to 35% of one processor thread, measured in phases 2 and 3 | Measure the real app first. A hidden test browser with sample data gave only 6% for Home and Cooling, 1.5% of it our own code, though it is not certain that everything was moving there. If that holds, the cost is in the sensor read (about 55 ms a second) and in WebView2 painting without the GPU. Aim: under 15% | [measured] earlier, to be measured again | L |
-| F12 | The heat warning is off at first | Switch it on for new users | [measured] | S |
-| F13 | **Settings can be lost.** The file is replaced safely, but not forced to the disk, so a power cut can leave it empty. A file that cannot be read gives the defaults without a word; this also happens when an older version meets a newer file. The bad file is kept, a good one is not | Force it to the disk, keep the last good copy, use that one, and tell the user | [code] | S |
-| F14 | **No warning when temperatures cannot be read.** The heat check is skipped then, also with an own fan curve | After some failed reads in a row: say so, and go back to Automatic if an own curve is on | [code] | S |
-| F15 | **A rule that failed is not tried again** until the charger or battery level changes | Try once more after a short wait, but never repeat a question for permission | [code] | S |
-| F16 | **Rust packages are not checked for known security problems.** npm packages are: none found | `cargo audit` in the checks before a release | [measured] | S |
+## 1. Fix first: done
+F1 to F16 are built, in versions 0.2.1, 0.2.2 and 0.3.0. What was wrong and what changed: [phase 7](../changelog/phase-7-strong-base.md).
+F10 was dropped.
 
 ### Checked, and fine
 - **Text contrast:** all text colours reach at least 4.5 to 1 on cards, dark and light, apart from the two chart colours in light, which are not used for text.
@@ -85,7 +69,7 @@ The app should let the owner test this once.
 | N23 | **"New version" notice** | One question to GitHub a day, only if switched on, because the app promises to send nothing | [idea] | S |
 | N24 | **Right-click menu in the tray:** modes, fans, profiles, exit | Wanted in G-Helper; quicker than the panel | [others] | S |
 | N25 | **Temperature in the tray icon** | Another Clevo app has it | [others] | S |
-| N26 | **Small readings on top of games:** temperature, watts, load | FPS needs rights to trace Windows, and a normal account here has none (with F6). Without FPS it needs none | [others] | L |
+| N26 | **Small readings on top of games:** temperature, watts, load | FPS needs rights to trace Windows, and a normal account here has none. Without FPS it needs none | [others] | L |
 | N27 | **More languages** | All words are in one file already. Hindi would be a good first one | [code] | M |
 | N28 | **Problem report** | One button collects version, model, BIOS and log, without serial numbers, ready for GitHub | [idea] | S after F2 |
 | N29 | **Blue light and colour profile** | Windows has both; a shortcut to its page is enough | [idea] | S |
@@ -112,14 +96,12 @@ The app should let the owner test this once.
 ## 4. Order
 | Phase | Content | Numbers |
 |---|---|---|
-| **7 Strong base** | Safe on any laptop, a log, no blocked controls, one permission | F1 to F6, F8, F9, F12 to F16, N24, N28 |
-| **8 Power and battery** | The biggest visible step | N1 to N3, N9 to N12, F7, F11 |
+| 7 Strong base | done: see part 1 | F1 to F16 |
+| **8 Power and battery** | The biggest visible step | N1 to N3, N9 to N12, N24, N28 |
 | **9 Automatic** | The app does the right thing by itself | N18 to N21, N23 |
 | **10 Fine tuning** | Cooler and quieter | N4 to N8 |
 | **11 Light** | The keyboard shows more | N13 to N17, N30 |
 | Later | | N22, N25 to N27, N29, N31, P1 to P3 |
-
-F1 is small and about safety, so it should go out first, as 0.2.1.
 
 ## 5. Where this comes from
 - Our own code and measurements on this laptop, 1 January 2027. Only reads; no setting was changed.

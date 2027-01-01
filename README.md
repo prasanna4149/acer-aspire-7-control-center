@@ -21,7 +21,7 @@ Fan control with a custom fan curve, power modes, RGB keyboard light, battery ch
 </div>
 
 > [!WARNING]
-> Made for the **Acer Aspire A715-79G** only. It writes settings to the laptop's firmware, so do not run it on another model.
+> Made for the **Acer Aspire A715-79G** only. On any other model it only shows readings and changes nothing in the firmware.
 
 ## Why
 This app does the daily work of the Control Center that comes with the laptop, in a small and modern program:
@@ -74,7 +74,7 @@ The release page explains updating, removing, checking the download, and what to
 <details>
 <summary><b>Does it work on other Acer Aspire 7 or Clevo laptops?</b></summary>
 <br>
-It was tested on the A715-79G only. Other models can use different firmware commands, so please do not run it there. If you work
+It was tested on the A715-79G only. Other models can use different firmware commands, so there the app only watches: readings, but no changes. If you work
 on such a laptop yourself, the <a href="docs/hardware/README.md">hardware notes</a> may help you.
 </details>
 
@@ -95,7 +95,8 @@ the code you see here.
 <details>
 <summary><b>Does it need admin rights?</b></summary>
 <br>
-Only to install, to switch the NVIDIA GPU on or off, and to switch the old app on or off.
+Only to install, and to switch the old app on or off. If Windows does not run the tasks made by the installer, it also asks
+before the NVIDIA GPU is switched.
 </details>
 
 <details>

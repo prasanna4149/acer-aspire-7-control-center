@@ -39,11 +39,12 @@ What is on each screen. How it looks is in [DESIGN.md](DESIGN.md).
 - The chosen mode as a word with its one sentence, then the slanted bar with speed, noise and NVIDIA for all four. Before one is
   chosen nothing is marked and the page says that the laptop does not report it. Refresh rate 60 / 144 Hz in the page title.
 - Power saving turns the NVIDIA GPU off, with a warning first because that closes programs using it. While it is off, GPU
-  readings say "Off" and "Turn NVIDIA on" is offered here and on Home. Choosing another mode also turns it on.
+  readings say "Off" and "Turn NVIDIA on" is offered here and on Home. Choosing another mode also turns it on. While it
+  switches, the page says so and only the modes wait. If Power saving is chosen but the GPU is on, as after a restart, "Switch it off" is offered.
 - **My profiles:** up to 10, each with its name and what it sets. Apply; save into it, rename and delete show when a row is pointed at
   or focused. "In use" when everything in it matches. Saving a new one is one field and one button.
 - **Switch by itself:** one list each for plugged in, on battery, and battery below 10 to 50%, and "Screen follows the charger". Says
-  beforehand that Windows asks for permission when a profile switches the NVIDIA GPU. A used profile cannot be deleted.
+  beforehand that programs using the NVIDIA GPU close when a profile switches it. A used profile cannot be deleted.
 - Later: blue light filter.
 
 ## Cooling
@@ -93,7 +94,11 @@ Battery, both temperatures with fan speed, the four modes, fans, keyboard light,
 
 ## Popups
 Icon in its light, name and one line; slanted pieces for the keyboard light level. Mode, keyboard light, Caps Lock, Num Lock, touchpad, camera,
-airplane mode, profile, and a failure in red.
+airplane mode, profile, and a failure in red. Warnings stay 6 s instead of 1.5: hot, no temperatures, settings not read, started
+again after a crash, NVIDIA on again after a restart.
+
+## On another laptop
+A line in amber says "Watch only". Modes, fans, light, profiles, charge limit, key locks and camera are off. Readings, screen, touchpad, mouse and Windows settings work.
 
 ## First run
 The laptop opens up. What was found, whether the old app is running, and that nothing changes until you change it.

@@ -8,7 +8,7 @@ refresh rate setting [log]. It did **not** change the Windows power mode when go
 
 ## Mode key (Fn+3), logged test
 
-Event `Arg001^89`. The order seen: Entertainment → Power Saving → Quiet → Performance. The app keeps the order itself: on each event it reads the current mode, picks the next and sends `121` sub 25.
+Event `Arg001^89`. The order seen: Entertainment → Power Saving → Quiet → Performance. The app keeps the order itself: on each event it reads the current mode, picks the next and sends `121` sub 25. Order in the new app: Quiet, Power saving, Entertainment, Performance. Power saving is skipped if the NVIDIA GPU cannot be switched without a question.
 
 | Change to | Sent | Also done by the old app |
 |---|---|---|
@@ -49,6 +49,8 @@ Watched on 1 Jan 2027 while the owner pressed Fn+3 [tested]:
 | Result | the GPU, its HD audio and its audio controller leave the PCI bus (not disabled: gone) | all come back within about 5 s |
 
 The GPU display device itself is not disabled. What `SetNVDIAPower` does is not known.
+
+Since version 0.3.0 a Windows task does this without asking for permission each time.
 
 The new app does steps 2 and 3 only, in that order, and it works: off took about 5 s, on about 6 s
 (1 Jan 2027, old app running) [tested]. Step 1 is not needed for that. The disable is not kept after a restart;

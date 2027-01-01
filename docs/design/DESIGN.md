@@ -77,7 +77,7 @@ Three bundled fonts under the SIL Open Font License. `src/lib/fonts/OFL.txt` is 
 | Pointer over the laptop | it leans up to 4 degrees |
 | Values change | numbers run, meters glide |
 
-**One clock.** Everything that goes on and on uses `steps()` in `lib/art/spin.svelte.ts`, about 15 steps a second. Endless CSS
+**One clock.** Everything that goes on and on uses `steps()` in `lib/art/spin.svelte.ts`, about 10 steps a second. Endless CSS
 animations run at the screen's rate, 144 times a second here, and cost several times more: do not use them.
 
 | Then | This stops |

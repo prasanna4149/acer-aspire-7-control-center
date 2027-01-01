@@ -28,7 +28,9 @@ src-tauri/src/
   firmware/             DLL loading, commands, decoding, mock
   gpu.rs                NVIDIA readings, without keeping the chip awake
   os/                   Windows: processor, memory, drives, battery; sets the power mode and refresh rate
-  live.rs               reads everything once a second and sends it to the windows
+  os/log.rs             app.log; os/restart.rs: a new start after a crash; os/gpu_task.rs: the two Windows tasks
+  live.rs               reads everything every 2 seconds and sends it to the windows
+  history.rs            the last 30 minutes of readings, for the charts
   mouse/                the GM320 mouse: its memory, macros, the one owner of its channel, a pretend mouse
   os/pointer.rs         pointer, wheel and key repeat settings of Windows
   ipc.rs, ipc/          the only files the UI talks to; ipc/devices.rs is for the Devices page
@@ -38,7 +40,7 @@ src-tauri/src/
   rules.rs              one thread that watches charger and battery and applies the profile
   panes.rs              makes and removes the three windows
   tray.rs               the icon next to the clock
-  heat.rs               the 90 °C warning rule
+  heat.rs               the 90 °C warning rule, and the one for missing temperatures
   config.rs             saved settings and reading a backup
 src/flyout/, src/popup/ the two small windows, each with its own page
 ```
@@ -46,7 +48,8 @@ Tests sit next to the code they test. Recorded readings are in `src-tauri/src/fi
 
 ## Rules
 1. **The UI never touches hardware.** It calls typed commands in `ipc.rs`.
-2. **One firmware thread.** All DLL calls go through one queue, one at a time, with a 5 s timeout.
+2. **One firmware thread.** All DLL calls go through one queue, one at a time, with a 5 s timeout. A
+   request nobody waits for any more is dropped. One that had started may still finish, and the message says so.
 3. **Firmware behind a trait.** `Real` uses the DLL; `Mock` replays recorded readings, so the UI and
    tests run without touching the laptop. Start the app with `CC_MOCK=1` to use it.
 4. **Commands are enums.** Only listed commands can be sent. Reads and writes are separate types.
@@ -54,23 +57,32 @@ Tests sit next to the code they test. Recorded readings are in `src-tauri/src/fi
 6. **Capabilities decide the UI.** Read the capability block at start and show only what the laptop has.
 7. **Validate in the backend.** Ranges and fan curve rules are enforced there, not only in the UI.
 8. **Read back after every write.** Where no read exists, keep the last value sent and say so.
+9. **Only this laptop.** The maker has to be Acer, and the model or the board `Aspire A715-79G` (registry,
+   `HARDWARE\DESCRIPTION\System\BIOS`). On any other model the firmware thread itself refuses everything except temperatures
+   and capabilities, the helpers with admin rights refuse too, and the app says "Watch only". `CC_MOCK=other` shows that.
+10. **Groups.** Each group of controls (mode, fans, light, screen, …) waits only for itself. Within one, a second click
+    is ignored while the first is under way (`controls.write` in the UI).
 
 ## Polling
 | State | Sensors | NVIDIA |
 |---|---|---|
-| Window open | every 1 s | every 2 s while the GPU is awake; after 5 idle readings, a 30 s rest so it can sleep |
-| Window minimised | off | off |
-| Tray only | every 5 s, only if the 90 °C warning or Custom fan mode is on | off |
+| Window open | every 2 s, behind other windows every 3 s | every 2 s while the GPU is awake; after 5 idle readings, a 30 s rest so it can sleep |
+| Window minimised or tray only | every 5 s if the 90 °C warning or Custom fan mode is on, otherwise every 10 s for the charts | never asked |
 
 Reading NVML can keep the GPU awake, so the app checks the device power state first. That check does not
 wake it.
+
+`history.rs` keeps the last 30 minutes in memory. A window gets them when it opens or comes back from the taskbar.
+
+Five failed sensor reads in a row give a popup, once until a read works. With an own fan curve the fans go to Automatic
+first. Reads within 30 s of a start or waking do not count.
 
 ## Windows
 | Window | Life |
 |---|---|
 | Main | created on open, destroyed on close |
 | Tray flyout | created on tray click, destroyed on blur |
-| Popup (mode, Caps Lock) | created on first event, never takes focus or clicks, hidden after 1.5 s, destroyed after 60 s unused |
+| Popup (mode, Caps Lock) | created on first event, never takes focus or clicks, hidden after 1.5 s (6 s for a warning), destroyed after 60 s unused |
 
 The flyout loses focus for a moment while focus moves into its page, so it looks again after 150 ms before it
 closes. A window is never made from a window event or a plain command: that locks up Windows. A second start of
@@ -79,18 +91,23 @@ the app only opens the window of the first. `--tray` starts it without a window.
 ## Events
 Subscribe to the `OutLog` event log (source `PowerBIOSServer_Out`) and handle `Arg001^<code>`.
 See [keys and events](../hardware/keys-and-events.md). This needs the vendor service `CCDCHUService`. Keys are
-ignored while the old app runs. A key never asks for admin rights.
+ignored while the old app runs. A key never asks for admin rights. Modes chosen with Fn+3 are sent on a thread of
+their own, because a GPU switch takes many seconds and the other keys have to keep working.
 
 ## Start, sleep and power source
 At start, about 3 s after waking and after a charger change, the saved power mode, fan mode and keyboard light
 are sent again. Only things that were chosen are sent, and nothing while the old app runs. Key locks and the
 charge limit are read at start and after waking, and sent only if they differ. The refresh rate follows
-"Follow the charger", unless a rule's profile sets it.
+"Follow the charger", unless a rule's profile sets it. Only the built-in screen is changed, found by how it is
+connected; with the lid closed nothing is.
+
+A restart brings the NVIDIA GPU back. If Power saving was chosen, a popup and a notice with a button say so; the app
+does not switch it off by itself, because that closes programs.
 
 The laptop forgets the fan curve, so Custom always means: curve first, then the mode. This happens in one place
 (`Control::send_fans`), which every button, key, profile and rule goes through, and again after every power mode
-change. Modes, curve, light and key locks are sent under one lock, so two changes never mix. Switching the NVIDIA GPU
-has a lock of its own, because Windows can wait a minute for the answer.
+change. Modes, curve, light, key locks and the charge limit are sent under one lock, so two changes never mix. Switching the NVIDIA GPU
+has a lock of its own, because it takes many seconds and Windows may ask first.
 
 ## Profiles and rules
 A profile is a copy of the choices: power mode, fan mode with its curve, light and refresh rate. What was never
@@ -100,7 +117,8 @@ chosen is empty and left alone. "In use" is worked out by comparing and never st
 Windows permission question and the keys have to keep working. A new source has to last 3 s. A rule acts only when
 the source changes, also if it changed while the app was closed; editing a rule does not act. Low battery lasts
 until the charger is back. Without permission the power mode stays, and the other parts are still set. While the old
-app runs a due rule waits, and acts once the old app is closed.
+app runs a due rule waits, and acts once the old app is closed. A rule that failed is tried once more after 30 s, never
+with a question, and not if anything was changed in between.
 
 ## Mouse
 `mouse/memory.rs` turns bytes into settings and back, and holds the list of bits the app may change. `mouse/link.rs` is the
@@ -112,10 +130,15 @@ Light is shown live without storing it. Nothing is stored until **Save to mouse*
 
 ## Permissions
 Run as a normal user. Sensor reads, keyboard writes and the mode writes work without admin. Switching the
-NVIDIA GPU needs it: the app starts itself again as `--nvidia off|on`, Windows asks, and that copy does only
-the switch (`os/nvidia_power.rs`). It leaves `ok` or the error in `%APPDATA%\ControlCenter\nvidia.log`. The
-installer puts the app in Program Files, so no other program can swap the file before the prompt. A build that
-runs from the project folder does not have that protection.
+NVIDIA GPU needs it: a second copy of the app runs as `--nvidia off|on` and does only the switch (`os/nvidia_power.rs`). It
+answers with its exit code and writes no file, because a file in the user's folder could be misused.
+
+Two Windows tasks start that copy without a question: "Control Center NVIDIA off" and "… on" (`os/gpu_task.rs`). The
+installer makes them (`--tasks on`), the uninstaller removes them. Each can only start the program in Program Files
+with its one argument. The user who installed the app may start them; only an admin may change them. They also run on
+battery. Another program of the same user could start them too: all it could do is switch the GPU. If a task is missing
+or does not start, Windows asks for permission as before. A build that runs from the project folder always asks.
+
 Switching the old app off or on needs it too (`--old-app off|on`, shared code in `os/elevate.rs`). The touchpad
 and camera switches do not. "Start with Windows" is one `HKCU\...\Run` value.
 Without a choice by the user it is on when the old app is off, because then nothing else answers the Fn keys. The app puts a lost value back when it starts.
@@ -133,5 +156,12 @@ if it still appears. Every vendor file stays in place and the vendor service kee
 `%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`
 field, fan curve, profiles and rules). With `CC_MOCK=1` it is `config-sample.json`, so nothing chosen there reaches the laptop.
 The keyboard light in it is sent again when the app opens, unless that is switched off or the old app runs.
-A settings file that cannot be read is kept as `config.broken.json`, and the app starts with the defaults.
+The file is forced to the disk before it replaces the old one. Each good start keeps a copy, `config.good.json`. A
+settings file that cannot be read is kept as `config.broken.json`; the copy is used instead, or else the defaults, and a popup says so.
 Settings can be exported to the Downloads folder and imported again; a bad file changes nothing.
+
+## Log and crashes
+`%APPDATA%\ControlCenter\app.log`: start, version, model known or not, changes sent, failures, waking, charger, rules, GPU
+switch and crashes. At 256 KB it becomes `app.old.log`. Never write serial numbers, names typed by the user, pressed keys or
+macros into it. A sample run writes none. After a crash, also one inside the vendor DLL, Windows starts the app again in the tray
+(`RegisterApplicationRestart`), but not within the first minute of a run.
