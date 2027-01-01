@@ -9,6 +9,7 @@ pub mod display;
 pub mod drives;
 pub mod elevate;
 pub mod key_events;
+pub mod log;
 pub mod memory;
 pub mod nvidia_power;
 pub mod old_app;

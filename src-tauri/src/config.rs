@@ -4,7 +4,7 @@ use crate::{
     curve::Curve,
     firmware::commands::{Brightness, FanMode, PowerMode},
     mouse::{self, MouseProfile},
-    os::radios,
+    os::{log, radios},
     profiles::{self, Profile, Rules, Source},
 };
 use serde::{Deserialize, Serialize};
@@ -205,11 +205,15 @@ pub struct Store {
 }
 
 impl Store {
+    /// Where the settings and the log are.
+    pub fn folder() -> Option<PathBuf> {
+        Some(PathBuf::from(std::env::var_os("APPDATA")?).join("ControlCenter"))
+    }
+
     /// Sample runs (`CC_MOCK=1`) have a file of their own, so nothing chosen there reaches the laptop.
     pub fn open(sample: bool) -> Self {
-        let folder = std::env::var_os("APPDATA").map(PathBuf::from);
         let name = if sample { "config-sample.json" } else { "config.json" };
-        Self::at(folder.map(|f| f.join("ControlCenter").join(name)))
+        Self::at(Self::folder().map(|f| f.join(name)))
     }
 
     /// Only reads, because a second copy of the app gets this far too. `settle` does the rest.
@@ -253,6 +257,7 @@ impl Store {
             .map_or(Ok(()), fs::create_dir_all)
             .and_then(|()| replace(path, &text))
             .map_err(|e| format!("settings not saved: {e}"))
+            .inspect_err(|text| log::line(text))
     }
 }
 

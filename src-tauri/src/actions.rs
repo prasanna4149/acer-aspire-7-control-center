@@ -5,7 +5,7 @@ use crate::{
     config::Config,
     firmware::commands::{Brightness, FanMode, PowerMode, Write},
     ipc::{self, Control},
-    os::{battery, nvidia_power, process},
+    os::{battery, log, nvidia_power, process},
     panes::{self, Popup},
 };
 use std::{
@@ -133,7 +133,8 @@ impl Actions {
         if !control.sample && process::old_app_is_running() {
             return;
         }
-        if let Err(error) = control.reapply(why) {
+        log::line(format!("settings put back: {why:?}"));
+        if let Err(error) = log::failed("putting settings back", control.reapply(why)) {
             panes::popup(&self.app, Popup::Failed { text: error });
         }
         control.mark_changed();

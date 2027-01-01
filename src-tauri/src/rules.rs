@@ -3,7 +3,7 @@
 
 use crate::{
     ipc::Control,
-    os::process,
+    os::{log, process},
     panes::{self, Popup},
     profiles::{self, Watch},
 };
@@ -38,8 +38,15 @@ pub fn start(app: AppHandle) {
             let profile = watch.source.filter(|_| due).and_then(|s| profiles::ruled(&config, s));
             let Some(profile) = profile else { continue };
             let popup = match control.apply(profile) {
-                Ok(()) => Popup::Profile { name: profile.name.clone() },
-                Err(text) => Popup::Failed { text: format!("{}: {text}", profile.name) },
+                Ok(()) => {
+                    log::line(format!("rule for {:?}: done", watch.source));
+                    Popup::Profile { name: profile.name.clone() }
+                }
+                // Without the name, which is the user's own text.
+                Err(text) => {
+                    log::line(format!("rule for {:?} failed: {text}", watch.source));
+                    Popup::Failed { text: format!("{}: {text}", profile.name) }
+                }
             };
             panes::popup(&app, popup);
             let _ = app.emit("config:changed", ());

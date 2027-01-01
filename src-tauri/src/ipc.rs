@@ -16,7 +16,7 @@ use crate::{
     },
     live::{Latest, Live},
     os::{
-        autostart, battery, camera, display, nvidia_power, old_app, power, radios,
+        autostart, battery, camera, display, log, nvidia_power, old_app, power, radios,
         system::{self, System},
         touchpad,
     },
@@ -336,7 +336,12 @@ impl Control {
         self.gpu_busy.store(true, Ordering::Relaxed);
         // One round of the live loop, so that it has closed the driver.
         thread::sleep(Duration::from_millis(1500));
-        let result = nvidia_power::request(on);
+        let way = if on { "on" } else { "off" };
+        log::line(format!("switching the NVIDIA GPU {way}"));
+        let result = log::failed("the switch", nvidia_power::request(on));
+        if result.is_ok() {
+            log::line(format!("the NVIDIA GPU is {way}"));
+        }
         self.gpu_busy.store(false, Ordering::Relaxed);
         result
     }
@@ -732,7 +737,7 @@ pub fn set_rules(control: State<'_, Control>, rules: Rules) -> Result<(), String
 
 #[tauri::command(async)]
 pub fn set_refresh_rate(control: State<'_, Control>, hz: u32) -> Result<(), String> {
-    if control.sample { Ok(()) } else { display::set_refresh_hz(hz) }
+    if control.sample { Ok(()) } else { log::failed("refresh rate", display::set_refresh_hz(hz)) }
 }
 
 #[tauri::command(async)]
@@ -800,18 +805,18 @@ pub fn set_key_lock(control: State<'_, Control>, lock: KeyLock, on: bool) -> Res
 
 #[tauri::command(async)]
 pub fn set_touchpad(control: State<'_, Control>, on: bool) -> Result<(), String> {
-    control.set_touchpad(on)
+    log::failed("touchpad", control.set_touchpad(on))
 }
 
 #[tauri::command(async)]
 pub fn set_camera(control: State<'_, Control>, on: bool) -> Result<(), String> {
-    control.set_camera(on)
+    log::failed("camera", control.set_camera(on))
 }
 
 /// Opens the Windows page instead when the app may not switch the radios.
 #[tauri::command(async)]
 pub fn set_airplane(app: AppHandle, control: State<'_, Control>, on: bool) -> Result<(), String> {
-    control.set_airplane(on).inspect_err(|_| {
+    log::failed("airplane mode", control.set_airplane(on)).inspect_err(|_| {
         let _ =
             std::process::Command::new("explorer").arg("ms-settings:network-airplanemode").spawn();
     })?;
@@ -851,7 +856,7 @@ pub fn set_old_app(control: State<'_, Control>, off: bool) -> Result<(), String>
         return Err("this app cannot replace the old one on another laptop model".into());
     }
     if !control.sample {
-        old_app::set_blocked(off)?;
+        log::failed("switching the old app off or on", old_app::set_blocked(off))?;
     }
     control.config.update(|c| c.old_app_off = off)?;
     control.keep_autostart()
@@ -893,8 +898,7 @@ pub fn import_settings(
 
 #[tauri::command(async)]
 pub fn open_logs() -> Result<(), String> {
-    let folder = std::env::var_os("APPDATA").ok_or("no settings folder")?;
-    let folder = std::path::PathBuf::from(folder).join("ControlCenter");
+    let folder = config::Store::folder().ok_or("no settings folder")?;
     std::process::Command::new("explorer").arg(folder).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }

@@ -111,10 +111,22 @@ fn main() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            // Here, because a second copy of the app ends before this.
+            if let (false, Some(folder)) = (sample, config::Store::folder()) {
+                os::log::start(&folder);
+                os::log::catch_panics();
+            }
+            os::log::line(format!(
+                "started: version {}, {}{}",
+                env!("CARGO_PKG_VERSION"),
+                if known { "this laptop" } else { "another laptop, only watching" },
+                if in_tray { ", in the tray" } else { "" },
+            ));
             tray::create(app)?;
             match handle.state::<ipc::Control>().config.settle() {
                 config::Found::Fine => {}
                 found => {
+                    os::log::line(format!("the settings could not be read, used: {found:?}"));
                     let restored = found == config::Found::Copy;
                     panes::popup(&handle, panes::Popup::Settings { restored });
                 }
@@ -128,6 +140,7 @@ fn main() {
                 let keys = handle.clone();
                 let woke = handle.clone();
                 os::resume::watch(move || {
+                    os::log::line("woke up");
                     woke.state::<ipc::Control>().settling();
                     woke.state::<actions::Events>().send(actions::Event::Woke);
                 });
@@ -135,6 +148,9 @@ fn main() {
                     keys.state::<actions::Events>().send(actions::Event::Key(code));
                 })
             };
+            if !keys_ok {
+                os::log::line("the keys cannot be watched");
+            }
             live::start(handle.clone(), keys_ok);
             rules::start(handle.clone());
             handle.state::<actions::Events>().send(actions::Event::Start);
@@ -167,7 +183,10 @@ fn main() {
         Ok(app) => app.run(|app, event| match event {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             // Also waits for a save that is under way.
-            RunEvent::Exit => app.state::<ipc::devices::Desk>().leave(),
+            RunEvent::Exit => {
+                app.state::<ipc::devices::Desk>().leave();
+                os::log::line("ended");
+            }
             _ => {}
         }),
         Err(error) => {

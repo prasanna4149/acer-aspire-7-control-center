@@ -5,6 +5,7 @@ use super::{
     Block, Error, Firmware,
     commands::{Query, Read, Write},
 };
+use crate::os::log;
 use std::{
     sync::{
         Arc,
@@ -29,6 +30,15 @@ impl Request {
     /// The only things asked of a laptop this app does not know: temperatures, and what it supports.
     fn is_harmless(&self) -> bool {
         matches!(self, Self::Read(Read::Sensors) | Self::Query(Query::Capabilities))
+    }
+
+    /// What the log says about it. Nothing for a read: there is one every second.
+    fn change(&self) -> Option<String> {
+        match self {
+            Self::Read(_) | Self::Query(_) => None,
+            Self::Write(command) => Some(format!("{command:?}")),
+            Self::ReportKeys => Some("ReportKeys".into()),
+        }
     }
 }
 
@@ -76,6 +86,7 @@ impl Queue {
                 if !moves(&state, STARTED) {
                     continue;
                 }
+                let change = request.change();
                 let result = match (&firmware, request) {
                     (_, request) if watch_only && !request.is_harmless() => Err(Error::OtherLaptop),
                     (Ok(f), Request::Read(command)) => f.read(command),
@@ -84,6 +95,12 @@ impl Queue {
                     (Ok(f), Request::ReportKeys) => f.report_keys().map(|()| [0; 256]),
                     (Err(e), _) => Err(e.clone()),
                 };
+                if let Some(change) = change {
+                    log::line(match &result {
+                        Ok(_) => format!("sent {change}"),
+                        Err(why) => format!("{change} failed: {why}"),
+                    });
+                }
                 // The caller may have given up already.
                 let _ = reply.send(result);
             }
@@ -118,11 +135,15 @@ impl Queue {
 
     fn ask(&self, request: Request) -> Result<Block, Error> {
         let (reply, answer) = channel();
+        let change = request.change();
         let state = Arc::new(AtomicU8::new(WAITING));
         let job = Job { request, state: state.clone(), reply };
         self.jobs.send(job).map_err(|_| Error::Timeout)?;
         answer.recv_timeout(self.time_limit).unwrap_or_else(|_| {
             if moves(&state, GIVEN_UP) {
+                if let Some(change) = change {
+                    log::line(format!("{change} dropped: the firmware is busy"));
+                }
                 return Err(Error::Timeout);
             }
             // The answer may have come in this very moment.

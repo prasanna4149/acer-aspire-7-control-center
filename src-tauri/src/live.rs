@@ -8,7 +8,7 @@ use crate::{
     },
     gpu, heat,
     ipc::Control,
-    os::{autostart, battery, camera, cpu, display, memory, old_app, process, radios},
+    os::{autostart, battery, camera, cpu, display, log, memory, old_app, process, radios},
     panes::{self, Popup},
 };
 use serde::Serialize;
@@ -84,6 +84,11 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             // The refresh rate and the chosen settings follow the charger even without a window.
             let charger = battery::plugged_in();
             if charger != plugged_in {
+                log::line(match charger {
+                    Some(true) => "charger connected",
+                    Some(false) => "on battery",
+                    None => "charger unknown",
+                });
                 app.state::<Events>().send(Event::Charger);
                 plugged_in = charger;
             }
@@ -180,6 +185,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
 /// Without temperatures nobody can see if an own fan curve is enough, so the laptop takes over.
 fn say_blind(app: &AppHandle) {
     let control = app.state::<Control>();
+    log::line("the temperatures cannot be read");
     if !control.known {
         return;
     }
@@ -199,6 +205,7 @@ fn say_blind(app: &AppHandle) {
 fn warn(app: &AppHandle, heat: &mut heat::Watch, fans: Option<&decode::Readings>) {
     let Some(temp_c) = fans.map(decode::Readings::hottest) else { return };
     if heat.check(temp_c, Instant::now()) {
+        log::line(format!("hot: {temp_c} °C"));
         panes::popup(app, Popup::Hot { temp_c });
     }
 }
