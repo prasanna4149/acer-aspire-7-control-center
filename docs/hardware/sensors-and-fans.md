@@ -22,7 +22,7 @@
 ## Fan curve
 
 ### Read: `GetDCHU_Data_Buffer(13)` [log]
-Byte 12 = fan count (2), byte 14 = type (2).
+Byte 12 = fan count (2). Byte 14 reads 2 or 8; its meaning is unknown.
 
 | Fan | T1, D1 | T2, D2 | T3, D3 | T4, D4 |
 |---|---|---|---|---|
@@ -30,10 +30,11 @@ Byte 12 = fan count (2), byte 14 = type (2).
 | GPU | 24, 25 | 26, 27 | 28, 29 | 30, 31 |
 
 T is °C, D is duty 0-255. Values on this laptop:
-CPU 45/28%, 60/50%, 80/66%, 100/100%. GPU 45/28%, 60/58%, 80/66%, ~100/100%.
+CPU 45/28%, 60/50%, 80/66%, 100/100%. GPU 45/28%, 60/58%, 80/66%, 99/100%. The laptop's own D2 is `7f` (CPU) and
+`93` (GPU); after the old app wrote the same curve it reads `80` and `94`. Bytes 32-37 belong to a third fan.
 
 ### Write: `SetDCHU_Data(14, buf256)` [log, formula matches the logged bytes]
-Only points 2 and 3 can be edited.
+Only points 2 and 3 can be edited. **The answer is 20 when it worked**, not 14 like other commands. [log]
 
 | Bytes | Content |
 |---|---|
@@ -41,13 +42,23 @@ Only points 2 and 3 can be edited.
 | 6-9 | GPU: T2, D2, T3, D3 |
 | 14-19 | CPU: slopes 1-2, 2-3, 3-4 (16-bit big-endian) |
 | 20-25 | GPU slopes |
-| 26-31 | Fan 3 slopes (zero here) |
+| 10-13 | Fan 3, which this laptop does not have: `00 03 00 05` |
+| 26-31 | Fan 3 slopes: `00 00 00 00 00 28` |
 
-`slope = round((D%next - D%) / (Tnext - T) * 2.55 * 16)`, with D in percent.
-Keep T1 < T2 < T3 < T4 and D rising. The old app forces each point at least 1 above the previous.
+`slope = round((D%next - D%) / (Tnext - T) * 2.55 * 16)`, with D in percent and T4 = 100 for both fans.
+The old app sent these 32 bytes for the laptop's own curve; the rest of the block was zero:
+`00 00 3c 80 50 a8 3c 94 50 a8 00 03 00 05 00 3c 00 21 00 45 00 52 00 10 00 45 00 00 00 00 00 28`. [log]
 
-**Safety:** a bad curve can overheat the laptop. Clamp input, keep the 100 °C = 100% end point,
-and offer "back to Automatic".
+Written from the new app on 1 Jan 2027 [tested]: the answer is 20 and the curve reads back at once. Quiet, Entertainment
+and Performance have the same built-in curve. A change between Entertainment and Performance did not reset a written
+curve within 5 s. After a restart, and after sleep in the log, the laptop's own curve is back. The app sends the curve
+again after each of these anyway.
+Both fans follow the curve between the points (CPU 71 °C gave 55%, GPU 59 °C gave 42%, as calculated). The CPU fan takes
+up to half a minute to get there, the GPU fan is faster. Automatic with a stronger curve stored went back to about the
+built-in speed (GPU 58% at 59 °C) within 16 s; this was watched once, for 20 s.
+
+**Safety:** a bad curve can overheat the laptop. The app's limits are in
+[testing-and-safety.md](../engineering/testing-and-safety.md).
 
 ## Fan mode: command `121` sub 1
 

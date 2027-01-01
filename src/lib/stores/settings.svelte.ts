@@ -1,7 +1,10 @@
 import { listen } from '@tauri-apps/api/event';
 import * as ipc from '../ipc';
-import type { Config, Option } from '../ipc';
+import type { Config, Option, Profile } from '../ipc';
+import { inUse } from '../profiles';
 import { controls } from './controls.svelte';
+import { light } from './light.svelte';
+import { live } from './live.svelte';
 
 /** The app's own settings and the quick switches. */
 class SettingsStore {
@@ -10,6 +13,16 @@ class SettingsStore {
   start(): void {
     void this.#read();
     void listen('config:changed', () => this.#read());
+  }
+
+  inUse(profile: Profile): boolean {
+    return inUse(profile, {
+      power_mode: controls.powerMode,
+      fan_mode: controls.fanMode,
+      curve: this.config?.curve ?? null,
+      light: light.now,
+      refresh_hz: live.now?.refresh_hz ?? null,
+    });
   }
 
   set(option: Option, on: boolean): Promise<void> {

@@ -5,6 +5,7 @@
 use crate::{
     actions::{self, Why},
     config::{self, ChargeChoice, ColourName, Config, Light, Theme, Zones},
+    curve::{self, Curve, SafeCurve},
     firmware::{
         commands::{Brightness, FanMode, PowerMode, Query, Read, Write, Zone},
         decode,
@@ -17,11 +18,12 @@ use crate::{
         touchpad,
     },
     panes::{self, Popup},
+    profiles::{self, Profile, Rules},
 };
 use serde::Deserialize;
 use std::{
     sync::{
-        Mutex,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -55,11 +57,13 @@ pub struct SampleSwitches {
     pub touchpad: bool,
     pub camera: bool,
     pub airplane: bool,
+    /// Charger and battery level, when set with `sample_power`.
+    pub power: Option<(bool, u8)>,
 }
 
 impl Default for SampleSwitches {
     fn default() -> Self {
-        Self { touchpad: true, camera: true, airplane: false }
+        Self { touchpad: true, camera: true, airplane: false, power: None }
     }
 }
 
@@ -76,6 +80,8 @@ pub struct Control {
     /// The modes sent since the app started. The laptop reports neither.
     pub sent: Mutex<(Option<PowerMode>, Option<FanMode>)>,
     pub sample_switches: Mutex<SampleSwitches>,
+    /// Held while modes, curve and light are sent, so that two changes do not mix.
+    turn: Mutex<()>,
 }
 
 impl Control {
@@ -88,7 +94,17 @@ impl Control {
             changed: Default::default(),
             sent: Default::default(),
             sample_switches: Default::default(),
+            turn: Default::default(),
         }
+    }
+
+    fn turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Charger connected, and the battery level in percent.
+    pub fn power_now(&self) -> Option<(bool, u8)> {
+        self.sample_switches().power.or_else(battery::now)
     }
 
     pub fn mark_changed(&self) {
@@ -190,6 +206,7 @@ impl Control {
     /// Puts the chosen settings back after a start, sleep or charger change. Never asks for
     /// admin rights, so the NVIDIA GPU is left as it is.
     pub fn reapply(&self, why: Why) -> Result<(), String> {
+        let turn = self.turn();
         let config = self.config.get();
         let mut result = Ok(());
         // Every step is tried, and the first failure is reported.
@@ -199,25 +216,26 @@ impl Control {
             }
         };
         for write in actions::reapply_writes(&config, why) {
-            let sent = self.send(write);
-            if sent.is_ok() {
-                match write {
-                    Write::Power(mode) => {
-                        self.remember(|s| s.0 = Some(mode));
-                        if !self.sample {
-                            keep(power::set(mode).map_err(|e| format!("Windows: {e}")));
-                        }
-                    }
-                    Write::Fan(mode) => self.remember(|s| s.1 = Some(mode)),
-                    _ => {}
+            let sent = match write {
+                Write::Fan(mode) => self.send_fans(mode, config.curve),
+                _ => self.send(write),
+            };
+            if let (Write::Power(mode), true) = (write, sent.is_ok()) {
+                self.remember(|s| s.0 = Some(mode));
+                if !self.sample {
+                    keep(power::set(mode).map_err(|e| format!("Windows: {e}")));
                 }
             }
             keep(sent);
         }
+        drop(turn);
         if let (true, false, Some(plugged_in)) =
             (config.match_charger, self.sample, battery::plugged_in())
         {
-            keep(display::match_charger(plugged_in));
+            // A rule with a screen rate decides instead.
+            if !profiles::rules_screen(&config, plugged_in) {
+                keep(display::match_charger(plugged_in));
+            }
         }
         if why != Why::Charger && (why == Why::Start || config.restore_after_sleep) {
             let chosen = [
@@ -280,19 +298,135 @@ impl Control {
     pub fn power_mode(&self, mode: PowerMode) -> Result<Option<String>, String> {
         // First, so that a refused permission leaves the mode as it was.
         self.switch_gpu(mode != PowerMode::PowerSaving)?;
+        let _turn = self.turn();
+        let result = self.send_mode(mode);
+        // The laptop may have put its own curve back.
+        let fans = match self.sent().1 {
+            Some(fan) if result.is_ok() => self.send_fans(fan, self.config.get().curve),
+            _ => Ok(()),
+        };
+        Ok(result?.or(fans.err()))
+    }
+
+    fn send_mode(&self, mode: PowerMode) -> Result<Option<String>, String> {
         self.send(Write::Power(mode))?;
         self.remember(|s| s.0 = Some(mode));
-        self.config.update(|c| c.power_mode = Some(mode))?;
-        if self.sample {
-            return Ok(None);
-        }
-        Ok(power::set(mode).err().map(|e| format!("The laptop mode changed, but not Windows: {e}")))
+        let saved = self.config.update(|c| c.power_mode = Some(mode));
+        let windows = if self.sample { Ok(()) } else { power::set(mode) };
+        let windows = windows.map_err(|e| format!("The laptop mode changed, but not Windows: {e}"));
+        Ok(windows.and(saved).err())
     }
 
     pub fn fan_mode(&self, mode: FanMode) -> Result<(), String> {
+        let _turn = self.turn();
+        self.send_fans(mode, self.config.get().curve)?;
+        self.config.update(|c| c.fan_mode = Some(mode))
+    }
+
+    /// Checks and sends a curve, and turns on the mode that follows it.
+    fn fan_curve(&self, curve: Curve) -> Result<(), String> {
+        SafeCurve::new(curve)?;
+        let _turn = self.turn();
+        self.send_fans(FanMode::Custom, Some(curve))?;
+        self.config.update(|c| {
+            c.curve = Some(curve);
+            c.fan_mode = Some(FanMode::Custom);
+        })
+    }
+
+    /// Custom gets its curve first. If the laptop does not take it, the fans go to Automatic.
+    fn send_fans(&self, mode: FanMode, curve: Option<Curve>) -> Result<(), String> {
+        let curve = curve.filter(|_| mode == FanMode::Custom);
+        if let Err(why) = curve.map_or(Ok(()), |curve| self.send_curve(curve)) {
+            let safe = self.send(Write::Fan(FanMode::Automatic));
+            if let Err(also) = safe {
+                return Err(format!("{why}. Automatic fans failed too: {also}"));
+            }
+            self.remember(|s| s.1 = Some(FanMode::Automatic));
+            let _ = self.config.update(|c| c.fan_mode = Some(FanMode::Automatic));
+            return Err(format!("{why}. The fans are on Automatic now"));
+        }
         self.send(Write::Fan(mode))?;
         self.remember(|s| s.1 = Some(mode));
-        self.config.update(|c| c.fan_mode = Some(mode))
+        Ok(())
+    }
+
+    fn send_curve(&self, curve: Curve) -> Result<(), String> {
+        let curve = SafeCurve::new(curve)?;
+        let read = || self.firmware.read(Read::FanCurve).map_err(|e| e.to_string());
+        if !curve::is_known(&read()?) {
+            return Err("the laptop has another kind of fan curve".into());
+        }
+        self.send(Write::FanCurve(curve))?;
+        if curve.is_in(&read()?) {
+            Ok(())
+        } else {
+            Err("the laptop did not keep the fan curve".into())
+        }
+    }
+
+    /// Sets every part the profile has. All are tried, and the first failure is reported.
+    /// What needs permission comes late, so that the rest does not wait for the answer.
+    pub fn apply(&self, profile: &Profile) -> Result<(), String> {
+        let light = self.apply_light(profile);
+        let screen = match profile.refresh_hz {
+            Some(hz) if !self.sample => display::set_refresh_hz(hz),
+            _ => Ok(()),
+        };
+        let gpu = match profile.power_mode {
+            Some(mode) => self.switch_gpu(mode != PowerMode::PowerSaving),
+            None => Ok(()),
+        };
+        let _turn = self.turn();
+        let mode = match profile.power_mode {
+            // Without permission the mode stays as it was.
+            Some(mode) if gpu.is_ok() => {
+                self.send_mode(mode).and_then(|warning| warning.map_or(Ok(()), Err))
+            }
+            _ => Ok(()),
+        };
+        // Also without a fan mode of its own: the mode change may have reset the curve.
+        let curve = profile.curve.or(self.config.get().curve);
+        let fans = match profile.fan_mode.or(self.sent().1) {
+            Some(fan) => self.send_fans(fan, curve).and_then(|()| {
+                self.config.update(|c| {
+                    c.curve = curve;
+                    c.fan_mode = Some(fan);
+                })
+            }),
+            None => Ok(()),
+        };
+        self.mark_changed();
+        light.and(screen).and(gpu).and(mode).and(fans)
+    }
+
+    fn apply_light(&self, profile: &Profile) -> Result<(), String> {
+        let parts = profile.light;
+        if parts == Default::default() {
+            return Ok(());
+        }
+        let _turn = self.turn();
+        let now = self.config.get().light;
+        // Parts the profile leaves alone are sent as they are, because the others depend on them.
+        let light = Light {
+            colour: parts.colour.or(now.colour),
+            zones: parts.zones.or(now.zones),
+            brightness: parts.brightness.or(now.brightness),
+            breathing: parts.breathing.or(now.breathing),
+            custom: parts.zones.filter(|_| parts.colour == Some(ColourName::Custom)).or(now.custom),
+            ..now
+        };
+        self.send_all(restore_writes(&Light { sleep_s: None, ..light.clone() }))?;
+        self.config.update(|c| c.light = light)
+    }
+
+    /// Changes one profile to the choices in use now, or adds it.
+    fn keep_as(&self, name: String) -> Result<(), String> {
+        let profile = Profile::from_now(name, &self.config.get(), display::refresh_hz());
+        self.config.update(|c| match c.profiles.iter_mut().find(|p| p.name == profile.name) {
+            Some(old) => *old = profile,
+            None => c.profiles.push(profile),
+        })
     }
 
     fn send_all(&self, writes: impl IntoIterator<Item = Write>) -> Result<(), String> {
@@ -413,6 +547,12 @@ pub fn restore_writes(light: &Light) -> Vec<Write> {
     writes
 }
 
+/// Lets the other window show the change too, also after one that only partly worked.
+fn tell(app: &AppHandle, result: Result<(), String>) -> Result<(), String> {
+    let _ = app.emit("config:changed", ());
+    result
+}
+
 #[tauri::command]
 pub fn get_live(latest: State<'_, Latest>) -> Live {
     latest.0.lock().map(|live| live.clone()).unwrap_or_default()
@@ -453,9 +593,81 @@ pub fn set_fan_mode(control: State<'_, Control>, mode: FanMode) -> Result<(), St
 }
 
 #[tauri::command(async)]
-pub fn get_fan_curve(control: State<'_, Control>) -> Result<decode::FanCurve, String> {
-    let block = control.firmware.read(Read::FanCurve).map_err(|e| e.to_string())?;
-    Ok(decode::fan_curve(&block))
+pub fn set_fan_curve(
+    app: AppHandle,
+    control: State<'_, Control>,
+    curve: Curve,
+) -> Result<(), String> {
+    control.mark_changed();
+    tell(&app, control.fan_curve(curve))
+}
+
+/// The curve that is in the laptop now.
+#[tauri::command(async)]
+pub fn get_fan_curve(control: State<'_, Control>) -> Result<Curve, String> {
+    let table = control.firmware.read(Read::FanCurve).map_err(|e| e.to_string())?;
+    Ok(curve::stored(&table))
+}
+
+#[tauri::command(async)]
+pub fn save_profile(
+    app: AppHandle,
+    control: State<'_, Control>,
+    name: String,
+) -> Result<(), String> {
+    let config = control.config.get();
+    profiles::room_for_one_more(&config)?;
+    tell(&app, control.keep_as(profiles::usable_name(&config, &name, None)?))
+}
+
+#[tauri::command(async)]
+pub fn update_profile(
+    app: AppHandle,
+    control: State<'_, Control>,
+    name: String,
+) -> Result<(), String> {
+    profiles::find(&control.config.get(), &name).ok_or("this profile is gone")?;
+    tell(&app, control.keep_as(name))
+}
+
+#[tauri::command(async)]
+pub fn rename_profile(
+    app: AppHandle,
+    control: State<'_, Control>,
+    name: String,
+    to: String,
+) -> Result<(), String> {
+    let to = profiles::usable_name(&control.config.get(), &to, Some(&name))?;
+    tell(&app, control.config.update(|c| profiles::rename(c, &name, &to)))
+}
+
+#[tauri::command(async)]
+pub fn delete_profile(
+    app: AppHandle,
+    control: State<'_, Control>,
+    name: String,
+) -> Result<(), String> {
+    profiles::can_delete(&control.config.get(), &name)?;
+    tell(&app, control.config.update(|c| c.profiles.retain(|p| p.name != name)))
+}
+
+#[tauri::command(async)]
+pub fn apply_profile(
+    app: AppHandle,
+    control: State<'_, Control>,
+    name: String,
+) -> Result<(), String> {
+    let config = control.config.get();
+    let result = control.apply(profiles::find(&config, &name).ok_or("this profile is gone")?);
+    tell(&app, result)
+}
+
+#[tauri::command(async)]
+pub fn set_rules(control: State<'_, Control>, rules: Rules) -> Result<(), String> {
+    let mut config = control.config.get();
+    config.rules = rules.clone();
+    profiles::check(&config)?;
+    control.config.update(|c| c.rules = rules)
 }
 
 #[tauri::command(async)]
@@ -474,21 +686,26 @@ pub fn set_match_charger(control: State<'_, Control>, on: bool) -> Result<(), St
 
 #[tauri::command(async)]
 pub fn set_colour(
+    app: AppHandle,
     control: State<'_, Control>,
     name: ColourName,
     zones: Zones,
 ) -> Result<(), String> {
-    control.colour(name, zones)
+    tell(&app, control.colour(name, zones))
 }
 
 #[tauri::command(async)]
-pub fn set_brightness(control: State<'_, Control>, level: Brightness) -> Result<(), String> {
-    control.brightness(level)
+pub fn set_brightness(
+    app: AppHandle,
+    control: State<'_, Control>,
+    level: Brightness,
+) -> Result<(), String> {
+    tell(&app, control.brightness(level))
 }
 
 #[tauri::command(async)]
-pub fn set_breathing(control: State<'_, Control>, on: bool) -> Result<(), String> {
-    control.breathing(on)
+pub fn set_breathing(app: AppHandle, control: State<'_, Control>, on: bool) -> Result<(), String> {
+    tell(&app, control.breathing(on))
 }
 
 #[tauri::command(async)]
@@ -591,6 +808,8 @@ pub fn import_settings(
         c.welcome_seen = seen;
         c.old_app_off = old_app_off;
         c.radios_off = radios_off;
+        // The rules look at this computer again.
+        c.source = None;
     })?;
     app.state::<actions::Events>().send(actions::Event::Start);
     let _ = app.emit("config:changed", ());
@@ -626,6 +845,19 @@ pub fn sample_key(app: AppHandle, control: State<'_, Control>, code: u16) {
     }
 }
 
+/// Only with `CC_MOCK=1`: acts as if the charger and battery were like this, to check the rules.
+#[tauri::command]
+pub fn sample_power(
+    control: State<'_, Control>,
+    plugged_in: bool,
+    level_pct: u8,
+) -> Result<(), String> {
+    if control.sample {
+        control.sample_switch(|s| s.power = Some((plugged_in, level_pct)))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -638,6 +870,76 @@ mod tests {
         // No folder: nothing is saved, which the light commands report.
         let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true);
         (control, written)
+    }
+
+    const STRONG: Curve = Curve { cpu: [point(60, 70), point(80, 90)], ..curve::DEFAULT };
+
+    const fn point(temp_c: u8, duty_pct: u8) -> curve::Point {
+        curve::Point { temp_c, duty_pct }
+    }
+
+    #[test]
+    fn a_curve_is_sent_before_custom_and_after_every_mode_change() {
+        let (control, written) = control();
+        let _ = control.fan_curve(STRONG);
+        let strong = Write::FanCurve(SafeCurve::new(STRONG).unwrap());
+        let custom = [strong, Write::Fan(FanMode::Custom)];
+        assert_eq!(*written.lock().unwrap(), custom);
+        written.lock().unwrap().clear();
+        let _ = control.power_mode(PowerMode::Quiet);
+        let after = [Write::Power(PowerMode::Quiet), custom[0], custom[1]];
+        assert_eq!(*written.lock().unwrap(), after);
+        written.lock().unwrap().clear();
+        control.reapply(Why::Woke).unwrap();
+        assert_eq!(*written.lock().unwrap(), after);
+    }
+
+    #[test]
+    fn an_unsafe_curve_is_never_sent() {
+        let (control, written) = control();
+        let slow = Curve { gpu: [point(60, 30), point(80, 40)], ..curve::DEFAULT };
+        assert!(control.fan_curve(slow).is_err());
+        assert!(written.lock().unwrap().is_empty());
+        // Put into the settings file by hand: Automatic instead.
+        let _ = control.config.update(|c| c.curve = Some(slow));
+        assert!(control.fan_mode(FanMode::Custom).is_err());
+        assert_eq!(*written.lock().unwrap(), [Write::Fan(FanMode::Automatic)]);
+        assert_eq!(control.sent().1, Some(FanMode::Automatic));
+    }
+
+    #[test]
+    fn a_curve_the_laptop_does_not_keep_ends_in_automatic() {
+        let mut mock = Mock::default();
+        mock.drops_curve = true;
+        let written = mock.written.clone();
+        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true);
+        assert!(control.fan_curve(STRONG).is_err());
+        assert_eq!(written.lock().unwrap().last(), Some(&Write::Fan(FanMode::Automatic)));
+        let config = control.config.get();
+        assert_eq!((config.fan_mode, config.curve), (Some(FanMode::Automatic), None));
+    }
+
+    #[test]
+    fn a_profile_sends_only_its_own_parts() {
+        let (control, written) = control();
+        let mut profile = Profile { name: "A".into(), ..Profile::default() };
+        control.apply(&profile).unwrap();
+        assert!(written.lock().unwrap().is_empty());
+        profile.power_mode = Some(PowerMode::Performance);
+        profile.fan_mode = Some(FanMode::Custom);
+        profile.curve = Some(STRONG);
+        profile.light.brightness = Some(Brightness::Two);
+        let _ = control.apply(&profile);
+        let all = [
+            Write::Brightness(Brightness::Two),
+            Write::Backlight(true),
+            Write::Power(PowerMode::Performance),
+            Write::FanCurve(SafeCurve::new(STRONG).unwrap()),
+            Write::Fan(FanMode::Custom),
+        ];
+        assert_eq!(*written.lock().unwrap(), all);
+        let now = control.config.get();
+        assert_eq!(Profile::from_now("A".into(), &now, None), profile);
     }
 
     #[test]

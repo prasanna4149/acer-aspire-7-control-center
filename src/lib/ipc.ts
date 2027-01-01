@@ -107,9 +107,26 @@ export interface CurvePoint {
   temp_c: number;
   duty_pct: number;
 }
-export interface FanCurve {
-  cpu: CurvePoint[];
-  gpu: CurvePoint[];
+/** The second and third point of each fan. The first and last are fixed. */
+export interface Curve {
+  cpu: [CurvePoint, CurvePoint];
+  gpu: [CurvePoint, CurvePoint];
+}
+/** A part that is null is left alone. */
+export interface Profile {
+  name: string;
+  power_mode: PowerMode | null;
+  fan_mode: FanMode | null;
+  curve: Curve | null;
+  light: Pick<Light, 'colour' | 'zones' | 'brightness' | 'breathing'>;
+  refresh_hz: number | null;
+}
+/** The names of the profiles; null does nothing. */
+export interface Rules {
+  charger: string | null;
+  battery: string | null;
+  low: string | null;
+  low_pct: number;
 }
 export interface Config {
   theme: 'dark' | 'light' | 'windows' | null;
@@ -121,6 +138,9 @@ export interface Config {
   notify_locks: boolean;
   warn_heat: boolean;
   welcome_seen: boolean;
+  curve: Curve | null;
+  profiles: Profile[];
+  rules: Rules;
 }
 
 export type KeyLock = 'fn_lock' | 'win_lock' | 'swap';
@@ -133,6 +153,7 @@ export type Popup =
   | { kind: 'caps' | 'num' | 'scroll' | 'touchpad' | 'camera' | 'fn_lock' | 'airplane' | 'charging'; on: boolean }
   | { kind: 'fan'; mode: FanMode }
   | { kind: 'hot'; temp_c: number }
+  | { kind: 'profile'; name: string }
   | { kind: 'failed'; text: string };
 
 export const getLive = () => invoke<Live>('get_live');
@@ -143,7 +164,16 @@ export const setTheme = (theme: NonNullable<Config['theme']>) => invoke<void>('s
 export const setPowerMode = (mode: PowerMode) => invoke<string | null>('set_power_mode', { mode });
 export const turnGpuOn = () => invoke<void>('turn_gpu_on');
 export const setFanMode = (mode: FanMode) => invoke<void>('set_fan_mode', { mode });
-export const getFanCurve = () => invoke<FanCurve>('get_fan_curve');
+/** The curve that is in the laptop now. */
+export const getFanCurve = () => invoke<Curve>('get_fan_curve');
+/** Also turns Custom on. */
+export const setFanCurve = (curve: Curve) => invoke<void>('set_fan_curve', { curve });
+export const saveProfile = (name: string) => invoke<void>('save_profile', { name });
+export const updateProfile = (name: string) => invoke<void>('update_profile', { name });
+export const renameProfile = (name: string, to: string) => invoke<void>('rename_profile', { name, to });
+export const deleteProfile = (name: string) => invoke<void>('delete_profile', { name });
+export const applyProfile = (name: string) => invoke<void>('apply_profile', { name });
+export const setRules = (rules: Rules) => invoke<void>('set_rules', { rules });
 export const setRefreshRate = (hz: number) => invoke<void>('set_refresh_rate', { hz });
 export const setMatchCharger = (on: boolean) => invoke<void>('set_match_charger', { on });
 export const setColour = (name: ColourName, zones: Zones) => invoke<void>('set_colour', { name, zones });

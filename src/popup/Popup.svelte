@@ -1,5 +1,6 @@
 <script lang="ts">
   import { listen } from '@tauri-apps/api/event';
+  import Bookmark from '@lucide/svelte/icons/bookmark';
   import BatteryMedium from '@lucide/svelte/icons/battery-medium';
   import Camera from '@lucide/svelte/icons/camera';
   import Fan from '@lucide/svelte/icons/fan';
@@ -56,6 +57,8 @@
         return { Icon: Camera, title: strings.camera, line: onOff(popup.on) };
       case 'hot':
         return { Icon: Thermometer, title: strings.hotTitle, line: `${popup.temp_c} °C`, colour: 'var(--crit)' };
+      case 'profile':
+        return { Icon: Bookmark, title: strings.profile, line: popup.name };
       case 'failed':
         return { Icon: TriangleAlert, title: strings.writeFailed, line: popup.text, colour: 'var(--crit)' };
     }

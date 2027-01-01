@@ -31,6 +31,9 @@ src-tauri/src/
   live.rs               reads everything once a second and sends it to the windows
   ipc.rs                the only file the UI talks to
   actions.rs            one thread for keys, start, waking and the charger
+  curve.rs              the fan curve, its safety limits and its bytes
+  profiles.rs           named profiles, and which one a rule picks (no sending)
+  rules.rs              one thread that watches charger and battery and applies the profile
   panes.rs              makes and removes the three windows
   tray.rs               the icon next to the clock
   heat.rs               the 90 °C warning rule
@@ -55,7 +58,7 @@ Tests sit next to the code they test. Recorded readings are in `src-tauri/src/fi
 |---|---|---|
 | Window open | every 1 s | every 2 s while the GPU is awake; after 5 idle readings, a 30 s rest so it can sleep |
 | Window minimised | off | off |
-| Tray only | every 5 s, only if the 90 °C warning is on | off |
+| Tray only | every 5 s, only if the 90 °C warning or Custom fan mode is on | off |
 
 Reading NVML can keep the GPU awake, so the app checks the device power state first. That check does not
 wake it.
@@ -80,7 +83,20 @@ ignored while the old app runs. A key never asks for admin rights.
 At start, about 3 s after waking and after a charger change, the saved power mode, fan mode and keyboard light
 are sent again. Only things that were chosen are sent, and nothing while the old app runs. Key locks and the
 charge limit are read at start and after waking, and sent only if they differ. The refresh rate follows
-"Follow the charger".
+"Follow the charger", unless a rule's profile sets it.
+
+The laptop forgets the fan curve, so Custom always means: curve first, then the mode. This happens in one place
+(`Control::send_fans`), which every button, key, profile and rule goes through, and again after every power mode
+change. Modes, curve and light are sent under one lock, so two changes never mix.
+
+## Profiles and rules
+A profile is a copy of the choices: power mode, fan mode with its curve, light and refresh rate. What was never
+chosen is empty and left alone. "In use" is worked out by comparing and never stored.
+
+`rules.rs` checks charger and battery level once a second, on its own thread, because a profile may open the
+Windows permission question and the keys have to keep working. A new source has to last 3 s. A rule acts only when
+the source changes, also if it changed while the app was closed; editing a rule does not act. Low battery lasts
+until the charger is back. Without permission the power mode stays, and the other parts are still set.
 
 ## Permissions
 Run as a normal user. Sensor reads, keyboard writes and the mode writes work without admin. Switching the
@@ -102,6 +118,6 @@ if it still appears. Every vendor file stays in place and the vendor service kee
 
 ## Data
 `%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`
-field; profiles later). With `CC_MOCK=1` it is `config-sample.json`, so nothing chosen there reaches the laptop.
+field, fan curve, profiles and rules). With `CC_MOCK=1` it is `config-sample.json`, so nothing chosen there reaches the laptop.
 The keyboard light in it is sent again when the app opens, unless that is switched off or the old app runs.
 Settings can be exported to the Downloads folder and imported again; a bad file changes nothing.

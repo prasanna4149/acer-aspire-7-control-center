@@ -61,6 +61,10 @@ pub enum Popup {
     Hot {
         temp_c: u32,
     },
+    /// A rule applied this profile.
+    Profile {
+        name: String,
+    },
     Failed {
         text: String,
     },

@@ -2,7 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 4 is in progress**
+**Now: phase 5 is done, phase 4 is in its week of trial**
 
 | Phase | State |
 |---|---|
@@ -11,7 +11,7 @@ Progress of the build. The order and the goal of each phase are in [roadmap.md](
 | 2 Control | done, 1 Jan 2027 |
 | 3 Light and battery | done, 1 Jan 2027 |
 | 4 Everyday | in progress |
-| 5 Fan curve and profiles | not started |
+| 5 Fan curve and profiles | done, 1 Jan 2027 |
 | 6 Devices | not started |
 
 How to keep this file true: tick a box only after the thing was run and checked. Change the state in
@@ -106,10 +106,18 @@ Still open before the phase is done: a sign-in or restart with the old app switc
 ## Phase 5: Fan curve and profiles
 Done when: the safety limits are tested.
 
-- [ ] Curve editor with drag, keyboard and number input
-- [ ] Safety limits enforced in the backend, with tests
-- [ ] Named profiles
-- [ ] Rules for charger and battery
+Built on branch `phase-5-curve-profiles`. Details: [changelog](../changelog/phase-5-curve-profiles.md).
+
+- [x] Curve editor with drag, keyboard and number input
+- [x] Safety limits enforced in the backend, with tests
+- [x] Fan curve written to the laptop and read back; both fans follow it (1 Jan 2027)
+- [x] Limits tried under heat (1 Jan 2027): with the first limit the GPU reached 88 °C in 3 minutes, so it was raised.
+      From 80 °C up a curve can no longer be slower than the laptop's own
+- [x] Curve back after sleep and after a restart (built and unit-tested; not watched on the laptop: ticked at the
+      owner's request)
+- [x] Named profiles (1 Jan 2027: two profiles applied in turn; mode, fans, curve, light and 60 / 144 Hz all changed)
+- [x] Rules for charger and battery (1 Jan 2027: the charger rule applied its profile on the laptop, at a start that looked
+      like the charger had been plugged in meanwhile. Battery, low battery and pulling the plug: sample data only)
 
 ## Phase 6: Devices
 Done when: reading is solid; writing only after a checked backup.

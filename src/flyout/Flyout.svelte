@@ -8,6 +8,7 @@
   import { controls } from '../lib/stores/controls.svelte';
   import { light } from '../lib/stores/light.svelte';
   import { live } from '../lib/stores/live.svelte';
+  import { settings } from '../lib/stores/settings.svelte';
   import { theme } from '../lib/stores/theme.svelte';
   import { strings } from '../lib/strings';
 
@@ -15,8 +16,10 @@
   live.start();
   controls.start();
   light.start();
+  settings.start();
 
   const now = $derived(live.now);
+  const profiles = $derived(settings.config?.profiles ?? []);
   const fans: FanMode[] = ['automatic', 'maximum', 'custom'];
   const temp = (t: number | undefined) => (t === undefined ? strings.noData : `${t} °C`);
 </script>
@@ -44,6 +47,18 @@
       {#each [0, 1, 2, 3, 4] as level (level)}<button aria-pressed={light.now.brightness === level} onclick={() => light.setBrightness(level)}>{level}</button>{/each}
     </div>
   </div>
+  {#if profiles.length}
+    <div class="light">
+      <span>{strings.profile}</span>
+      <select aria-label={strings.profile} value={profiles.find((p) => settings.inUse(p))?.name ?? ''} onchange={(e) => {
+        const profile = profiles.find((p) => p.name === e.currentTarget.value);
+        if (profile) void controls.applyProfile(profile);
+      }}>
+        <option value="" disabled hidden>{strings.chooseProfile}</option>
+        {#each profiles as profile (profile.name)}<option>{profile.name}</option>{/each}
+      </select>
+    </div>
+  {/if}
   {#if controls.error}<p role="status">{strings.writeFailed} {controls.error}</p>{/if}
   {#if now?.old_app_running}<p class="warn">{strings.oldAppChanges}</p>{/if}
   <button class="btn open" onclick={() => ipc.showMain()}>{strings.openApp}<ArrowUpRight size={16} /></button>
@@ -66,7 +81,8 @@
   .gpu { background: var(--gpu); }
   .segment button { flex: 1; padding: 0 8px; }
   .light { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--sub); }
-  .light .segment { width: 60%; }
+  .light .segment, select { width: 60%; }
+  select { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--well); color: var(--text); font: inherit; }
   p { font-size: 12px; color: var(--crit); }
   .warn { color: var(--warn); }
   .open { margin-top: auto; min-height: 40px; }

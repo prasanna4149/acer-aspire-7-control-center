@@ -20,10 +20,17 @@ Use the readings in `docs/data` as fixtures.
 7. Do not control the user's mouse or keyboard with scripts.
 
 ## Fan limits (enforced in the backend)
-- Temperatures strictly rising; duty never falling.
-- The last point stays 100 °C at 100%.
-- A minimum duty at 80 °C and above (start with 60%).
-- "Back to Automatic" is always one click away.
+In `src-tauri/src/curve.rs`. `SafeCurve::new` is the only way to a curve that can be sent, so the limits hold for
+the editor, profiles, rules and imported files alike. `src/lib/curve.ts` has the same limits for the handles.
+- Only points 2 and 3 exist as data. Points 1 (45 °C, 28%) and 4 (100 °C, 100%) are fixed, so the fans never stop
+  and always reach full speed.
+- Each temperature is at least 5 °C above the one before, each speed at least 1%.
+- From 80 °C up the curve is never below a line from 66% at 80 °C to 100% at 100 °C, the laptop's own
+  curve. It was 60% first: then 3 minutes of load brought the GPU to 88 °C and the CPU to 87 °C.
+- Before a write the table is read: two fans and the expected fixed points, or no curve is sent.
+- After a write the table is read again. If it differs, or any of this fails, the app sends Automatic and says so.
+- While Custom is on, the 90 °C warning works even if it is switched off in Settings.
+- "Automatic" is always one click away: next to the editor and in the tray panel.
 
 ## Write checklist
 | Write | Tried from new code |
@@ -38,7 +45,7 @@ Use the readings in `docs/data` as fixtures.
 | Extra fan speed | yes, 1 Jan 2027: no effect |
 | Windows power mode, refresh rate (not firmware) | yes, 1 Jan 2027 |
 | NVIDIA GPU off and on | yes, 1 Jan 2027 |
-| Fan curve | no |
+| Fan curve (command 14) | yes, 1 Jan 2027 |
 | Battery charge limit (function 31) | yes, 1 Jan 2027 |
 | Fn lock, Win key lock, Win/Fn swap (function 25) | yes, 1 Jan 2027 |
 | Camera off and on (command 34) | yes, 1 Jan 2027 |

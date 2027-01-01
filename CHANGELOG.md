@@ -4,6 +4,7 @@ One file per build phase. Plan and progress: [docs/product/phases.md](docs/produ
 
 | Phase | Date | Changes |
 |---|---|---|
+| 5 Fan curve and profiles | 1 January 2027 | [phase-5-curve-profiles.md](docs/changelog/phase-5-curve-profiles.md) |
 | 4 Everyday (in trial) | 1 January 2027 | [phase-4-everyday.md](docs/changelog/phase-4-everyday.md) |
 | 3 Light and battery | 1 January 2027 | [phase-3-light-battery.md](docs/changelog/phase-3-light-battery.md) |
 | 2 Control | 1 January 2027 | [phase-2-control.md](docs/changelog/phase-2-control.md) |

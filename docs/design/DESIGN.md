@@ -143,9 +143,10 @@ and copy `32x32.png`, `128x128.png` and `icon.ico` to `src-tauri/icons`.
 | Switch | 34 x 19 | `routes/settings` |
 | Search | Ctrl K; pages and laptop parts; arrows and Enter | `lib/components/Palette` |
 | "Comes later" line | info icon and one sentence naming the phase | `lib/components/Later` |
+| Curve editor | part colours, points of 15 px with a 36 px reach, red area for what is not allowed | `routes/cooling/CurveEditor` |
+| Profiles and rules | rows of name, summary and actions; lists for the rules | `routes/modes/Profiles` |
 
-Planned, as in the reference file: fan curve chart with sliders (phase 2), colour dots and brightness steps
-(phase 3), charge limit cards (phase 3), tray flyout and popups (phase 4), device settings (phase 6).
+Planned, as in the reference file: device settings (phase 6).
 
 ## 9. 3D models
 Drawn with our own code on a 2D canvas, without a 3D library: `src/lib/art/models/`.

@@ -1,6 +1,6 @@
 import * as ipc from '../ipc';
 import { live } from './live.svelte';
-import type { FanMode, PowerMode } from '../ipc';
+import type { FanMode, PowerMode, Profile } from '../ipc';
 
 /** What was sent since the app started. The laptop reports none of it, so nothing is guessed. */
 class Controls {
@@ -9,8 +9,8 @@ class Controls {
   fanMode = $derived<FanMode | null>(live.now?.fan_mode ?? null);
   matchCharger = $state(false);
   busy = $state(false);
-  /** True while the warning before switching the GPU off is shown. */
-  asking = $state(false);
+  /** What to do once the warning before switching the GPU off is accepted. */
+  asking = $state.raw<(() => Promise<void>) | null>(null);
   error = $state<string | null>(null);
 
   start(): void {
@@ -20,14 +20,30 @@ class Controls {
     );
   }
 
-  setPowerMode(mode: PowerMode, agreed = false): Promise<void> {
+  setPowerMode(mode: PowerMode): Promise<void> {
+    return this.#ask(mode, () =>
+      this.write(async () => {
+        this.error = await ipc.setPowerMode(mode);
+        this.powerMode = mode;
+      }),
+    );
+  }
+
+  applyProfile(profile: Profile): Promise<void> {
+    return this.#ask(profile.power_mode, () => this.write(() => ipc.applyProfile(profile.name)));
+  }
+
+  agree(): void {
+    void this.asking?.();
+    this.asking = null;
+  }
+
+  /** Warns first when the mode closes programs. */
+  #ask(mode: PowerMode | null, action: () => Promise<void>): Promise<void> {
     const closesPrograms = mode === 'power-saving' && live.now?.capabilities?.nvidia_off && live.now.gpu?.state !== 'off';
-    this.asking = !!closesPrograms && !agreed;
-    if (this.asking) return Promise.resolve();
-    return this.write(async () => {
-      this.error = await ipc.setPowerMode(mode);
-      this.powerMode = mode;
-    });
+    if (!closesPrograms) return action();
+    this.asking = action;
+    return Promise.resolve();
   }
 
   turnGpuOn(): Promise<void> {

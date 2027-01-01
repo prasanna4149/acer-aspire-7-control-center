@@ -55,4 +55,4 @@ app crashed at about one start in eight.
 3. Fan mode names 5 and 8.
 4. ~~Does writing the battery charge limit work as documented?~~ Yes, with function 31 (1 Jan 2027).
 5. Effect names for the values in [keyboard-backlight.md](keyboard-backlight.md), apart from breathing.
-6. Does the fan curve write work? It has not been tried. Fn lock, Windows key lock and Win/Fn swap work (1 Jan 2027).
+6. ~~Does the fan curve write work?~~ Yes (1 Jan 2027), see [sensors-and-fans.md](sensors-and-fans.md). Fn lock, Windows key lock and Win/Fn swap work (1 Jan 2027).

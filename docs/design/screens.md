@@ -47,12 +47,18 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 - Power Saving turns the NVIDIA GPU off, with a warning first because that closes programs using it. While it is
   off, GPU readings say "Off" and "Turn NVIDIA on" is offered here and on Home. Choosing another mode also turns
   it on. Later: blue light filter.
+- "My profiles": up to 10, each with its name and what it sets. Apply, save the current settings into it, rename,
+  delete. "In use" is shown when everything in it matches. Saving a new one is one field and one button.
+- "Switch by itself": one list each for plugged in, on battery, and battery below 10 to 50%. Says beforehand that
+  Windows asks for permission when a profile switches the NVIDIA GPU. A used profile cannot be deleted.
 
 ## Cooling
 - Now: large temperature chart with a scale, the cooling model turning at the real speed, both fans.
-  Automatic, Maximum, Custom; the stored curve as a table. No extra speed: it has no effect on this laptop.
-- Later (5): fan curve editor. Nothing is sent until
-  "Apply", and "Reset" is always there.
+  Automatic, Maximum, Custom. No extra speed: it has no effect on this laptop.
+- Fan curve below the modes: 40 to 100 °C by 0 to 100%. One fan is edited at a time, the other stays as a dashed
+  line, because both often have points in the same place. Two points move by dragging, with the arrow keys (Shift
+  for steps of 5) or as numbers. The red area is not allowed; a point stops at its edge. Rings show both fans now.
+- Nothing is sent until "Apply", which also turns Custom on. "Undo" goes back, "Reset" puts in the laptop's own curve.
 
 ## Lighting
 - Now: colours Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour and Custom (one colour for each of the

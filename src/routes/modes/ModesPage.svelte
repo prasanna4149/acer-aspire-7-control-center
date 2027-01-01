@@ -8,10 +8,17 @@
   import { controls } from '../../lib/stores/controls.svelte';
   import { live } from '../../lib/stores/live.svelte';
   import { system } from '../../lib/stores/system';
+  import { settings } from '../../lib/stores/settings.svelte';
   import { strings } from '../../lib/strings';
+  import Profiles from './Profiles.svelte';
+
+  const ruled = $derived.by(() => {
+    const { rules, profiles } = settings.config ?? {};
+    return !!profiles?.some((p) => p.refresh_hz && rules && [rules.charger, rules.battery, rules.low].includes(p.name));
+  });
 </script>
 
-<div class="top"><h2>{strings.profiles}</h2><span>{strings.cycleModes} <kbd>Fn</kbd> + <kbd>3</kbd></span></div>
+<div class="top"><h2>{strings.powerModes}</h2><span>{strings.cycleModes} <kbd>Fn</kbd> + <kbd>3</kbd></span></div>
 <div class="grid">
   {#each MODES as { id, name, Icon, colour, text, speed, noise, nvidia }, i (id)}
     <article class={{ on: controls.powerMode === id }}>
@@ -26,9 +33,10 @@
   {/each}
 </div>
 <Notice />
+<Profiles />
 {#await system() then { display }}
   {#if display}
-    {@const hz = live.now?.refresh_hz ?? display.refresh_hz}
+    {const hz = $derived(live.now?.refresh_hz ?? display.refresh_hz)}
     <Card title={strings.display} Icon={Monitor} aside="{display.width} × {display.height}, {strings.hz(hz)}">
       <div class="display">
         <div class="segment" role="group" aria-label={strings.refreshRate}>
@@ -37,6 +45,7 @@
           {/each}
         </div>
         <button class="switch" role="switch" aria-checked={controls.matchCharger} onclick={() => controls.setMatchCharger(!controls.matchCharger)}>{strings.matchCharger}<i></i></button>
+        {#if ruled && controls.matchCharger}<p>{strings.ruleScreen}</p>{/if}
       </div>
     </Card>
   {/if}
@@ -53,6 +62,7 @@
   article.on { border-color: var(--accent); }
   article .btn { margin-top: 14px; }
   .display { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; margin-top: 12px; }
+  .display p { font-size: 12px; color: var(--muted); }
   .switch { gap: 16px; min-height: 38px; }
   @media (max-width: 1160px) { .grid { grid-template-columns: 1fr 1fr; } }
 </style>
