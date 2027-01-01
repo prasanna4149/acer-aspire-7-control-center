@@ -26,3 +26,35 @@ One fix is one commit, so each can be taken out alone (F1 and F5 share one).
 | F4 | The refresh rate of the main screen was changed, also of an external one | Only the built-in screen. Lid closed: nothing is changed. No 60 Hz: its slowest rate |
 | F6 | Windows asked at every NVIDIA switch, and Fn+3 skipped Power saving | Two Windows tasks made by the installer. Fn+3 goes through all four modes, and other keys work during the switch. Without the tasks everything is as before |
 | F9 | After a restart in Power saving the GPU was on, without a word | A popup at the start, and a notice with "Switch it off" |
+| F11 | Home took 32% of one processor thread | 13%. See below |
+
+Measured on 2 January 2027 with the release build in front, on the charger, on sample data, so without the sensor read. All processes of the app
+together, as a share of one thread:
+
+| Page | Before | Now | Now, with "reduce motion" |
+|---|---|---|---|
+| Home | 32% | 13% | 3% |
+| Cooling | 6% (the window was not in front all the time) | 10% | 2% |
+| Lighting | 10% | 1% | |
+| Modes | 1% | 1% | |
+
+Only 1.5% was our own code; the rest is WebView2 repainting without a graphics process, and it grows with the number of steps. So: 10
+steps a second instead of 15, fewer changes of the light on the floor, and readings every 2 s instead of 1. The real sensor read adds about
+3% (55 ms every 2 s), which is worked out, not measured. Sharpness of the fans and the fan meters made no difference.
+
+## 4. Release
+| No. | Now |
+|---|---|
+| F16 | The release on GitHub also checks all shipped packages for known security problems. Publishing waits for it |
+
+## 5. Checks
+- 82 backend tests (67 before) and 24 interface tests (20 before); formatting, lint and types clean.
+- Watch only, the new notices, the question and all new popups looked at on sample data, dark and light.
+- On the laptop, before the code was written: a harmless Windows task started three times without a question and with admin rights, in about 0.4 s,
+  and could not be changed without them. A small program that crashed on purpose was started again by Windows after 8 s.
+- Still to be tried with 0.3.0 installed: the list in [phases.md](../product/phases.md).
+
+## 6. Good to know
+- No new package; only more parts of the `windows` package.
+- The settings file keeps its format, so 0.2.2 can read it.
+- `nvidia.log` is no longer written. The copy with admin rights answers with a number instead.
