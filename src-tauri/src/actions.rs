@@ -106,6 +106,7 @@ impl Actions {
             Event::Start => {
                 self.report_keys();
                 self.reapply(Why::Start);
+                self.tell_about_gpu();
             }
             Event::Woke => {
                 thread::sleep(WAKE_PAUSE);
@@ -124,6 +125,16 @@ impl Actions {
         }
         if let Err(error) = control.firmware.report_keys(KEYS_PAUSE) {
             panes::popup(&self.app, Popup::Failed { text: format!("Fn keys: {error}") });
+        }
+    }
+
+    /// A restart always brings the NVIDIA GPU back. Switching it off closes programs, so that is left
+    /// to the user.
+    fn tell_about_gpu(&self) {
+        let control = self.app.state::<Control>();
+        let saving = control.sent().0 == Some(PowerMode::PowerSaving);
+        if saving && !control.sample && !nvidia_power::is_off() {
+            panes::popup(&self.app, Popup::GpuOn);
         }
     }
 

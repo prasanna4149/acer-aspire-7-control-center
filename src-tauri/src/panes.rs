@@ -73,6 +73,8 @@ pub enum Popup {
     },
     /// Windows started the app again after a crash.
     Restarted,
+    /// Power saving was put back after a start, but the NVIDIA GPU is on again.
+    GpuOn,
     /// A rule applied this profile.
     Profile {
         name: String,
@@ -89,6 +91,7 @@ impl Popup {
             | Self::NoTemps { .. }
             | Self::Settings { .. }
             | Self::Restarted
+            | Self::GpuOn
             | Self::Failed { .. } => WARNING_SHOWN,
             _ => POPUP_SHOWN,
         }

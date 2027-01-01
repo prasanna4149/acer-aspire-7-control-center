@@ -52,6 +52,11 @@ class Controls {
     return Promise.resolve();
   }
 
+  /** As after a restart, which always brings the GPU back. */
+  readonly gpuIsLeftOn = $derived(
+    this.powerMode === 'power-saving' && live.now?.capabilities?.nvidia_off === true && !live.now.gpu_switching && live.now.gpu?.state !== 'off',
+  );
+
   turnGpuOn(): Promise<void> {
     return this.write('mode', () => ipc.turnGpuOn());
   }

@@ -5,13 +5,15 @@
   import { strings } from '../../lib/strings';
 
   const status = $derived(controls.error ? `${strings.writeFailed} ${controls.error}` : controls.powerMode ? '' : live.watchOnly ? strings.watchOnly : strings.modeUnknown);
-  const off = $derived(live.now?.gpu?.state === 'off');
+  const off = $derived(live.now?.gpu?.state === 'off' && !live.now.gpu_switching);
+  const gpu = $derived(off ? strings.gpuOffNotice : controls.gpuIsLeftOn ? strings.gpuOnNotice : '');
 </script>
 
 <section>
   <div class="status">
-    <p class={{ bad: controls.error }} role="status">{live.now?.gpu_switching ? strings.gpuSwitching : status || (off ? strings.gpuOffNotice : '')}</p>
-    {#if off}<button class="btn" onclick={() => controls.turnGpuOn()}>{strings.turnGpuOn}</button>{/if}
+    <p class={{ bad: controls.error }} role="status">{live.now?.gpu_switching ? strings.gpuSwitching : status || gpu}</p>
+    {#if off}<button class="btn" onclick={() => controls.turnGpuOn()}>{strings.turnGpuOn}</button>
+    {:else if controls.gpuIsLeftOn}<button class="btn" onclick={() => controls.setPowerMode('power-saving')}>{strings.turnGpuOff}</button>{/if}
   </div>
   <ModeBar />
 </section>

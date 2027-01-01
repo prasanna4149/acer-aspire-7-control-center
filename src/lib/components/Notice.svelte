@@ -12,6 +12,9 @@
   {:else if live.now?.gpu?.state === 'off'}
     <p class="off">{strings.gpuOffNotice}<button class="btn" onclick={() => controls.turnGpuOn()}>{strings.turnGpuOn}</button></p>
   {/if}
+  {#if controls.gpuIsLeftOn}
+    <p class="off">{strings.gpuOnNotice}<button class="btn" onclick={() => controls.setPowerMode('power-saving')}>{strings.turnGpuOff}</button></p>
+  {/if}
   {#if controls.error}<p class="bad"><TriangleAlert size={15} strokeWidth={1.8} />{strings.writeFailed} {controls.error}</p>{/if}
   {#if live.now?.old_app_running}<p><TriangleAlert size={15} strokeWidth={1.8} />{strings.oldAppChanges}</p>{/if}
 </div>
