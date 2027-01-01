@@ -6,17 +6,19 @@
     /** A small coloured dot instead of a heading, for cards named after a part. */
     dot?: 'cpu' | 'gpu' | 'none';
     aside?: string | Snippet;
+    /** The name is only for screen readers: the card starts with its controls. */
+    quiet?: boolean;
     children: Snippet;
   }
-  let { title, Icon, dot, aside, children }: Props = $props();
+  let { title, Icon, dot, aside, quiet = false, children }: Props = $props();
 </script>
 
-<article>
-  <header>
+<article aria-label={quiet ? title : undefined}>
+  {#if !quiet}<header>
     {#if dot}<span>{#if dot !== 'none'}<i class={dot}></i>{/if}{title}</span>
     {:else}<h2>{#if Icon}<Icon size={18} strokeWidth={1.75} />{/if}{title}</h2>{/if}
     {#if typeof aside === 'string'}<em>{aside}</em>{:else}{@render aside?.()}{/if}
-  </header>
+  </header>{/if}
   {@render children()}
 </article>
 

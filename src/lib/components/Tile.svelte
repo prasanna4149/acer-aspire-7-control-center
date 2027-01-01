@@ -18,7 +18,8 @@
   button:hover:not(:disabled) { color: var(--text); }
   button:hover:not(:disabled) span { background: var(--elevated); }
   button[aria-checked='true'] { color: var(--text); }
-  button[aria-checked='true'] span { background: var(--elevated); color: var(--text); }
+  button[aria-checked='true'] span { background: color-mix(in srgb, var(--accent) 17%, var(--raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent); color: color-mix(in srgb, var(--accent) 78%, var(--text)); }
+  button[aria-checked='true']:hover span { background: color-mix(in srgb, var(--accent) 24%, var(--raised)); }
   button[aria-checked='true'] i { background: var(--accent); }
   button:disabled { opacity: 0.5; }
 </style>

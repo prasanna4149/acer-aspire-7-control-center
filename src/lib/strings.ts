@@ -156,6 +156,7 @@ export const strings = {
 
   temperatures: 'Temperatures',
   heatAndFans: 'Heat and fans',
+  history: 'History',
   chartShows: 'What the chart shows',
   highest: 'max',
   average: 'avg',

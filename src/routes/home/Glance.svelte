@@ -23,13 +23,13 @@
   <button onclick={() => view.open('battery')}>
     <span><PART_INFO.battery.Icon size={16} strokeWidth={1.75} />{strings.titles.battery}</span>
     <strong>{battery ? battery.level_pct : strings.noData}{#if battery}<small>%</small>{/if}</strong>
-    <div><Meter value={battery?.level_pct} tone={battery?.charging ? 'var(--ok)' : battery && battery.level_pct <= 20 ? 'var(--warn)' : 'var(--sub)'} height={8} /></div>
+    <div><Meter value={battery?.level_pct} tone={battery?.charging ? 'var(--ok)' : battery && battery.level_pct <= 20 ? 'var(--warn)' : 'var(--accent)'} height={8} /></div>
     <em>{battery ? batteryState(battery) + power : ''}</em>
   </button>
   <button onclick={() => view.inspect('memory')}>
     <span><PART_INFO.memory.Icon size={16} strokeWidth={1.75} />{strings.memory}</span>
     <strong>{memory ? gb(memory.used_mb) : strings.noData}{#if memory}<small>GB</small>{/if}</strong>
-    <div><Meter value={memory && (memory.used_mb / memory.total_mb) * 100} tone="var(--sub)" height={8} /></div>
+    <div><Meter value={memory && (memory.used_mb / memory.total_mb) * 100} height={8} /></div>
     <em>{memory ? strings.ofMemory(gb(memory.total_mb)) : ''}</em>
   </button>
   <button onclick={() => view.open('lighting')}>
@@ -64,7 +64,7 @@
   section > :focus-visible { outline-offset: -4px; border-radius: var(--round); }
   section > * + *::before { content: ''; position: absolute; inset: 20% auto 20% 0; width: 1px; background: var(--line); }
   span { grid-column: span 2; display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.3; color: var(--sub); white-space: nowrap; }
-  span :global(svg) { color: var(--muted); }
+  span :global(svg) { color: var(--accent); }
   strong { font: 600 28px/1 var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
   strong small { margin-left: 4px; font-size: 14px; color: var(--muted); }
   em { grid-area: 2 / 2; overflow: hidden; padding-bottom: 2px; font-style: normal; font-size: 12px; line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
