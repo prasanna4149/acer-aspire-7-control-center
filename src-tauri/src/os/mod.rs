@@ -8,6 +8,7 @@ pub mod devices;
 pub mod display;
 pub mod drives;
 pub mod elevate;
+pub mod gpu_task;
 pub mod key_events;
 pub mod log;
 pub mod memory;

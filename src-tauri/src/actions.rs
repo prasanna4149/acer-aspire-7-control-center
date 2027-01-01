@@ -5,11 +5,14 @@ use crate::{
     config::Config,
     firmware::commands::{Brightness, FanMode, PowerMode, Write},
     ipc::{self, Control},
-    os::{battery, log, nvidia_power, process},
+    os::{battery, gpu_task, log, nvidia_power, process},
     panes::{self, Popup},
 };
 use std::{
-    sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -66,6 +69,47 @@ impl Events {
     pub fn send(&self, event: Event) {
         // The thread lives as long as the app.
         let _ = self.0.send(event);
+    }
+}
+
+/// The modes chosen with Fn+3, sent one after the other on a thread of their own: switching the
+/// NVIDIA GPU takes many seconds, and the other keys have to keep working.
+#[derive(Default)]
+pub struct Modes(Mutex<Turns>);
+
+#[derive(Default)]
+struct Turns {
+    now: Option<PowerMode>,
+    next: Option<PowerMode>,
+}
+
+impl Modes {
+    fn turns(&self) -> MutexGuard<'_, Turns> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Where the laptop will end up, while something is still to do.
+    fn heading_for(&self) -> Option<PowerMode> {
+        let turns = self.turns();
+        turns.next.or(turns.now)
+    }
+
+    /// True when a thread has to be started for it. Only the newest wish is kept.
+    fn wish(&self, mode: PowerMode) -> bool {
+        let mut turns = self.turns();
+        if turns.now.is_none() {
+            turns.now = Some(mode);
+            return true;
+        }
+        turns.next = Some(mode);
+        false
+    }
+
+    /// The next one to send, after one is done.
+    fn done(&self) -> Option<PowerMode> {
+        let mut turns = self.turns();
+        turns.now = turns.next.take();
+        turns.now
     }
 }
 
@@ -208,10 +252,12 @@ impl Actions {
     /// Shows the next mode at once and sends it when the presses stop.
     fn next_mode(&mut self, config: &Config) {
         let control = self.app.state::<Control>();
-        let current = self.mode.map(|(mode, _)| mode).or_else(|| control.sent().0);
-        let current = current.or(config.power_mode);
+        let current = self.mode.map(|(mode, _)| mode);
+        let current = current.or_else(|| self.app.state::<Modes>().heading_for());
+        let current = current.or_else(|| control.sent().0).or(config.power_mode);
         let gpu_off = !control.sample && nvidia_power::is_off();
-        let popup = match after(current, gpu_off) {
+        let free = control.sample || gpu_task::is_ready();
+        let popup = match after(current, gpu_off, free) {
             Some(mode) => {
                 self.mode = Some((mode, Instant::now() + MODE_PAUSE));
                 config.notify_mode.then_some(Popup::Mode { mode })
@@ -225,12 +271,23 @@ impl Actions {
 
     fn send_mode(&mut self) {
         let Some((mode, _)) = self.mode.take() else { return };
-        let control = self.app.state::<Control>();
-        match control.power_mode(mode) {
-            Ok(None) => {}
-            Ok(Some(text)) | Err(text) => panes::popup(&self.app, Popup::Failed { text }),
+        if !self.app.state::<Modes>().wish(mode) {
+            return;
         }
-        control.mark_changed();
+        let app = self.app.clone();
+        thread::spawn(move || {
+            let (control, modes) = (app.state::<Control>(), app.state::<Modes>());
+            let mut next = Some(mode);
+            while let Some(mode) = next {
+                if let Ok(Some(text)) | Err(text) = control.power_mode(mode, false) {
+                    log::line(format!("Fn+3 failed: {text}"));
+                    panes::popup(&app, Popup::Failed { text });
+                }
+                control.mark_changed();
+                let _ = app.emit("config:changed", ());
+                next = modes.done();
+            }
+        });
     }
 }
 
@@ -263,14 +320,16 @@ fn popup_or_failure(result: Result<(), String>, popup: Popup) -> Popup {
 }
 
 /// The mode Fn+3 goes to, in the order of the Modes page. A key never asks for admin rights:
-/// with the NVIDIA GPU off there is none, and Power saving, which switches it off, is skipped.
-fn after(current: Option<PowerMode>, gpu_off: bool) -> Option<PowerMode> {
-    use PowerMode::{Entertainment, Performance, Quiet};
-    if gpu_off {
+/// unless the GPU can be switched without (`free`), there is none with the NVIDIA GPU off, and Power
+/// saving, which switches it off, is skipped.
+fn after(current: Option<PowerMode>, gpu_off: bool, free: bool) -> Option<PowerMode> {
+    use PowerMode::{Entertainment, Performance, PowerSaving, Quiet};
+    if gpu_off && !free {
         return None;
     }
     Some(match current {
-        Some(Quiet) | Some(PowerMode::PowerSaving) => Entertainment,
+        Some(Quiet) if free => PowerSaving,
+        Some(Quiet | PowerSaving) => Entertainment,
         Some(Entertainment) => Performance,
         Some(Performance) | None => Quiet,
     })
@@ -304,15 +363,28 @@ mod tests {
     #[test]
     fn the_mode_key_never_needs_admin_rights() {
         use PowerMode::*;
-        let mut mode = None;
-        let seen: Vec<_> = (0..4)
-            .map(|_| {
-                mode = after(mode, false);
+        let round = |free| {
+            let mut mode = None;
+            [(); 5].map(|()| {
+                mode = after(mode, false, free);
                 mode.unwrap()
             })
-            .collect();
-        assert_eq!(seen, [Quiet, Entertainment, Performance, Quiet]);
-        assert_eq!(after(Some(PowerSaving), true), None);
+        };
+        assert_eq!(round(false), [Quiet, Entertainment, Performance, Quiet, Entertainment]);
+        assert_eq!(round(true), [Quiet, PowerSaving, Entertainment, Performance, Quiet]);
+        assert_eq!(after(Some(PowerSaving), true, false), None);
+        assert_eq!(after(Some(PowerSaving), true, true), Some(Entertainment));
+    }
+
+    #[test]
+    fn only_the_newest_mode_waits_for_a_gpu_switch() {
+        use PowerMode::*;
+        let modes = Modes::default();
+        assert!(modes.wish(PowerSaving));
+        assert!(!modes.wish(Entertainment) && !modes.wish(Performance));
+        assert_eq!(modes.heading_for(), Some(Performance));
+        assert_eq!((modes.done(), modes.done()), (Some(Performance), None));
+        assert!(modes.wish(Quiet));
     }
 
     #[test]

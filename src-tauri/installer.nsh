@@ -24,6 +24,8 @@
   ${IfNot} ${FileExists} "$INSTDIR\${VENDOR_DLL}"
     MessageBox MB_OK|MB_ICONEXCLAMATION "${VENDOR_DLL} was not found, so the app cannot reach the laptop yet.$\n$\nInstall the old Control Center from Acer and run this installer again, or copy the file to:$\n$INSTDIR" /SD IDOK
   ${EndIf}
+  ; So that Windows does not ask for permission each time the NVIDIA GPU is switched. Without them it asks.
+  ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --tasks on'
   ; "Start with Windows" may still point to an older copy of the app.
   ReadRegStr $R9 HKCU "${RUN_KEY}" "ControlCenter"
   ${If} $R9 != ""
@@ -34,6 +36,10 @@
 ; An installer that replaces this version runs the uninstaller in its own folder. Started by the user, it runs from a
 ; temporary copy. Only then is the app really going away; an update keeps the choices made on this laptop.
 !macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+  ${AndIf} $EXEDIR != $INSTDIR
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --tasks off'
+  ${EndIf}
   ; The old app works again after this one is gone.
   ${If} $UpdateMode <> 1
   ${AndIf} $EXEDIR != $INSTDIR

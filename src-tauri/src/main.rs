@@ -26,6 +26,7 @@ fn main() {
     let first = arguments.next();
     let helper: Option<fn(bool) -> i32> = match first.as_deref() {
         Some(os::nvidia_power::ARGUMENT) => Some(os::nvidia_power::helper),
+        Some(os::gpu_task::ARGUMENT) => Some(os::gpu_task::helper),
         // "off" blocks the old app, so the helper gets "blocked".
         Some(os::old_app::ARGUMENT) => Some(|on| os::old_app::helper(!on)),
         _ => None,
@@ -60,6 +61,7 @@ fn main() {
         .manage(history::History::default())
         .manage(panes::Popups::default())
         .manage(events)
+        .manage(actions::Modes::default())
         .manage(ipc::Control::new(firmware, config::Store::open(sample), sample, known))
         .manage(ipc::devices::Desk::new(sample))
         .invoke_handler(tauri::generate_handler![

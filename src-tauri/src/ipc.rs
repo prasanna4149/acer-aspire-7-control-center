@@ -314,8 +314,8 @@ impl Control {
         self.firmware.write(command).map_err(|e| e.to_string())
     }
 
-    /// Does nothing when the GPU already is as wanted. Windows asks for permission otherwise, which
-    /// `may_ask` allows.
+    /// Does nothing when the GPU already is as wanted. Without the tasks of
+    /// `gpu_task` Windows has to ask for permission, which `may_ask` allows.
     fn switch_gpu(&self, on: bool, may_ask: bool) -> Result<(), String> {
         if !self.known {
             return Err(Error::OtherLaptop.to_string());
@@ -324,9 +324,6 @@ impl Control {
         // Before the wait, so that a key never waits for the answer to someone else's question.
         if as_wanted() {
             return Ok(());
-        }
-        if !may_ask {
-            return Err("switching the NVIDIA GPU needs your permission".into());
         }
         let _one = self.gpu_turn.lock().unwrap_or_else(PoisonError::into_inner);
         if as_wanted() {
@@ -344,7 +341,7 @@ impl Control {
         thread::sleep(Duration::from_millis(1500));
         let way = if on { "on" } else { "off" };
         log::line(format!("switching the NVIDIA GPU {way}"));
-        let result = log::failed("the switch", nvidia_power::request(on));
+        let result = log::failed("the switch", nvidia_power::request(on, may_ask));
         if result.is_ok() {
             log::line(format!("the NVIDIA GPU is {way}"));
         }
@@ -354,9 +351,9 @@ impl Control {
     }
 
     /// An `Ok` text is a warning: the laptop mode changed, something after it did not.
-    pub fn power_mode(&self, mode: PowerMode) -> Result<Option<String>, String> {
+    pub fn power_mode(&self, mode: PowerMode, may_ask: bool) -> Result<Option<String>, String> {
         // First, so that a refused permission leaves the mode as it was.
-        self.switch_gpu(mode != PowerMode::PowerSaving, true)?;
+        self.switch_gpu(mode != PowerMode::PowerSaving, may_ask)?;
         let _turn = self.turn();
         let result = self.send_mode(mode);
         // The laptop may have put its own curve back.
@@ -658,7 +655,7 @@ pub fn set_power_mode(
     control: State<'_, Control>,
     mode: PowerMode,
 ) -> Result<Option<String>, String> {
-    control.power_mode(mode)
+    control.power_mode(mode, true)
 }
 
 #[tauri::command(async)]
@@ -979,7 +976,7 @@ mod tests {
         let custom = [strong, Write::Fan(FanMode::Custom)];
         assert_eq!(*written.lock().unwrap(), custom);
         written.lock().unwrap().clear();
-        let _ = control.power_mode(PowerMode::Quiet);
+        let _ = control.power_mode(PowerMode::Quiet, true);
         let after = [Write::Power(PowerMode::Quiet), custom[0], custom[1]];
         assert_eq!(*written.lock().unwrap(), after);
         written.lock().unwrap().clear();
@@ -999,7 +996,7 @@ mod tests {
             c.charge = Some(ChargeChoice { on: true, start: 60, stop: 80 });
         });
         assert_eq!(control.reapply(Why::Start), Ok(()));
-        assert!(control.power_mode(PowerMode::Quiet).is_err());
+        assert!(control.power_mode(PowerMode::Quiet, true).is_err());
         assert!(control.fan_mode(FanMode::Maximum).is_err());
         assert!(written.lock().unwrap().is_empty());
     }
@@ -1037,7 +1034,7 @@ mod tests {
         let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true, true);
         let _ = control.config.update(|c| c.curve = Some(STRONG));
         control.remember(|s| s.1 = Some(FanMode::Custom));
-        let text = control.power_mode(PowerMode::Quiet).unwrap().unwrap();
+        let text = control.power_mode(PowerMode::Quiet, true).unwrap().unwrap();
         assert!(text.contains("settings") && text.contains("Automatic"), "{text}");
     }
 
