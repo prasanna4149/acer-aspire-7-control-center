@@ -1,7 +1,7 @@
 # Changelog
 
-One file per build phase, and one for the redesign after phase 5. Phases 0 to 5 were merged into `main` on 1 January 2027; the fixes from the review of all
-of them are in section 12 of the phase 5 file. Plan and progress: [docs/product/phases.md](docs/product/phases.md).
+One file per build phase, and one for the redesign after phase 5. All of them were merged into `main` on 1 January 2027; the fixes from the review of phases 0 to 5
+are in section 12 of the phase 5 file. Plan and progress: [docs/product/phases.md](docs/product/phases.md).
 
 | Phase | Date | Changes |
 |---|---|---|

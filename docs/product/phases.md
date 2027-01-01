@@ -2,8 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 6 is done and not merged yet. Phase 4 is in its week of trial. Phases 0 to 5 and the new look are merged into
-`main`.**
+**Now: all phases and the new look are merged into `main`. Phase 4 is still in its week of trial.**
 
 | Phase | State |
 |---|---|

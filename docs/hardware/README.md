@@ -11,7 +11,7 @@ How to control this laptop (Acer Aspire A715-79G, Clevo platform).
 | [keys-and-events.md](keys-and-events.md) | Fn key events, Fn lock, Win key lock, Win/Fn swap |
 | [commands.md](commands.md) | Command tables, feature detection, GPU mode |
 
-Sources: decompiled Control Center 7.103.2.0 (`../../../OLD/code`), the old app's `OutLog` Windows event
+Sources: a study of how the old Control Center 7.103.2.0 talks to this laptop, the old app's `OutLog` Windows event
 log from this laptop (28 Aug to 31 Dec 2026), and screenshots of the old app.
 
 **Confidence:** [log] = seen working on this laptop. [code] = read from the old code, not seen live.

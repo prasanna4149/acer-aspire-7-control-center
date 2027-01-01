@@ -1,0 +1,16 @@
+name: Idea
+description: Something the app could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe what you need, and when you need it
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: For example with the old Control Center or another program

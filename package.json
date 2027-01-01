@@ -2,6 +2,14 @@
   "name": "control-center",
   "private": true,
   "version": "0.2.0",
+  "description": "Open-source Control Center for the Acer Aspire A715-79G on Windows 11",
+  "license": "GPL-3.0-only",
+  "author": "Prasanna Patil",
+  "homepage": "https://github.com/prasanna4149/control-center#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prasanna4149/control-center.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

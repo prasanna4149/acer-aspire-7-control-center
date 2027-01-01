@@ -82,6 +82,7 @@
       }
     },
     "resources": {
+      "../LICENSE": "LICENSE.txt",
       "../src/lib/fonts/OFL.txt": "fonts-OFL.txt"
     },
     "icon": [
