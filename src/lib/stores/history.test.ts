@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Live } from '../ipc';
-import { HISTORY_MS, addSample, runs, toSample, type Sample } from './history';
+import { HISTORY_MS, addSample, extremes, runs, toSample, type Sample } from './history';
 
 const sample = (time: number, cpuTemp: number | null): Sample => ({
   time, cpuTemp, gpuTemp: null, cpuLoad: null, gpuLoad: null,
@@ -14,6 +14,11 @@ test('keeps only the last thirty minutes', () => {
 test('missing readings split the line', () => {
   const history = [sample(1, 50), sample(2, 51), sample(3, null), sample(4, 52)];
   expect(runs(history, 'cpuTemp').map((r) => r.length)).toEqual([2, 1]);
+});
+
+test('the highest and average value leave out missing readings', () => {
+  expect(extremes([sample(1, 50), sample(2, null), sample(3, 61)], 'cpuTemp')).toEqual({ max: 61, average: 56 });
+  expect(extremes([sample(1, 50)], 'gpuTemp')).toBeNull();
 });
 
 test('time without readings splits the line', () => {

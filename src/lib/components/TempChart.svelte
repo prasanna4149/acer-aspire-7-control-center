@@ -5,8 +5,9 @@
   interface Props {
     history: Sample[];
     minutes: number;
+    show?: 'temp' | 'load';
   }
-  let { history, minutes }: Props = $props();
+  let { history, minutes, show = 'temp' }: Props = $props();
 
   let width = $state(240);
   let height = $state(90);
@@ -14,21 +15,22 @@
 
   const BOTTOM = 20;
   const TOP = 6;
-  const LOW = 30;
-  const HIGH = 100;
-  const left = 30;
+  /** The lines across, and the lowest and highest value that fit. */
+  const scale = $derived(show === 'temp' ? { low: 30, high: 100, marks: [30, 50, 70, 90], unit: '°' } : { low: 0, high: 100, marks: [0, 50, 100], unit: '%' });
+  const left = 34;
   const span = $derived(minutes * 60_000);
   const end = $derived(history.at(-1)?.time ?? 0);
   const recent = $derived(history.filter((s) => s.time >= end - span));
   const x = $derived((time: number) => width - 8 - ((end - time) / span) * (width - 8 - left));
-  const y = $derived((temp: number) => {
-    const share = (Math.max(LOW, Math.min(HIGH, temp)) - LOW) / (HIGH - LOW);
+  const y = $derived((value: number) => {
+    const share = (Math.max(scale.low, Math.min(scale.high, value)) - scale.low) / (scale.high - scale.low);
     return height - BOTTOM - share * (height - BOTTOM - TOP);
   });
+  const keys = $derived(show === 'temp' ? ({ cpu: 'cpuTemp', gpu: 'gpuTemp' } as const) : ({ cpu: 'cpuLoad', gpu: 'gpuLoad' } as const));
   const series = $derived(
     (['gpu', 'cpu'] as const).map((kind) => ({
       kind,
-      lines: runs(recent, kind === 'cpu' ? 'cpuTemp' : 'gpuTemp').map((run) => {
+      lines: runs(recent, keys[kind]).map((run) => {
         const line = run.map((p, i) => `${i ? 'L' : 'M'}${x(p.time).toFixed(1)} ${y(p.value).toFixed(1)}`).join('');
         const floor = height - BOTTOM;
         const [first, last] = [run[0]!, run.at(-1)!];
@@ -41,21 +43,21 @@
     if (at === null || !recent.length) return null;
     return recent.reduce((a, b) => (Math.abs(x(b.time) - at) < Math.abs(x(a.time) - at) ? b : a));
   });
-  const degrees = (t: number | null) => (t === null ? strings.noData : `${t} °C`);
+  const text = (n: number | null) => (n === null ? strings.noData : show === 'temp' ? `${n} °C` : `${n}%`);
   const id = $props.id();
 </script>
 
 <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
-  <svg {width} {height} role="img" aria-label={strings.tempChart}
+  <svg {width} {height} role="img" aria-label={show === 'temp' ? strings.tempChart : strings.loadChart}
     onpointermove={(e) => (pointer = e.offsetX)} onpointerleave={() => (pointer = null)}>
     <defs>
       {#each ['cpu', 'gpu'] as kind (kind)}
         <linearGradient id="{id}-{kind}" x2="0" y2="1"><stop stop-color="var(--{kind})" stop-opacity=".25" /><stop offset="1" stop-color="var(--{kind})" stop-opacity=".01" /></linearGradient>
       {/each}
     </defs>
-    {#each [30, 50, 70, 90] as t (t)}
+    {#each scale.marks as t (t)}
       <line class="grid" x1={left} x2={width} y1={y(t)} y2={y(t)} />
-      <text x="0" y={y(t) + 4}>{t}°</text>
+      <text x="0" y={y(t) + 4}>{t}{scale.unit}</text>
     {/each}
     {#each series as { kind, lines } (kind)}
       {#each lines as l, i (i)}
@@ -73,8 +75,8 @@
   {#if picked}
     <div class="tip" style:left="{Math.min(Math.max(x(picked.time), 62), width - 56)}px">
       <span>{new Date(picked.time).toLocaleTimeString()}</span>
-      <b><i class="cpu"></i>CPU {degrees(picked.cpuTemp)}</b>
-      <b><i class="gpu"></i>GPU {degrees(picked.gpuTemp)}</b>
+      <b><i class="cpu"></i>CPU {text(picked[keys.cpu])}</b>
+      <b><i class="gpu"></i>GPU {text(picked[keys.gpu])}</b>
     </div>
   {/if}
 </div>

@@ -24,7 +24,7 @@
   <div class="right" data-tauri-drag-region>
     {#if live.now?.old_app_running}<span class="tag" role="status" title={strings.oldAppWhy}><i></i>{strings.oldApp}</span>{/if}
     {#if live.now?.sample}<span class="tag" title={strings.sampleWhy}><i></i>{strings.sample}</span>{/if}
-    {#if battery}
+    {#if battery && view.page !== 'home'}
       <button class="battery" onclick={() => view.open('battery')}>
         <BatteryMedium size={20} strokeWidth={1.75} /><b>{battery.level_pct}%</b><span>{batteryState(battery)}</span>
       </button>

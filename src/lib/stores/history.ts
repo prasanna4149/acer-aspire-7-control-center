@@ -31,8 +31,17 @@ export function addSample(history: Sample[], sample: Sample): Sample[] {
 /** Longer without a sample means nothing was read, as while the window is minimised. */
 const GAP_MS = 10_000;
 
+export type Series = 'cpuTemp' | 'gpuTemp' | 'cpuLoad' | 'gpuLoad';
+
+/** The highest and the average value, or null when there is no reading. */
+export function extremes(history: Sample[], key: Series): { max: number; average: number } | null {
+  const values = history.map((s) => s[key]).filter((n) => n !== null);
+  if (!values.length) return null;
+  return { max: Math.max(...values), average: Math.round(values.reduce((sum, n) => sum + n, 0) / values.length) };
+}
+
 /** Splits a series where readings are missing, so a gap is drawn as a gap. */
-export function runs(history: Sample[], key: 'cpuTemp' | 'gpuTemp'): { time: number; value: number }[][] {
+export function runs(history: Sample[], key: Series): { time: number; value: number }[][] {
   const out: { time: number; value: number }[][] = [];
   let run: { time: number; value: number }[] = [];
   for (const s of history) {

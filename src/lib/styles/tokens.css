@@ -1,6 +1,9 @@
 /* Design tokens. Meaning and rules: docs/design/DESIGN.md */
+/* A real colour, so that it can blend when the power mode changes. */
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #ff8149; }
 :root {
   color-scheme: dark;
+  transition: --accent 500ms;
 
   /* Surfaces: window, card, raised. `elevated` is raised with the pointer on it, `well` is cut into a card. */
   --bg: #0b0c10;
