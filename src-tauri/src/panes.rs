@@ -71,6 +71,8 @@ pub enum Popup {
     Settings {
         restored: bool,
     },
+    /// Windows started the app again after a crash.
+    Restarted,
     /// A rule applied this profile.
     Profile {
         name: String,
@@ -86,6 +88,7 @@ impl Popup {
             Self::Hot { .. }
             | Self::NoTemps { .. }
             | Self::Settings { .. }
+            | Self::Restarted
             | Self::Failed { .. } => WARNING_SHOWN,
             _ => POPUP_SHOWN,
         }

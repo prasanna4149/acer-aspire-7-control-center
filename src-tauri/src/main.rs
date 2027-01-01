@@ -37,7 +37,8 @@ fn main() {
             _ => std::process::exit(2),
         }
     }
-    let in_tray = first.as_deref() == Some(os::autostart::ARGUMENT);
+    let crashed = first.as_deref() == Some(os::restart::ARGUMENT);
+    let in_tray = crashed || first.as_deref() == Some(os::autostart::ARGUMENT);
     let sample = std::env::var_os("CC_MOCK");
     // `CC_MOCK=other` shows the app as on another laptop.
     let known = sample.as_ref().map_or_else(os::system::is_this_laptop, |kind| kind != "other");
@@ -123,8 +124,16 @@ fn main() {
                 "started: version {}, {}{}",
                 env!("CARGO_PKG_VERSION"),
                 if known { "this laptop" } else { "another laptop, only watching" },
-                if in_tray { ", in the tray" } else { "" },
+                match (crashed, in_tray) {
+                    (true, _) => ", again after a crash",
+                    (_, true) => ", in the tray",
+                    _ => "",
+                },
             ));
+            if !sample {
+                let _ =
+                    os::log::failed("asking for a start after a crash", os::restart::register());
+            }
             tray::create(app)?;
             match handle.state::<ipc::Control>().config.settle() {
                 config::Found::Fine => {}
@@ -133,6 +142,9 @@ fn main() {
                     let restored = found == config::Found::Copy;
                     panes::popup(&handle, panes::Popup::Settings { restored });
                 }
+            }
+            if crashed {
+                panes::popup(&handle, panes::Popup::Restarted);
             }
             if let Err(text) = handle.state::<ipc::Control>().keep_autostart() {
                 panes::popup(&handle, panes::Popup::Failed { text });

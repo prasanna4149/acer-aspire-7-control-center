@@ -17,6 +17,7 @@ pub mod pointer;
 pub mod power;
 pub mod process;
 pub mod radios;
+pub mod restart;
 pub mod resume;
 pub mod system;
 pub mod touchpad;

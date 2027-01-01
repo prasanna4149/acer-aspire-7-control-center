@@ -159,6 +159,7 @@ export type Popup =
   | { kind: 'hot'; temp_c: number }
   | { kind: 'no_temps'; automatic: boolean }
   | { kind: 'settings'; restored: boolean }
+  | { kind: 'restarted' }
   | { kind: 'profile'; name: string }
   | { kind: 'failed'; text: string };
 

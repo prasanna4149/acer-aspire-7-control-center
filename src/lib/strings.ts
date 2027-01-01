@@ -411,6 +411,7 @@ export const strings = {
   settingsBroken: 'The settings could not be read',
   settingsRestored: 'An older copy is used',
   settingsNew: 'All settings are new',
+  restarted: 'It had stopped and runs again',
   noTempsTitle: 'No temperatures',
   noTempsLine: 'They cannot be read',
   noTempsAutomatic: 'The fans are on Automatic now',

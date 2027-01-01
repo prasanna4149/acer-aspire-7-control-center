@@ -67,6 +67,8 @@
         return { Icon: Thermometer, title: strings.noTempsTitle, line: popup.automatic ? strings.noTempsAutomatic : strings.noTempsLine, colour: 'var(--crit)' };
       case 'settings':
         return { Icon: TriangleAlert, title: strings.settingsBroken, line: popup.restored ? strings.settingsRestored : strings.settingsNew, colour: 'var(--crit)' };
+      case 'restarted':
+        return { Icon: TriangleAlert, title: strings.appName, line: strings.restarted };
       case 'profile':
         return { Icon: Bookmark, title: strings.profile, line: popup.name };
       case 'failed':
