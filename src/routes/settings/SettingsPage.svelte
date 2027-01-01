@@ -36,7 +36,7 @@
     if (!chosen) return;
     message = '';
     // The backend refuses big files too; this avoids reading one. An empty text is refused without a question.
-    const text = chosen.size > 100_000 ? '' : await chosen.text();
+    const text = chosen.size > 500_000 ? '' : await chosen.text();
     picker!.value = '';
     if (text) file = text;
     else load('');
