@@ -53,6 +53,7 @@ export const strings = {
   selected: 'In use',
   ofMemory: (gb: string) => `of ${gb} GB used`,
   makeProfile: 'Make a profile',
+  gpuSwitching: 'Switching the NVIDIA GPU…',
   watchOnly: 'Watch only: this is not an Aspire A715-79G, so fans, modes and light cannot be changed here.',
   oldAppChanges: 'The old Control Center is running, so it may change these settings back.',
   writeFailed: "That didn't work:",

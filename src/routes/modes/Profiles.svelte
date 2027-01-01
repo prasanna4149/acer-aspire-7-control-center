@@ -27,7 +27,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    await settings.write(async () => {
+    await settings.write('profiles', async () => {
       await ipc.saveProfile(name);
       name = '';
     });
@@ -37,7 +37,7 @@
     event.preventDefault();
     const from = renaming;
     if (!from) return;
-    await settings.write(async () => {
+    await settings.write('profiles', async () => {
       await ipc.renameProfile(from, newName);
       renaming = null;
     });
@@ -47,11 +47,11 @@
     if (!asking) return;
     const { kind, name } = asking;
     asking = null;
-    void settings.write(() => (kind === 'update' ? ipc.updateProfile(name) : ipc.deleteProfile(name)));
+    void settings.write('profiles', () => (kind === 'update' ? ipc.updateProfile(name) : ipc.deleteProfile(name)));
   }
 
   function change(part: Partial<Rules>) {
-    if (rules) void settings.write(() => ipc.setRules({ ...rules, ...part }));
+    if (rules) void settings.write('profiles', () => ipc.setRules({ ...rules, ...part }));
   }
 
   function level(field: HTMLInputElement) {

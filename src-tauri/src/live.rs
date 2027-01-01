@@ -41,6 +41,8 @@ pub struct Live {
     battery: Option<battery::Battery>,
     charge_limit: Option<decode::ChargeLimit>,
     capabilities: Option<decode::Capabilities>,
+    /// The NVIDIA GPU is being switched off or on, or Windows is asking about it.
+    gpu_switching: bool,
     old_app_running: bool,
     /// False on another laptop model: this app only watches it.
     known_laptop: bool,
@@ -160,6 +162,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             let resting = matches!(live.gpu, Some(gpu::Gpu::Asleep | gpu::Gpu::Off));
             let gpu_load = live.gpu.as_ref().and_then(gpu::Gpu::load_pct);
             remember(&app, live.fans.as_ref(), resting, live.cpu.clone(), gpu_load);
+            live.gpu_switching = gpu_busy;
             live.memory = memory::usage();
             live.battery = battery::read();
             live.refresh_hz = display::refresh_hz();

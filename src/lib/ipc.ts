@@ -65,6 +65,8 @@ export interface Live {
   battery: Battery | null;
   charge_limit: ChargeLimit | null;
   capabilities: { nvidia_off: boolean; gpu_switch: boolean; breathing: boolean } | null;
+  /** The NVIDIA GPU is being switched, or Windows is asking about it. */
+  gpu_switching: boolean;
   old_app_running: boolean;
   /** False on another laptop model: the app only watches it. */
   known_laptop: boolean;

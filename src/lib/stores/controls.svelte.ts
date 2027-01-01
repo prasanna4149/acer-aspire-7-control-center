@@ -1,6 +1,17 @@
+import { SvelteSet } from 'svelte/reactivity';
 import * as ipc from '../ipc';
 import { live } from './live.svelte';
 import type { FanMode, PowerMode, Profile } from '../ipc';
+
+/** Things that can change at the same time. Within one, the second click waits for the first. */
+export type Group =
+  | 'mode' | 'fans' | 'light' | 'screen' | 'charging' | 'keys' | 'touchpad' | 'camera' | 'airplane'
+  | 'profiles' | 'mouse-profiles' | 'input' | 'autostart' | 'old-app' | 'backup' | ipc.Option;
+
+/** All a profile can set. */
+const PROFILE: Group[] = ['mode', 'fans', 'light', 'screen'];
+/** All an imported backup can set. */
+export const BACKUP: Group[] = [...PROFILE, 'charging', 'keys', 'profiles', 'mouse-profiles', 'backup'];
 
 /** What was sent since the app started. The laptop reports none of it, so nothing is guessed. */
 class Controls {
@@ -9,22 +20,23 @@ class Controls {
   fanMode = $derived<FanMode | null>(live.now?.fan_mode ?? null);
   /** Filled by the settings store. */
   matchCharger = $state(false);
-  busy = $state(false);
+  #busy = new SvelteSet<Group>();
   /** What to do once the warning before switching the GPU off is accepted. */
   asking = $state.raw<(() => Promise<void>) | null>(null);
   error = $state<string | null>(null);
 
   setPowerMode(mode: PowerMode): Promise<void> {
     return this.#ask(mode, () =>
-      this.write(async () => {
-        this.error = await ipc.setPowerMode(mode);
+      this.write('mode', async () => {
+        const warning = await ipc.setPowerMode(mode);
         this.powerMode = mode;
+        if (warning) throw warning;
       }),
     );
   }
 
   applyProfile(profile: Profile): Promise<void> {
-    return this.#ask(profile.power_mode, () => this.write(() => ipc.applyProfile(profile.name)));
+    return this.#ask(profile.power_mode, () => this.write(PROFILE, () => ipc.applyProfile(profile.name)));
   }
 
   agree(): void {
@@ -41,22 +53,22 @@ class Controls {
   }
 
   turnGpuOn(): Promise<void> {
-    return this.write(() => ipc.turnGpuOn());
+    return this.write('mode', () => ipc.turnGpuOn());
   }
 
   setFanMode(mode: FanMode): Promise<void> {
-    return this.write(async () => {
+    return this.write('fans', async () => {
       await ipc.setFanMode(mode);
       this.fanMode = mode;
     });
   }
 
   setRefreshRate(hz: number): Promise<void> {
-    return this.write(() => ipc.setRefreshRate(hz));
+    return this.write('screen', () => ipc.setRefreshRate(hz));
   }
 
   setMatchCharger(on: boolean): Promise<void> {
-    return this.write(async () => {
+    return this.write('screen', async () => {
       // Saved first by the backend, so the switch is on even if the screen did not change.
       this.matchCharger = on;
       await ipc.setMatchCharger(on);
@@ -64,31 +76,39 @@ class Controls {
   }
 
   setChargeLimit(limit: [number, number] | null): Promise<void> {
-    return this.write(async () => {
+    return this.write('charging', async () => {
       const charge_limit = await ipc.setChargeLimit(limit);
       // Shown at once; the live reading follows.
       if (live.now) live.now = { ...live.now, charge_limit };
     });
   }
 
-  /** One change at a time. The choice only moves when the write worked. */
-  async write(action: () => Promise<void>): Promise<void> {
-    if (this.busy) return;
-    this.#setBusy(true);
+  isBusy(group: Group): boolean {
+    return this.#busy.has(group);
+  }
+
+  /** One change at a time in each group, so that a slow one does not hold up the others. The choice
+      only moves when the write worked. */
+  async write(groups: Group | Group[], action: () => Promise<void>): Promise<void> {
+    const mine = [groups].flat();
+    if (mine.some((group) => this.#busy.has(group))) return;
+    for (const group of mine) this.#busy.add(group);
+    this.#showBusy();
     this.error = null;
     try {
       await action();
     } catch (error) {
-      this.error = String(error);
+      // Another one may have failed since this one began.
+      this.error = this.error ? `${this.error}. ${String(error)}` : String(error);
     } finally {
-      this.#setBusy(false);
+      for (const group of mine) this.#busy.delete(group);
+      this.#showBusy();
     }
   }
 
   /** The pointer shows it too (base.css). */
-  #setBusy(busy: boolean): void {
-    this.busy = busy;
-    document.documentElement.toggleAttribute('data-busy', busy);
+  #showBusy(): void {
+    document.documentElement.toggleAttribute('data-busy', this.#busy.size > 0);
   }
 }
 

@@ -339,6 +339,7 @@ impl Control {
             }
         }
         self.gpu_busy.store(true, Ordering::Relaxed);
+        self.mark_changed();
         // One round of the live loop, so that it has closed the driver.
         thread::sleep(Duration::from_millis(1500));
         let way = if on { "on" } else { "off" };
@@ -348,6 +349,7 @@ impl Control {
             log::line(format!("the NVIDIA GPU is {way}"));
         }
         self.gpu_busy.store(false, Ordering::Relaxed);
+        self.mark_changed();
         result
     }
 
@@ -537,6 +539,7 @@ impl Control {
     }
 
     fn light_restore(&self, on: bool) -> Result<(), String> {
+        let _turn = self.turn();
         self.send(Write::BootColour(on))?;
         self.config.update(|c| c.light.restore = on)
     }
@@ -548,6 +551,7 @@ impl Control {
 
     /// `None` charges to 100%. Only the laptop's own values are sent, and the result is read back.
     fn charge_limit(&self, limit: Option<(u8, u8)>) -> Result<decode::ChargeLimit, String> {
+        let _turn = self.turn();
         let now = self.query_charge_limit()?;
         let (on, start, stop) = match limit {
             Some((start, stop)) => {

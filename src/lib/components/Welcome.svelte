@@ -15,7 +15,7 @@
   import Dialog from './Dialog.svelte';
 
   const open = $derived(!!settings.config && !settings.config.welcome_seen);
-  const done = () => open && void settings.write(() => ipc.setOption('welcome_seen', true));
+  const done = () => open && void settings.set('welcome_seen', true);
 
   const pose = new Pose([0.47, 0.47]);
   const spread = new Tween(0, { easing: cubicInOut });

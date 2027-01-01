@@ -10,7 +10,7 @@
 
 <section>
   <div class="status">
-    <p class={{ bad: controls.error }} role="status">{status || (off ? strings.gpuOffNotice : '')}</p>
+    <p class={{ bad: controls.error }} role="status">{live.now?.gpu_switching ? strings.gpuSwitching : status || (off ? strings.gpuOffNotice : '')}</p>
     {#if off}<button class="btn" onclick={() => controls.turnGpuOn()}>{strings.turnGpuOn}</button>{/if}
   </div>
   <ModeBar />

@@ -65,6 +65,7 @@
   {/if}
   </fieldset>
   {#if controls.error}<p role="status">{strings.writeFailed} {controls.error}</p>{/if}
+  {#if now?.gpu_switching}<p role="status" class="wait">{strings.gpuSwitching}</p>{/if}
   {#if live.watchOnly}<p class="warn">{strings.watchOnly}</p>{/if}
   {#if now?.old_app_running}<p class="warn">{strings.oldAppChanges}</p>{/if}
 </main>
@@ -91,5 +92,6 @@
   .row { flex: none; display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; font-size: 13px; color: var(--sub); }
   .row :global(button) { padding: 0 4px; }
   p { font-size: 12px; color: var(--crit); }
+  .wait { color: var(--sub); }
   .warn { color: var(--warn); }
 </style>
