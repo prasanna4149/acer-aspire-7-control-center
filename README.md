@@ -22,7 +22,11 @@ not started. See [phases](docs/product/phases.md) and the [changelog](CHANGELOG.
 
 It also lives in the tray, handles the Fn keys and shows small popups.
 
-## Run it
+## Install
+Download the installer from [Releases](https://github.com/prasanna4149/control-center/releases/latest). The steps and the
+Windows warning are explained there. Releases are built on GitHub, see [releasing](docs/engineering/releasing.md).
+
+## Run it from the code
 Needs Windows 11, Node.js, Rust (MSVC) and the Microsoft C++ Build Tools. The vendor file `InsydeDCHU.dll` is not in this
 repository: put your own copy in `vendor/`, see [vendor/README.md](vendor/README.md).
 
@@ -41,6 +45,7 @@ docs/        everything known about the laptop, devices and features
 src/         interface (Svelte)
 src-tauri/   backend (Rust)
 vendor/      vendor files the app needs; only its README is in git
+signing/     public part of the signing certificate
 CLAUDE.md    working rules for this project
 ```
 Start at [docs/README.md](docs/README.md).

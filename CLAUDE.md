@@ -42,6 +42,7 @@ vendor Control Center. Stack: Tauri 2 (Rust) + Svelte 5 (TypeScript). Progress i
 | Check and test the UI | `npm run check`, `npm test` |
 | Check and test the backend (in `src-tauri`) | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | Build the installer | `npm run tauri build` |
+| Publish a release | on GitHub, by hand: `docs/engineering/releasing.md` |
 
 If `cargo` is not found, open a new terminal or add `%USERPROFILE%\.cargo\bin` to the path.
 

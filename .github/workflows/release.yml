@@ -1,0 +1,213 @@
+# Checks, builds, signs and publishes the app. Only started by hand: Actions > Release > Run workflow.
+# How to use it: docs/engineering/releasing.md
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Keep it as a draft, to look at before it is published
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  CARGO_TERM_COLOR: always
+  CERTIFICATE: signing/ControlCenter.cer
+
+jobs:
+  # Cheap questions first, so that a mistake costs seconds and not a whole build.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: read
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          version=$(jq -r .version package.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "package.json: '$version' is not a version like 1.2.3"
+          grep -qx "version = \"$version\"" src-tauri/Cargo.toml || fail "src-tauri/Cargo.toml has another version than package.json ($version)"
+          [ -f "docs/releases/$version.md" ] || fail "docs/releases/$version.md is missing: write what is new"
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "releases are made from main only"
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName')
+          ! grep -qx "v$version" <<< "$tags" || fail "v$version already exists: raise the version first"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
+      # A new app version changes the lock file, so the newest older cache is used then: only the app is compiled.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: check-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: check-${{ steps.rust.outputs.version }}-
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      # The backend needs the built pages to compile.
+      - run: npm run build
+      - run: cargo fmt --check
+        working-directory: src-tauri
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+  build:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - id: rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          "version=$((rustc --version).Split(' ')[1])" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: build-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: build-${{ steps.rust.outputs.version }}-
+      - run: npm ci
+
+      - name: Load the signing certificate
+        env:
+          PFX: ${{ secrets.SIGNING_CERTIFICATE }}
+          PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if (-not $env:PFX) { throw 'The secret SIGNING_CERTIFICATE is missing' }
+          $file = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:PFX))
+          $password = ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force
+          $print = (Import-PfxCertificate $file -CertStoreLocation Cert:\CurrentUser\My -Password $password).Thumbprint
+          Remove-Item $file
+          $public = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path $env:CERTIFICATE).Path)
+          if ($public.Thumbprint -ne $print) { throw "$env:CERTIFICATE does not belong to the secret" }
+          "THUMBPRINT=$print" >> $env:GITHUB_ENV
+          @{ bundle = @{ windows = @{
+            certificateThumbprint = $print
+            digestAlgorithm = 'sha256'
+            timestampUrl = 'http://timestamp.digicert.com'
+          } } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $env:RUNNER_TEMP 'signing.json')
+
+      - name: Build and sign
+        run: |
+          Remove-Item src-tauri/target/release/bundle -Recurse -Force -ErrorAction SilentlyContinue
+          npm run tauri build -- --config "$env:RUNNER_TEMP/signing.json" -- --locked
+
+      - name: Name the files
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item "src-tauri/target/release/bundle/nsis/*_${env:VERSION}_x64-setup.exe" "out/ControlCenter-$env:VERSION-setup.exe"
+          Copy-Item $env:CERTIFICATE out/
+          Push-Location out
+          Get-ChildItem | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+      # Installs it here, on a machine that is thrown away, and looks at the result.
+      - name: Try the installer
+        env:
+          CC_MOCK: 1
+        run: |
+          function Test-Signed($file) {
+            $s = Get-AuthenticodeSignature $file
+            # Windows does not know the certificate here, so "Valid" is not expected. A changed file says HashMismatch.
+            if ($s.Status -notin 'Valid', 'UnknownError', 'NotTrusted') { throw "${file}: $($s.Status)" }
+            if ($s.SignerCertificate.Thumbprint -ne $env:THUMBPRINT) { throw "$file is not signed by us" }
+            if (-not $s.TimeStamperCertificate) { throw "$file has no time stamp" }
+            "signed: $file"
+          }
+          $setup = Resolve-Path "out/ControlCenter-$env:VERSION-setup.exe"
+          $folder = "$env:ProgramFiles\Control Center"
+          Test-Signed $setup
+          $end = Start-Process $setup '/S' -Wait -PassThru
+          if ($end.ExitCode) { throw "the installer ended with $($end.ExitCode)" }
+          Get-ChildItem $folder | Format-Table Name, Length
+          Test-Signed "$folder\control-center.exe"
+          Test-Signed "$folder\uninstall.exe"
+          $found = (Get-Item "$folder\control-center.exe").VersionInfo.ProductVersion
+          if ($found -ne $env:VERSION) { throw "the app says it is version $found" }
+          # The vendor's file must never be published.
+          if (Get-ChildItem $folder -Recurse -Filter InsydeDCHU.dll) { throw 'the installer contains the vendor DLL' }
+          $app = Start-Process "$folder\control-center.exe" -PassThru
+          Start-Sleep 10
+          if ($app.HasExited) { throw "the app closed by itself with $($app.ExitCode)" }
+          'the app runs on sample data'
+          Stop-Process $app -Force
+          Start-Sleep 2
+          Start-Process "$folder\uninstall.exe" '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $folder); $i++) { Start-Sleep 1 }
+          if (Test-Path $folder) { Get-ChildItem $folder; throw 'the uninstaller left files behind' }
+          'removed again'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [version, check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The only job that may write, and it runs no code of the packages.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          { cat "docs/releases/$VERSION.md"; echo; sed "s/{version}/$VERSION/g" docs/releases/install.md
+            echo; echo '### Checksums (SHA-256)'; echo '```'; cat out/SHA256SUMS.txt; echo '```'; } > notes.md
+          gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Control Center $VERSION" \
+            --notes-file notes.md --draft="$DRAFT"
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"

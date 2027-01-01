@@ -93,9 +93,13 @@ fn accept(command: i32, code: i32, reply: &[u8; ROOM]) -> Result<Block, Error> {
     Ok(block)
 }
 
-/// The build copies the DLL next to the program.
+/// `build.rs` or the installer puts the DLL next to the program.
 fn dll_path() -> Result<PathBuf, Error> {
     let path =
         std::env::current_exe().map_err(|e| Error::Library(e.to_string()))?.with_file_name(DLL);
-    if path.is_file() { Ok(path) } else { Err(Error::Library(format!("{DLL} not found"))) }
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(Error::Library(format!("{DLL} is not next to the app, install it again")))
+    }
 }
