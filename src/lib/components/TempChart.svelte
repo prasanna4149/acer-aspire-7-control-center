@@ -82,17 +82,17 @@
 </div>
 
 <style>
-  .chart { position: relative; flex: 1 1 0; min-height: clamp(60px, 8.65vh, 116px); }
+  .chart { position: relative; flex: 1 1 0; min-height: 60px; }
   svg { position: absolute; inset: 0; display: block; cursor: crosshair; }
-  text { font: 10.5px var(--font-body); fill: var(--muted); font-variant-numeric: tabular-nums; }
-  .grid { stroke: var(--edge); stroke-width: 0.8; stroke-dasharray: 4 5; }
+  text { font: 11px var(--font-body); fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .grid { stroke: var(--line); }
   .cursor { stroke: var(--sub); stroke-dasharray: 3 3; }
   .line { fill: none; stroke-width: 2.15; stroke-linejoin: round; stroke-linecap: round; }
   .line.cpu { stroke: var(--cpu); }
   .line.gpu { stroke: var(--gpu); }
   circle.cpu { fill: var(--cpu); }
   circle.gpu { fill: var(--gpu); }
-  .tip { position: absolute; z-index: 1; top: 0; translate: -50% 0; display: grid; gap: 2px; padding: 7px 11px; border: 1px solid var(--edge); border-radius: 10px; background: var(--raised); box-shadow: 0 8px 18px #0002; font-size: 11px; white-space: nowrap; pointer-events: none; }
+  .tip { position: absolute; z-index: 1; top: 0; translate: -50% 0; display: grid; gap: 2px; padding: 7px 11px; border-radius: 10px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line), var(--float); font-size: 12px; white-space: nowrap; pointer-events: none; }
   .tip span { color: var(--muted); }
   .tip b { font-weight: 400; }
   i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; }

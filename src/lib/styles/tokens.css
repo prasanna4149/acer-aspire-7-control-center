@@ -1,25 +1,22 @@
-/* Design tokens. Meaning and rules: docs/design/DESIGN.md. Names match docs/design/Aspire-7-Control-Center.html */
+/* Design tokens. Meaning and rules: docs/design/DESIGN.md */
 :root {
   color-scheme: dark;
 
-  /* Surfaces */
-  --bg: #0d0f13;
-  --side: #14161b;
-  --panel: #181a20;
-  --work: #101217;
-  --metal: #25272e;
-  --well: #101115;
-  --raised: #202126;
-  --elevated: #292a30;
-  --line: #ffffff14;
-  --edge: #ffffff23;
-  --shine: #ffffff12;
-  --shade: #0007;
+  /* Surfaces: window, card, raised. `elevated` is raised with the pointer on it, `well` is cut into a card. */
+  --bg: #0b0c10;
+  --panel: #15171d;
+  --raised: #20232b;
+  --elevated: #2a2e38;
+  --well: #0e1014;
+  --line: #ffffff12;
+  --edge: #ffffff26;
+  --lift: none;
+  --float: 0 24px 64px #000a;
 
   /* Text */
-  --text: #f5f5f7;
-  --sub: #b7b8c1;
-  --muted: #93949f;
+  --text: #f4f5f8;
+  --sub: #b8bbc6;
+  --muted: #9093a0;
 
   /* Data and status */
   --cpu: #ff8346;
@@ -27,16 +24,16 @@
   --ok: #63d8a3;
   --warn: #f2b84b;
   --crit: #ff6b64;
-  --rail: #404149;
-  --tick: #383c44;
-  --wire: #aab8c479;
-  --blueprint: #b7d0f02a;
+  --rail: #343844;
 
   /* Accent: Performance is the default, the other modes override it below */
   --accent: #ff8149;
   --on: #190b05;
+  /* How much of the accent is in the glow */
+  --glow: 13%;
 
   /* Illustrations */
+  --wire: #aab8c479;
   --art-line: #ffffff2e;
   --art-hole: #0c0d11;
   --art-board: #1d302c;
@@ -47,20 +44,19 @@
 
   --font-title: Manrope, Inter, 'Segoe UI', sans-serif;
   --font-body: Inter, 'Segoe UI', sans-serif;
-  --font-mono: 'DM Mono', Consolas, monospace;
+  --font-num: 'Barlow Semi Condensed', Inter, 'Segoe UI', sans-serif;
 
-  --cap: 47px;
-  --sidebar: 84px;
-  --studio: clamp(303px, 25.7vw, 405px);
-  --gap: clamp(14px, 1.45vw, 24px);
-  --pad: 22px;
-  --inset: 3vw;
-  --indent: clamp(16px, 2.4vw, 40px);
-  --round: 13px;
-  --radius: 8px;
+  --cap: 48px;
+  --sidebar: 88px;
+  --gap: 16px;
+  --pad: 20px;
+  --round: 16px;
+  --radius: 10px;
+  --small: 6px;
 
-  --t-fast: 200ms;
-  --t-entry: 360ms;
+  --t-press: 120ms;
+  --t-fast: 150ms;
+  --t-entry: 220ms;
   --ease: cubic-bezier(0.22, 0.72, 0.22, 1);
 }
 :root[data-mode='quiet'] { --accent: #60c6ff; }
@@ -69,36 +65,35 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f3f4f7;
-  --side: #eeeff2;
-  --panel: #fdfdfe;
-  --work: #e5e7eb;
-  --metal: #fcfcfd;
-  --well: #f3f4f7;
-  --raised: #eaecef;
-  --elevated: #ffffff;
-  --line: rgb(20 24 35 / 0.11);
-  --edge: rgb(20 24 35 / 0.18);
-  --shine: #ffffffb5;
-  --shade: #13182024;
-  --text: #1a1b20;
-  --sub: #44464f;
-  --muted: #5e626e;
+  --bg: #eceef3;
+  --panel: #ffffff;
+  --raised: #f0f2f6;
+  --elevated: #e4e7ed;
+  --well: #f0f2f6;
+  --line: #14182314;
+  --edge: #14182333;
+  --lift: 0 1px 2px #1a203010, 0 10px 28px -14px #1a203038;
+  --float: 0 24px 64px #1a203040;
+  --text: #16181d;
+  --sub: #434651;
+  --muted: #5b5f6c;
   --cpu: #e95f20;
   --gpu: #007bbd;
   --ok: #0a7549;
   --warn: #8a5a00;
   --crit: #c62828;
-  --rail: #ced0da;
-  --tick: #c9cdd3;
+  --rail: #d3d7e0;
   --wire: #3f4a5c89;
-  --blueprint: #152d5444;
   --accent: #b2430f;
   --on: #ffffff;
+  --glow: 9%;
 }
 :root[data-theme='light'][data-mode='quiet'] { --accent: #006aa6; }
 :root[data-theme='light'][data-mode='power-saving'] { --accent: #08784a; }
 :root[data-theme='light'][data-mode='entertainment'] { --accent: #6f4cc1; }
 
-@media (max-width: 1160px) { :root { --sidebar: 72px; --indent: 21px; --studio: 287px; } }
-@media (max-height: 830px) { :root { --cap: 42px; --pad: 18px; } }
+@media (max-width: 1160px) { :root { --sidebar: 76px; --gap: 12px; --pad: 16px; } }
+@media (max-height: 760px) { :root { --cap: 42px; --gap: 12px; --pad: 16px; } }
+
+/* Names from before the new look, until every screen has moved over. */
+:root { --side: var(--bg); --work: var(--panel); --metal: var(--raised); --shine: transparent; --shade: #0003; --tick: var(--rail); --blueprint: transparent; --font-mono: var(--font-num); }

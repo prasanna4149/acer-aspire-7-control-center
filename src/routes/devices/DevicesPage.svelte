@@ -6,6 +6,7 @@
   import { Pose } from '../../lib/art/pose.svelte';
   import Turntable from '../../lib/art/Turntable.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
   import Facts from '../../lib/components/Facts.svelte';
   import Later from '../../lib/components/Later.svelte';
   import { strings } from '../../lib/strings';
@@ -23,6 +24,7 @@
   ] as const;
 </script>
 
+<PageHead title={strings.titles.devices} />
 <div class="grid">
   {#each devices as d (d.kind)}
     <Card title={d.name} Icon={d.Icon} aside={strings.wired}>

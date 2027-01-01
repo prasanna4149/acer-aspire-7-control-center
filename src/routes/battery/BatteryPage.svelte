@@ -6,6 +6,7 @@
   import { Pose } from '../../lib/art/pose.svelte';
   import Turntable from '../../lib/art/Turntable.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
   import Facts from '../../lib/components/Facts.svelte';
   import Notice from '../../lib/components/Notice.svelte';
   import { batteryHealth, batteryState, wh } from '../../lib/format';
@@ -34,6 +35,7 @@
   const energy = (mwh: number | null) => (mwh === null ? strings.noData : `${wh(mwh)} Wh`);
 </script>
 
+<PageHead title={strings.titles.battery} />
 {#if battery}
   <Card title={strings.batteryLevel} Icon={BatteryMedium}>
     {#snippet aside()}<span class={{ state: true, plugged: battery.plugged_in }}>{#if battery.plugged_in}<Plug size={16} strokeWidth={1.75} />{/if}{batteryState(battery)}</span>{/snippet}

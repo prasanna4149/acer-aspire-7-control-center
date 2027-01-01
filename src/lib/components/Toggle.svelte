@@ -8,6 +8,6 @@
 <button class="switch" role="switch" aria-checked={on === true} aria-label={on == null ? `${label}, ${strings.noData}` : undefined} disabled={on == null} onclick={() => set(!on)}>{label}<i></i></button>
 
 <style>
-  button { width: 100%; min-height: var(--row, 44px); }
+  button { width: 100%; min-height: var(--row, 48px); }
   button:disabled { color: var(--muted); }
 </style>

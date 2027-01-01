@@ -2,6 +2,7 @@
   import Monitor from '@lucide/svelte/icons/monitor';
   import Waves from '../../lib/art/Waves.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
   import Notice from '../../lib/components/Notice.svelte';
   import Rows from '../../lib/components/Rows.svelte';
   import { MODES } from '../../lib/modes';
@@ -18,6 +19,7 @@
   });
 </script>
 
+<PageHead title={strings.titles.modes} />
 <div class="top"><h2>{strings.powerModes}</h2><span>{strings.cycleModes} <kbd>Fn</kbd> + <kbd>3</kbd></span></div>
 <div class="grid">
   {#each MODES as { id, name, Icon, colour, text, speed, noise, nvidia }, i (id)}

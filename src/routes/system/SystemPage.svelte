@@ -2,6 +2,7 @@
   import Box from '@lucide/svelte/icons/box';
   import Copy from '@lucide/svelte/icons/copy';
   import Card from '../../lib/components/Card.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
   import { batteryHealth, chipName, gpuRest, wh } from '../../lib/format';
   import type { System } from '../../lib/ipc';
   import { live } from '../../lib/stores/live.svelte';
@@ -35,6 +36,7 @@
   }
 </script>
 
+<PageHead title={strings.titles.system} />
 {#await system() then s}
   <div class="top">
     <div><h2>{s.maker} {s.model}</h2><p>{s.windows} · BIOS {s.bios}</p></div>

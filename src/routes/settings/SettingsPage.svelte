@@ -7,6 +7,7 @@
   import Power from '@lucide/svelte/icons/power';
   import Upload from '@lucide/svelte/icons/upload';
   import Card from '../../lib/components/Card.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
   import Notice from '../../lib/components/Notice.svelte';
   import Toggle from '../../lib/components/Toggle.svelte';
   import * as ipc from '../../lib/ipc';
@@ -46,6 +47,7 @@
   }
 </script>
 
+<PageHead title={strings.titles.settings} />
 <Notice />
 <div class="grid">
   <Card title={strings.startup} Icon={Power}>

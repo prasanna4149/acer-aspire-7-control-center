@@ -5,6 +5,7 @@
   import { Pose } from '../../lib/art/pose.svelte';
   import Turntable from '../../lib/art/Turntable.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
   import Notice from '../../lib/components/Notice.svelte';
   import type { ColourName } from '../../lib/ipc';
   import { PRESETS, light } from '../../lib/stores/light.svelte';
@@ -25,6 +26,7 @@
   };
 </script>
 
+<PageHead title={strings.titles.lighting} />
 <div class="top"><h2>{strings.keyboardBacklight}</h2><span>{light.summary}</span></div>
 <div class="stage desk">
   <Turntable label={strings.keyboardModel} {pose}
