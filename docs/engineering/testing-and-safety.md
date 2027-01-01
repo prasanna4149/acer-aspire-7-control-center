@@ -1,0 +1,40 @@
+# Testing and hardware safety
+
+## Tests
+| Level | What | Hardware |
+|---|---|---|
+| Unit | decoding, encoding (colour, fan slope, charge value), safety limits | none |
+| Service | profiles, rules, re-apply after resume | mock |
+| UI | screens with mock data, both themes, keyboard only | mock |
+| Manual | the write checklist below | real laptop |
+
+Use the readings in `docs/data` as fixtures.
+
+## Rules for writing to hardware
+1. Ask the person at the laptop before the first write of each kind.
+2. Change one thing at a time, and read it back.
+3. Note the old value first and restore it after the test.
+4. Only send values listed in `docs/hardware`. Never try unknown commands.
+5. No raw embedded controller writes (command 4 function 1, commands 107, 115, 117).
+6. No writes to the external mouse or keyboard memory until a backup is checked.
+7. Do not control the user's mouse or keyboard with scripts.
+
+## Fan limits (enforced in the backend)
+- Temperatures strictly rising; duty never falling.
+- The last point stays 100 Â°C at 100%.
+- A minimum duty at 80 Â°C and above (start with 60%).
+- "Back to Automatic" is always one click away.
+
+## Write checklist
+| Write | Tried from new code |
+|---|---|
+| Keyboard zone colours | yes, 31 Dec 2026 |
+| Keyboard breathing | yes, 31 Dec 2026 |
+| Keyboard brightness, sleep timer, boot effect | no (old app did) |
+| Power mode | no (old app did) |
+| Fan mode | no (old app did) |
+| Fan curve | no |
+| Battery charge limit | no |
+| Fn lock, Win key lock, Win/Fn swap | no |
+
+Update this table after each test.
