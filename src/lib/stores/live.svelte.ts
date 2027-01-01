@@ -1,0 +1,21 @@
+import { listen } from '@tauri-apps/api/event';
+import { getLive, type Live } from '../ipc';
+import { addSample, toSample, type Sample } from './history';
+
+class LiveStore {
+  now = $state.raw<Live | null>(null);
+  history = $state.raw<Sample[]>([]);
+
+  async start(): Promise<void> {
+    await listen<Live>('live:changed', ({ payload }) => this.#add(payload));
+    const latest = await getLive();
+    if (!this.now && latest.gpu) this.#add(latest);
+  }
+
+  #add(live: Live): void {
+    this.now = live;
+    this.history = addSample(this.history, toSample(live, Date.now()));
+  }
+}
+
+export const live = new LiveStore();

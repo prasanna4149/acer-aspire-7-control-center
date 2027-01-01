@@ -1,0 +1,41 @@
+//! Replays recorded readings, so the app and tests run without touching the laptop.
+//! Start the app with `CC_MOCK=1` to use it.
+
+use super::{
+    Block, Error, Firmware,
+    commands::{Query, Read},
+};
+
+// Recorded on 31 Dec 2026, docs/data/laptop. The rest of each block is zero.
+const SENSORS: [u8; 26] = [
+    0x00, 0x00, 0x04, 0x02, 0x04, 0x17, 0x00, 0x00, 0xc4, 0x3d, 0x5b, 0x01, 0x01, 0x3f, 0x00, 0x00,
+    0x47, 0x2e, 0x37, 0x47, 0x2a, 0x2e, 0x00, 0x2a, 0x00, 0x01,
+];
+const CAPABILITIES: [u8; 25] = [
+    0x01, 0x00, 0x25, 0x00, 0x69, 0x04, 0x53, 0x00, 0x02, 0x70, 0x1c, 0x02, 0x00, 0x93, 0x08, 0x02,
+    0x00, 0x00, 0x00, 0x40, 0x00, 0x08, 0x00, 0x00, 0x08,
+];
+const CHARGE_LIMIT: [u8; 3] = [0x01, 0x46, 0x50];
+
+pub struct Mock;
+
+impl Firmware for Mock {
+    fn read(&self, command: Read) -> Result<Block, Error> {
+        Ok(match command {
+            Read::Sensors => block(&SENSORS),
+        })
+    }
+
+    fn query(&self, function: Query) -> Result<Block, Error> {
+        Ok(match function {
+            Query::Capabilities => block(&CAPABILITIES),
+            Query::ChargeLimit => block(&CHARGE_LIMIT),
+        })
+    }
+}
+
+fn block(start: &[u8]) -> Block {
+    let mut block = [0; 256];
+    block[..start.len()].copy_from_slice(start);
+    block
+}

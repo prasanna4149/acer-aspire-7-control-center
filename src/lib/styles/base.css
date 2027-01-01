@@ -1,0 +1,42 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #app { height: 100%; }
+body {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 var(--font-body);
+  letter-spacing: -0.015em;
+  user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rail) transparent;
+}
+h1, h2, h3 { font-family: var(--font-title); font-weight: 700; line-height: 1.22; }
+h1 { font-size: 27px; letter-spacing: -0.043em; }
+h2 { font-size: 17px; letter-spacing: -0.03em; }
+button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: none; border: 0; cursor: pointer; transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast), transform var(--t-fast) var(--ease); }
+button:active:not(:disabled) { transform: scale(0.98); }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { flex: none; }
+
+/* Shared by several screens */
+.btn { min-height: 37px; padding: 0 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); white-space: nowrap; }
+.btn:hover { background: var(--elevated); border-color: var(--edge); }
+.btn.primary { border-color: transparent; background: var(--accent); color: var(--on); font-weight: 700; }
+.icon-btn { width: 32px; height: 32px; border-radius: var(--radius); color: var(--sub); flex: none; }
+.icon-btn:hover { background: var(--raised); color: var(--text); }
+kbd { padding: 2px 6px; border: 1px solid var(--edge); border-radius: 4px; background: var(--metal); color: var(--sub); font: 11px var(--font-body); }
+.segment { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 68%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.segment button { height: 32px; padding: 0 14px; border-radius: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.segment button:hover { color: var(--text); background: var(--raised); }
+.segment button[aria-pressed='true'] { color: var(--text); background: linear-gradient(var(--shine), transparent), var(--metal); box-shadow: 0 2px 4px var(--shade), inset 0 1px 1px var(--shine); }
+/* Fine dot grid behind the 3D models */
+.stage { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse 68% 108% at 50% 38%, color-mix(in srgb, var(--work) 88%, var(--text)), var(--work)); }
+.stage::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, var(--blueprint) 0.8px, transparent 1px) center / 23px 23px; mask-image: radial-gradient(ellipse, #000, transparent); }
+
+/* Save power while another window is in front */
+:root[data-idle] *, :root[data-idle] *::before { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
