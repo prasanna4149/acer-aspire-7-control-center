@@ -1,33 +1,43 @@
 import * as ipc from '../ipc';
 import { live } from './live.svelte';
-import type { FanMode, PowerMode } from '../ipc';
+import type { FanMode, PowerMode, Profile } from '../ipc';
 
 /** What was sent since the app started. The laptop reports none of it, so nothing is guessed. */
 class Controls {
   // What the app has sent, from any window or a key. Shown at once after a click here.
   powerMode = $derived<PowerMode | null>(live.now?.power_mode ?? null);
   fanMode = $derived<FanMode | null>(live.now?.fan_mode ?? null);
+  /** Filled by the settings store. */
   matchCharger = $state(false);
   busy = $state(false);
-  /** True while the warning before switching the GPU off is shown. */
-  asking = $state(false);
+  /** What to do once the warning before switching the GPU off is accepted. */
+  asking = $state.raw<(() => Promise<void>) | null>(null);
   error = $state<string | null>(null);
 
-  start(): void {
-    ipc.getConfig().then(
-      (config) => (this.matchCharger = config.match_charger),
-      () => undefined,
+  setPowerMode(mode: PowerMode): Promise<void> {
+    return this.#ask(mode, () =>
+      this.write(async () => {
+        this.error = await ipc.setPowerMode(mode);
+        this.powerMode = mode;
+      }),
     );
   }
 
-  setPowerMode(mode: PowerMode, agreed = false): Promise<void> {
-    const closesPrograms = mode === 'power-saving' && live.now?.capabilities?.nvidia_off && live.now.gpu?.state !== 'off';
-    this.asking = !!closesPrograms && !agreed;
-    if (this.asking) return Promise.resolve();
-    return this.write(async () => {
-      this.error = await ipc.setPowerMode(mode);
-      this.powerMode = mode;
-    });
+  applyProfile(profile: Profile): Promise<void> {
+    return this.#ask(profile.power_mode, () => this.write(() => ipc.applyProfile(profile.name)));
+  }
+
+  agree(): void {
+    void this.asking?.();
+    this.asking = null;
+  }
+
+  /** Warns first when the mode closes programs, also before the first reading says what the laptop can do. */
+  #ask(mode: PowerMode | null, action: () => Promise<void>): Promise<void> {
+    const closesPrograms = mode === 'power-saving' && live.now?.capabilities?.nvidia_off !== false && live.now?.gpu?.state !== 'off';
+    if (!closesPrograms) return action();
+    this.asking = action;
+    return Promise.resolve();
   }
 
   turnGpuOn(): Promise<void> {
@@ -64,15 +74,21 @@ class Controls {
   /** One change at a time. The choice only moves when the write worked. */
   async write(action: () => Promise<void>): Promise<void> {
     if (this.busy) return;
-    this.busy = true;
+    this.#setBusy(true);
     this.error = null;
     try {
       await action();
     } catch (error) {
       this.error = String(error);
     } finally {
-      this.busy = false;
+      this.#setBusy(false);
     }
+  }
+
+  /** The pointer shows it too (base.css). */
+  #setBusy(busy: boolean): void {
+    this.busy = busy;
+    document.documentElement.toggleAttribute('data-busy', busy);
   }
 }
 

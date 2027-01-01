@@ -10,12 +10,12 @@
 </script>
 
 <!-- Cancel comes first, so it has the focus and Enter does no harm. -->
-<dialog bind:this={dialog} aria-labelledby="confirm-gpu" onclose={() => (controls.asking = false)}>
+<dialog bind:this={dialog} aria-labelledby="confirm-gpu" aria-describedby="confirm-gpu-text" onclose={() => (controls.asking = null)}>
   <h2 id="confirm-gpu">{strings.confirmTitle}</h2>
-  <p>{strings.confirmText}</p>
+  <p id="confirm-gpu-text">{strings.confirmText}</p>
   <div>
-    <button class="btn" onclick={() => (controls.asking = false)}>{strings.cancel}</button>
-    <button class="btn primary" onclick={() => controls.setPowerMode('power-saving', true)}>{strings.confirmYes}</button>
+    <button class="btn" onclick={() => (controls.asking = null)}>{strings.cancel}</button>
+    <button class="btn primary" onclick={() => controls.agree()}>{strings.confirmYes}</button>
   </div>
 </dialog>
 

@@ -1,4 +1,3 @@
-import { listen } from '@tauri-apps/api/event';
 import * as ipc from '../ipc';
 import { NEUTRAL_LOOK } from '../art/models/look';
 import type { Look } from '../art/models/textures';
@@ -26,6 +25,7 @@ const hexes = (zones: Zones) => zones.map(toHex) as [string, string, string];
 
 /** The keyboard light as chosen here. The laptop reports none of it. */
 class LightStore {
+  /** Filled by the settings store. */
   now = $state.raw<Light>({ colour: null, zones: null, custom: null, brightness: null, breathing: null, sleep_s: null, restore: true });
 
   /** What the models draw. */
@@ -50,17 +50,6 @@ class LightStore {
     ].filter(Boolean);
     return parts.join(' · ') || strings.lightNotSet;
   });
-
-  start(): void {
-    const read = () =>
-      ipc.getConfig().then(
-        (config) => (this.now = config.light),
-        () => undefined,
-      );
-    void read();
-    // A key or an import changed it.
-    void listen('config:changed', read);
-  }
 
   /** `custom` with no zones sends the own colours again. */
   setColour(name: ColourName, zones = name === 'custom' ? this.custom : PRESETS[name]): Promise<void> {

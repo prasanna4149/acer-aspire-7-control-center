@@ -1,8 +1,10 @@
 //! The app's own settings, in `%APPDATA%\ControlCenter\config.json`.
 
 use crate::{
+    curve::Curve,
     firmware::commands::{Brightness, FanMode, PowerMode},
     os::radios,
+    profiles::{self, Profile, Rules, Source},
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, sync::Mutex};
@@ -85,13 +87,15 @@ pub struct ChargeChoice {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    version: u32,
+    pub(crate) version: u32,
     pub theme: Option<Theme>,
     /// 60 Hz on battery, the fastest rate on the charger.
     pub match_charger: bool,
     // The last values sent. The laptop cannot report them, so they are not shown as its state.
     pub power_mode: Option<PowerMode>,
     pub fan_mode: Option<FanMode>,
+    /// The fan curve chosen here. Checked each time before it is sent.
+    pub curve: Option<Curve>,
     pub light: Light,
     pub keys: KeyChoice,
     pub charge: Option<ChargeChoice>,
@@ -104,6 +108,10 @@ pub struct Config {
     /// The old Control Center is closed whenever it appears.
     pub old_app_off: bool,
     pub welcome_seen: bool,
+    pub profiles: Vec<Profile>,
+    pub rules: Rules,
+    /// The power source the rules last saw.
+    pub source: Option<Source>,
     /// The radios airplane mode turned off, to turn the same ones on again.
     pub radios_off: Vec<radios::Kind>,
 }
@@ -116,6 +124,7 @@ impl Default for Config {
             match_charger: false,
             power_mode: None,
             fan_mode: None,
+            curve: None,
             light: Light::default(),
             keys: KeyChoice::default(),
             charge: None,
@@ -126,6 +135,9 @@ impl Default for Config {
             warn_heat: false,
             old_app_off: false,
             welcome_seen: false,
+            profiles: Vec::new(),
+            rules: Rules::default(),
+            source: None,
             radios_off: Vec::new(),
         }
     }
@@ -148,6 +160,10 @@ pub fn parse_backup(text: &str) -> Result<Config, String> {
     if config.light.sleep_s.is_some_and(|s| (1..5).contains(&s)) {
         return Err(refused());
     }
+    if config.charge.is_some_and(|c| c.on && (c.start >= c.stop || c.stop > 100)) {
+        return Err(refused());
+    }
+    profiles::check(&config)?;
     Ok(config)
 }
 
@@ -164,10 +180,14 @@ impl Store {
         Self::at(folder.map(|f| f.join("ControlCenter").join(name)))
     }
 
-    /// A missing or broken file gives the defaults.
+    /// A missing or broken file gives the defaults. The next change writes over a broken one, so it is
+    /// kept next to it as `config.broken.json`.
     pub(crate) fn at(path: Option<PathBuf>) -> Self {
         let saved = path.as_ref().and_then(|p| fs::read(p).ok());
         let value = saved.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let (None, Some(path)) = (&value, path.as_ref().filter(|p| p.is_file())) {
+            let _ = fs::copy(path, path.with_extension("broken.json"));
+        }
         Self { path, value: Mutex::new(value.unwrap_or_default()) }
     }
 
@@ -175,6 +195,7 @@ impl Store {
         self.value.lock().map(|c| c.clone()).unwrap_or_default()
     }
 
+    /// After a failed save the change still holds until the app ends, because the laptop already has it.
     pub fn update(&self, change: impl FnOnce(&mut Config)) -> Result<(), String> {
         let mut config = self.value.lock().map_err(|_| "settings are locked")?;
         change(&mut config);
@@ -207,6 +228,11 @@ mod tests {
             r#"{"version":1,"power_mode":"turbo"}"#,
             r#"{"version":1,"light":{"sleep_s":3}}"#,
             r#"{"version":1,"light":{"brightness":9}}"#,
+            r#"{"version":1,"charge":{"on":true,"start":80,"stop":70}}"#,
+            // Too slow when hot, in the curve itself and inside a profile.
+            r#"{"version":1,"curve":{"cpu":[{"temp_c":60,"duty_pct":30},{"temp_c":80,"duty_pct":40}],"gpu":[{"temp_c":60,"duty_pct":58},{"temp_c":80,"duty_pct":66}]}}"#,
+            r#"{"version":1,"profiles":[{"name":"A","curve":{"cpu":[{"temp_c":60,"duty_pct":50},{"temp_c":80,"duty_pct":66}],"gpu":[{"temp_c":60,"duty_pct":58},{"temp_c":80,"duty_pct":59}]}}]}"#,
+            r#"{"version":1,"rules":{"charger":"Gone"}}"#,
             &big,
         ];
         for text in bad {
@@ -230,6 +256,7 @@ mod tests {
 
         fs::write(&path, "not json").unwrap();
         assert_eq!(Store::at(Some(path)).get(), Config::default());
+        assert_eq!(fs::read(folder.join("config.broken.json")).unwrap(), b"not json");
         fs::remove_dir_all(folder).unwrap();
     }
 }

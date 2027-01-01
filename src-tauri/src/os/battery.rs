@@ -32,16 +32,19 @@ pub struct Battery {
     rate_mw: Option<i32>,
 }
 
-/// Whether the charger is connected. Much cheaper than `read`.
-pub fn plugged_in() -> Option<bool> {
+/// Whether the charger is connected, and the level in percent. Much cheaper than `read`.
+pub fn now() -> Option<(bool, u8)> {
     let mut power = SYSTEM_POWER_STATUS::default();
     // SAFETY: `power` is a valid out pointer.
     unsafe { GetSystemPowerStatus(&mut power).ok()? };
-    match power.ACLineStatus {
-        0 => Some(false),
-        1 => Some(true),
+    match (power.ACLineStatus, power.BatteryLifePercent) {
+        (line @ (0 | 1), level @ ..=100) => Some((line == 1, level)),
         _ => None,
     }
+}
+
+pub fn plugged_in() -> Option<bool> {
+    now().map(|(plugged_in, _)| plugged_in)
 }
 
 pub fn read() -> Option<Battery> {

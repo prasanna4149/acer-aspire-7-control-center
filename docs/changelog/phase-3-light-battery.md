@@ -19,7 +19,7 @@
 - The Battery page draws the start to stop range over the cells.
 
 ## 3. Under the hood
-- Each light command sends only its own part, so changing the brightness never changes the colour.
+- Changing the brightness never changes the colour. Choosing a colour also turns the light on, unless it was set to off.
 - The mock firmware remembers the charge limit written to it. Sample runs use `config-sample.json`.
 - Older `config.json` files still load.
 

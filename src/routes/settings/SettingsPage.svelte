@@ -34,14 +34,14 @@
     const file = picker?.files?.[0];
     if (!file) return;
     message = '';
-    // The backend refuses big files too; this avoids reading one.
+    // The backend refuses big files too; this avoids reading one. An empty text is refused without a question.
     const text = file.size > 100_000 ? '' : await file.text();
     picker!.value = '';
-    if (!confirm(strings.importConfirm)) return;
+    if (text && !confirm(strings.importConfirm)) return;
     write(async () => {
       await ipc.importSettings(text);
       message = strings.importedDone;
-      theme.start();
+      theme.load();
     });
   }
 </script>

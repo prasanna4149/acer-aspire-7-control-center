@@ -3,6 +3,7 @@
 
 mod actions;
 mod config;
+mod curve;
 mod firmware;
 mod gpu;
 mod heat;
@@ -10,6 +11,8 @@ mod ipc;
 mod live;
 mod os;
 mod panes;
+mod profiles;
+mod rules;
 mod tray;
 
 use firmware::{mock::Mock, queue::Queue, real::Real};
@@ -56,9 +59,16 @@ fn main() {
             ipc::set_power_mode,
             ipc::turn_gpu_on,
             ipc::set_fan_mode,
+            ipc::set_fan_curve,
             ipc::get_fan_curve,
             ipc::set_refresh_rate,
             ipc::set_match_charger,
+            ipc::save_profile,
+            ipc::update_profile,
+            ipc::rename_profile,
+            ipc::delete_profile,
+            ipc::apply_profile,
+            ipc::set_rules,
             ipc::set_colour,
             ipc::set_brightness,
             ipc::set_breathing,
@@ -77,6 +87,7 @@ fn main() {
             ipc::open_logs,
             ipc::show_main,
             ipc::sample_key,
+            ipc::sample_power,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -94,6 +105,7 @@ fn main() {
                 })
             };
             live::start(handle.clone(), keys_ok);
+            rules::start(handle.clone());
             handle.state::<actions::Events>().send(actions::Event::Start);
             if !in_tray {
                 panes::open_main(&handle);

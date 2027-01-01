@@ -28,18 +28,21 @@ export function addSample(history: Sample[], sample: Sample): Sample[] {
   return [...history.filter((s) => s.time > sample.time - HISTORY_MS), sample];
 }
 
+/** Longer without a sample means nothing was read, as while the window is minimised. */
+const GAP_MS = 10_000;
+
 /** Splits a series where readings are missing, so a gap is drawn as a gap. */
 export function runs(history: Sample[], key: 'cpuTemp' | 'gpuTemp'): { time: number; value: number }[][] {
   const out: { time: number; value: number }[][] = [];
   let run: { time: number; value: number }[] = [];
   for (const s of history) {
     const value = s[key];
-    if (value === null) {
-      if (run.length) out.push(run);
+    const last = run.at(-1);
+    if (last && (value === null || s.time - last.time > GAP_MS)) {
+      out.push(run);
       run = [];
-    } else {
-      run.push({ time: s.time, value });
     }
+    if (value !== null) run.push({ time: s.time, value });
   }
   if (run.length) out.push(run);
   return out;

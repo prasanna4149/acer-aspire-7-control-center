@@ -47,16 +47,22 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 - Power Saving turns the NVIDIA GPU off, with a warning first because that closes programs using it. While it is
   off, GPU readings say "Off" and "Turn NVIDIA on" is offered here and on Home. Choosing another mode also turns
   it on. Later: blue light filter.
+- "My profiles": up to 10, each with its name and what it sets. Apply, save the current settings into it, rename,
+  delete. "In use" is shown when everything in it matches. Saving a new one is one field and one button.
+- "Switch by itself": one list each for plugged in, on battery, and battery below 10 to 50%. Says beforehand that
+  Windows asks for permission when a profile switches the NVIDIA GPU. A used profile cannot be deleted.
 
 ## Cooling
 - Now: large temperature chart with a scale, the cooling model turning at the real speed, both fans.
-  Automatic, Maximum, Custom; the stored curve as a table. No extra speed: it has no effect on this laptop.
-- Later (5): fan curve editor. Nothing is sent until
-  "Apply", and "Reset" is always there.
+  Automatic, Maximum, Custom. No extra speed: it has no effect on this laptop.
+- Fan curve below the modes: 40 to 100 °C by 0 to 100%. One fan is edited at a time, the other stays as a dashed
+  line, because both often have points in the same place. Two points move by dragging, with the arrow keys (Shift
+  for steps of 5) or as numbers. The red area is not allowed; a point stops at its edge. Rings show both fans now.
+- Nothing is sent until "Apply", which also turns Custom on. "Undo" goes back, "Reset" puts in the laptop's own curve.
 
 ## Lighting
 - Now: colours Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour and Custom (one colour for each of the
-  three zones), brightness Off and 1 to 4, breathing, sleep timer (Off, 30 s, 1, 5, 15 min), "Restore colours at
+  three zones), brightness Off and 1 to 4, breathing Off or On (neither is marked until chosen), sleep timer (Off, 30 s, 1, 5, 15 min), "Restore colours at
   start-up". The models take the chosen colours, and are neutral white until one is chosen, because the laptop
   does not report it. The picture does not pulse while breathing.
 
@@ -64,7 +70,8 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 - Now: level, model, stored energy, voltage, power, charge limit, 100 cells with the stop line, health against
   the original capacity.
 - Charging limits: Full charge, Recommended (70 to 80%), Custom with the allowed values. Values where the start is
-  not below the stop are disabled. The choice shown is read from the laptop. Opening Custom sends nothing.
+  not below the stop are disabled. The choice and the values shown are read from the
+  laptop. Choosing Custom only opens its values; nothing is sent until one of them is chosen.
 
 ## Devices
 - Now: models and facts of the Ant Esports GM320 mouse and MK1200 Mini keyboard. The app does not check yet if they are
@@ -77,7 +84,7 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 
 ## Settings
 - Now: dark and light theme, follow Windows, the four mode colours; start with Windows, keep running in the tray,
-  restore after sleep, old Control Center off; Fn lock, Windows key lock, swap; notifications and the warning above
+  restore after sleep or a charger change, old Control Center off; Fn lock, Windows key lock, swap; notifications and the warning above
   90 °C; export, import, logs folder and about.
 
 ## Tray flyout (phase 4, 390 px wide)

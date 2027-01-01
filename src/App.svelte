@@ -5,8 +5,6 @@
   import Sidebar from './lib/components/Sidebar.svelte';
   import TitleBar from './lib/components/TitleBar.svelte';
   import Welcome from './lib/components/Welcome.svelte';
-  import { controls } from './lib/stores/controls.svelte';
-  import { light } from './lib/stores/light.svelte';
   import { live } from './lib/stores/live.svelte';
   import { settings } from './lib/stores/settings.svelte';
   import { theme } from './lib/stores/theme.svelte';
@@ -35,8 +33,6 @@
 
   theme.start();
   live.start();
-  controls.start();
-  light.start();
   settings.start();
   view.focused = document.hasFocus();
   $effect(() => {

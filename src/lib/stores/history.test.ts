@@ -16,6 +16,11 @@ test('missing readings split the line', () => {
   expect(runs(history, 'cpuTemp').map((r) => r.length)).toEqual([2, 1]);
 });
 
+test('time without readings splits the line', () => {
+  const history = [sample(1000, 50), sample(4000, 51), sample(60_000, 52)];
+  expect(runs(history, 'cpuTemp').map((r) => r.length)).toEqual([2, 1]);
+});
+
 test('a sleeping GPU has no temperature', () => {
   const fan = { temp_c: 46, fan_rpm: 2000, duty_pct: 28 };
   const live = { fans: { cpu: fan, gpu: fan }, gpu: { state: 'asleep' }, cpu: null } as Live;

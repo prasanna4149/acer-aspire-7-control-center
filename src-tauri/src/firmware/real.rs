@@ -2,7 +2,7 @@
 
 use super::{
     Block, Error, Firmware,
-    commands::{CAMERA, FUNCTION, LIGHT, Query, Read, SETTING, Write},
+    commands::{CAMERA, CURVE, FUNCTION, LIGHT, Query, Read, SETTING, Write},
 };
 use libloading::Library;
 use std::path::PathBuf;
@@ -12,6 +12,9 @@ const DLL: &str = "InsydeDCHU.dll";
 /// The DLL writes 257 bytes into its 256-byte reply (measured on 1 Jan 2027), which damaged the
 /// stack and crashed the app now and then. So it always gets far more room than it asks for.
 const ROOM: usize = 4096;
+
+/// What the fan curve command returns when it worked, seen in the log of the old app.
+const CURVE_ANSWER: i32 = 20;
 
 type GetBuffer = unsafe extern "system" fn(i32, *mut u8) -> i32;
 type SetData = unsafe extern "system" fn(i32, *const u8, i32) -> i32;
@@ -66,6 +69,13 @@ impl Firmware for Real {
         } else {
             let mut input: Block = [0; 256];
             input[..data.len()].copy_from_slice(&data);
+            if number == CURVE {
+                // SAFETY: the DLL reads the 256 bytes whose length is passed.
+                let code = unsafe { (self.set_data)(number, input.as_ptr(), 256) };
+                // This one answers with another number than its own.
+                let worked = code == CURVE_ANSWER;
+                return worked.then_some(()).ok_or(Error::Rejected { command: number, code });
+            }
             // SAFETY: as in `query`.
             unsafe { (self.set_ex)(number, input.as_ptr(), 256, out.as_mut_ptr()) }
         };

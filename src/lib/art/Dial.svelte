@@ -33,6 +33,8 @@
   .ring { fill: none; stroke: var(--line); stroke-width: 1; }
   span, strong { position: absolute; left: 0; width: 100%; text-align: center; }
   span { top: 30%; font-size: 11px; font-weight: 700; letter-spacing: 0.07em; color: var(--tone); }
+  /* The tone alone is too light for small text on white. */
+  :global(:root[data-theme='light']) span { color: color-mix(in srgb, var(--tone) 70%, var(--text)); }
   strong { top: 44%; font: 700 clamp(24px, 3.45vh, 34px) / 1.4 var(--font-title); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
   .word { top: 49%; font-size: 16px; letter-spacing: -0.02em; }
   em { position: absolute; font-style: normal; font-size: 0.72em; }

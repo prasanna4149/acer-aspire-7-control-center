@@ -3,7 +3,7 @@
 use crate::{
     actions::{Event, Events},
     firmware::{
-        commands::{Query, Read},
+        commands::{FanMode, Query, Read},
         decode,
     },
     gpu, heat,
@@ -42,7 +42,7 @@ pub struct Live {
     refresh_hz: Option<u32>,
     /// The modes sent since the app started.
     power_mode: Option<crate::firmware::commands::PowerMode>,
-    fan_mode: Option<crate::firmware::commands::FanMode>,
+    fan_mode: Option<FanMode>,
     key_locks: Option<decode::KeyLocks>,
     touchpad: Option<bool>,
     camera: Option<bool>,
@@ -75,6 +75,8 @@ pub fn start(app: AppHandle, keys_ok: bool) {
         loop {
             let started = Instant::now();
             let config = control.config.get();
+            // A curve of the user's own is always watched, whatever the setting says.
+            let watch_heat = config.warn_heat || control.sent().1 == Some(FanMode::Custom);
             // The refresh rate and the chosen settings follow the charger even without a window.
             let charger = battery::plugged_in();
             if charger != plugged_in {
@@ -108,7 +110,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
                 // Nobody is looking: let go of the NVIDIA driver and read almost nothing.
                 gpu.release();
                 stale = true;
-                if config.warn_heat && round.is_multiple_of(TRAY_ROUNDS) {
+                if watch_heat && round.is_multiple_of(TRAY_ROUNDS) {
                     warn(&app, &mut heat, read_fans().1.as_ref());
                 }
                 thread::sleep(INTERVAL);
@@ -126,7 +128,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             }
             skipped = 0;
             (live.fans_error, live.fans) = read_fans();
-            if config.warn_heat {
+            if watch_heat {
                 warn(&app, &mut heat, live.fans.as_ref());
             }
             live.cpu = cpu.as_mut().and_then(cpu::Monitor::poll);

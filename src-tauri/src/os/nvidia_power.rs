@@ -27,6 +27,8 @@ pub fn is_off() -> bool {
 
 /// Asks Windows for admin rights and waits for the helper to finish.
 pub fn request(on: bool) -> Result<(), String> {
+    // So that the reason below is never one from before.
+    let _ = log_path().map(fs::remove_file);
     if elevate::run(&format!("{ARGUMENT} {}", if on { "on" } else { "off" }))? == 0 {
         return Ok(());
     }

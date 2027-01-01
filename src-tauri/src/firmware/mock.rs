@@ -37,13 +37,24 @@ pub struct Mock {
     /// The charge limit last written, so that reading it back works.
     limit: Mutex<Option<[u8; 3]>>,
     locks: Mutex<Option<[u8; 5]>>,
+    /// The points last written. Like the laptop, a power mode change forgets them.
+    curve: Mutex<Option<[u8; 8]>>,
+    /// Acts like a laptop that does not keep a curve.
+    pub drops_curve: bool,
 }
 
 impl Firmware for Mock {
     fn read(&self, command: Read) -> Result<Block, Error> {
         Ok(match command {
             Read::Sensors => block(&SENSORS),
-            Read::FanCurve => block(&FAN_CURVE),
+            Read::FanCurve => {
+                let mut table = block(&FAN_CURVE);
+                if let Some(points) = self.curve.lock().ok().and_then(|c| *c) {
+                    table[18..22].copy_from_slice(&points[..4]);
+                    table[26..30].copy_from_slice(&points[4..]);
+                }
+                table
+            }
         })
     }
 
@@ -69,6 +80,15 @@ impl Firmware for Mock {
         }
         if let (Write::KeyLocks(bytes), Ok(mut locks)) = (command, self.locks.lock()) {
             *locks = Some(bytes);
+        }
+        if let Ok(mut curve) = self.curve.lock() {
+            match command {
+                Write::FanCurve(new) if !self.drops_curve => {
+                    *curve = new.bytes()[2..10].try_into().ok();
+                }
+                Write::Power(_) => *curve = None,
+                _ => {}
+            }
         }
         if let Ok(mut written) = self.written.lock() {
             written.push(command);

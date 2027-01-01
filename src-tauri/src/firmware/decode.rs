@@ -34,29 +34,6 @@ pub fn sensors(block: &Block) -> Readings {
     Readings { cpu: fan(2, 16, 18), gpu: fan(4, 19, 21) }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct CurvePoint {
-    pub temp_c: u8,
-    pub duty_pct: u8,
-}
-
-/// Four points per fan, coolest first. See docs/hardware/sensors-and-fans.md.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct FanCurve {
-    pub cpu: [CurvePoint; 4],
-    pub gpu: [CurvePoint; 4],
-}
-
-pub fn fan_curve(block: &Block) -> FanCurve {
-    let points = |start: usize| {
-        std::array::from_fn(|i| CurvePoint {
-            temp_c: block[start + 2 * i],
-            duty_pct: percent(block[start + 2 * i + 1]),
-        })
-    };
-    FanCurve { cpu: points(16), gpu: points(24) }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Capabilities {
     /// The laptop can switch the NVIDIA GPU off (used by Power Saving).
@@ -100,7 +77,6 @@ pub fn charge_limit(block: &Block) -> Option<ChargeLimit> {
     (!limit.starts.is_empty() && !limit.stops.is_empty()).then_some(limit)
 }
 
-/// The firmware reports the time per turn, so 0 means the fan is stopped.
 /// The key lock bytes as read, kept so that a change sends the others back unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct KeyLocks {
@@ -124,11 +100,12 @@ pub fn key_locks(block: &Block) -> Option<KeyLocks> {
     })
 }
 
+/// The firmware reports the time per turn, so 0 means the fan is stopped.
 fn rpm(raw: u16) -> u32 {
     if raw == 0 { 0 } else { (RPM_FACTOR / f64::from(raw)).round() as u32 }
 }
 
-fn percent(duty: u8) -> u8 {
+pub fn percent(duty: u8) -> u8 {
     (f64::from(duty) / 255.0 * 100.0).round() as u8
 }
 
@@ -146,19 +123,6 @@ mod tests {
         let readings = sensors(&Mock::default().read(Read::Sensors).unwrap());
         assert_eq!(readings.cpu, FanReading { temp_c: 55, fan_rpm: 2102, duty_pct: 28 });
         assert_eq!(readings.gpu, FanReading { temp_c: 46, fan_rpm: 2059, duty_pct: 28 });
-    }
-
-    #[test]
-    fn decodes_the_recorded_fan_curve() {
-        let curve = fan_curve(&Mock::default().read(Read::FanCurve).unwrap());
-        assert_eq!(
-            curve.cpu.map(|p| (p.temp_c, p.duty_pct)),
-            [(45, 28), (60, 50), (80, 66), (100, 100)]
-        );
-        assert_eq!(
-            curve.gpu.map(|p| (p.temp_c, p.duty_pct)),
-            [(45, 28), (60, 58), (80, 66), (99, 100)]
-        );
     }
 
     #[test]
