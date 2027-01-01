@@ -112,6 +112,7 @@ Use these before making a new one.
 | `Segment` | one choice out of a few; `null` marks nothing; arrow keys only move the focus | `lib/components` |
 | `Toggle`, `Tile` | on or off, as a row or a lit tile | `lib/components` |
 | `Meter` | how full, in slanted pieces; `flow` while filling up | `lib/components` |
+| `Slider` | a number on a line with a slanted handle; the value always stands beside it | `lib/components` |
 | `Stat`, `Rows` | a number with its name; a list of them | `lib/components` |
 | `Dialog` | every question and message. Cancel has the focus. Never use `confirm()` | `lib/components` |
 | `TempChart`, `TempCard` | temperature or load over time; gauges, fans and chart | `lib/components` |

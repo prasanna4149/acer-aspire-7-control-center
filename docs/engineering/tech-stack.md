@@ -22,7 +22,7 @@ fit, not on what is already installed.
 |---|---|
 | Load `InsydeDCHU.dll` | `libloading` |
 | Win32 and WinRT (display, power, audio, event log, radios) | `windows` |
-| External mouse and keyboard | `hidapi` |
+| External mouse | Windows HID calls through the `windows` crate, no extra package |
 | NVIDIA readings | `nvml-wrapper` |
 | CPU, RAM, drives, battery | `windows` (direct calls) |
 | Logging | `tracing`, `tracing-appender` |

@@ -5,6 +5,7 @@ of them are in section 12 of the phase 5 file. Plan and progress: [docs/product/
 
 | Phase | Date | Changes |
 |---|---|---|
+| 6 Devices | 1 January 2027 | [phase-6-devices.md](docs/changelog/phase-6-devices.md) |
 | New look | 1 January 2027 | [new-look.md](docs/changelog/new-look.md) |
 | 5 Fan curve and profiles | 1 January 2027 | [phase-5-curve-profiles.md](docs/changelog/phase-5-curve-profiles.md) |
 | 4 Everyday (in trial) | 1 January 2027 | [phase-4-everyday.md](docs/changelog/phase-4-everyday.md) |

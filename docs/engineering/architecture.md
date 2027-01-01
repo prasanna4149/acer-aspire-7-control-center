@@ -29,7 +29,9 @@ src-tauri/src/
   gpu.rs                NVIDIA readings, without keeping the chip awake
   os/                   Windows: processor, memory, drives, battery; sets the power mode and refresh rate
   live.rs               reads everything once a second and sends it to the windows
-  ipc.rs                the only file the UI talks to
+  mouse/                the GM320 mouse: its memory, macros, the one owner of its channel, a pretend mouse
+  os/pointer.rs         pointer, wheel and key repeat settings of Windows
+  ipc.rs, ipc/          the only files the UI talks to; ipc/devices.rs is for the Devices page
   actions.rs            one thread for keys, start, waking and the charger
   curve.rs              the fan curve, its safety limits and its bytes
   profiles.rs           named profiles, and which one a rule picks (no sending)
@@ -99,6 +101,14 @@ Windows permission question and the keys have to keep working. A new source has 
 the source changes, also if it changed while the app was closed; editing a rule does not act. Low battery lasts
 until the charger is back. Without permission the power mode stays, and the other parts are still set. While the old
 app runs a due rule waits, and acts once the old app is closed.
+
+## Mouse
+`mouse/memory.rs` turns bytes into settings and back, and holds the list of bits the app may change. `mouse/link.rs` is the
+only owner of the channel: one action at a time, and no save while the maker's program runs. A save reads the block,
+changes only the known bits, stores it and reads it again. The first backup (`mouse-backup.bin`) has to exist before
+any save, and the values from before the last save are in `mouse-undo.json`. Both are in `%APPDATA%\ControlCenter`.
+Light is shown live without storing it. Nothing is stored until **Save to mouse** is pressed. Mouse profiles are in
+`config.json`. With `CC_MOCK=1` a pretend mouse answers, made from the recorded memory.
 
 ## Permissions
 Run as a normal user. Sensor reads, keyboard writes and the mode writes work without admin. Switching the

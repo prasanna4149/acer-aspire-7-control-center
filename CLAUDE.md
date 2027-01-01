@@ -34,6 +34,7 @@ vendor Control Center. Stack: Tauri 2 (Rust) + Svelte 5 (TypeScript). Progress i
 - Sensor reads need no admin rights.
 - WebView2 runs here without a graphics process: no CSS blur and no endless CSS animation. Use `steps()` in `src/lib/art/spin.svelte.ts`.
 - The old `FnKey.exe` overwrites settings while it runs.
+- The external mouse has one owner: `src-tauri/src/mouse/link.rs`. Write only bits listed in `mouse/memory.rs`. Send nothing to the external keyboard.
 
 ## Commands
 | Do | Command |
