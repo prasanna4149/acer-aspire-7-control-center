@@ -2,7 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 5 is done, phase 4 is in its week of trial**
+**Now: phase 5 is done, phase 4 is in its week of trial. Phases 0 to 5 are merged into `main`.**
 
 | Phase | State |
 |---|---|
