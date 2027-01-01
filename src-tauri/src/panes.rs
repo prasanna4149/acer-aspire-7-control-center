@@ -67,6 +67,10 @@ pub enum Popup {
     NoTemps {
         automatic: bool,
     },
+    /// The settings could not be read. `restored`: the ones from the last good start are used.
+    Settings {
+        restored: bool,
+    },
     /// A rule applied this profile.
     Profile {
         name: String,
@@ -79,7 +83,10 @@ pub enum Popup {
 impl Popup {
     fn shown(&self) -> Duration {
         match self {
-            Self::Hot { .. } | Self::NoTemps { .. } | Self::Failed { .. } => WARNING_SHOWN,
+            Self::Hot { .. }
+            | Self::NoTemps { .. }
+            | Self::Settings { .. }
+            | Self::Failed { .. } => WARNING_SHOWN,
             _ => POPUP_SHOWN,
         }
     }

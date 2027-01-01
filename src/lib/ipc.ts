@@ -157,6 +157,7 @@ export type Popup =
   | { kind: 'fan'; mode: FanMode }
   | { kind: 'hot'; temp_c: number }
   | { kind: 'no_temps'; automatic: boolean }
+  | { kind: 'settings'; restored: boolean }
   | { kind: 'profile'; name: string }
   | { kind: 'failed'; text: string };
 

@@ -8,7 +8,12 @@ use crate::{
     profiles::{self, Profile, Rules, Source},
 };
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 const VERSION: u32 = 1;
 
@@ -182,8 +187,20 @@ pub fn parse_backup(text: &str) -> Result<Config, String> {
     Ok(config)
 }
 
+/// What the settings file was like at the start.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Found {
+    /// Read, or not there yet.
+    Fine,
+    /// It could not be read. The copy from the last good start is used.
+    Copy,
+    /// Neither could be read, so everything is as on the first day.
+    Nothing,
+}
+
 pub struct Store {
     path: Option<PathBuf>,
+    found: Found,
     value: Mutex<Config>,
 }
 
@@ -195,15 +212,31 @@ impl Store {
         Self::at(folder.map(|f| f.join("ControlCenter").join(name)))
     }
 
-    /// A missing or broken file gives the defaults. The next change writes over a broken one, so it is
-    /// kept next to it as `config.broken.json`.
+    /// Only reads, because a second copy of the app gets this far too. `settle` does the rest.
     pub(crate) fn at(path: Option<PathBuf>) -> Self {
-        let saved = path.as_ref().and_then(|p| fs::read(p).ok());
-        let value = saved.and_then(|bytes| serde_json::from_slice(&bytes).ok());
-        if let (None, Some(path)) = (&value, path.as_ref().filter(|p| p.is_file())) {
-            let _ = fs::copy(path, path.with_extension("broken.json"));
+        let read = |p: &Path| serde_json::from_slice::<Config>(&fs::read(p).ok()?).ok();
+        let (found, value) = match path.as_deref() {
+            Some(path) if path.is_file() => match (read(path), read(&good(path))) {
+                (Some(value), _) => (Found::Fine, value),
+                (None, Some(copy)) => (Found::Copy, copy),
+                (None, None) => (Found::Nothing, Config::default()),
+            },
+            _ => (Found::Fine, Config::default()),
+        };
+        Self { path, found, value: Mutex::new(value) }
+    }
+
+    /// Keeps a copy of a file that could be read. One that could not is set aside as
+    /// `config.broken.json`, and the settings in use take its place.
+    pub fn settle(&self) -> Found {
+        if let Some(path) = self.path.as_deref().filter(|p| p.is_file()) {
+            if self.found == Found::Fine {
+                let _ = fs::read(path).and_then(|bytes| replace(&good(path), &bytes));
+            } else if fs::copy(path, path.with_extension("broken.json")).is_ok() {
+                let _ = self.update(|_| ());
+            }
         }
-        Self { path, value: Mutex::new(value.unwrap_or_default()) }
+        self.found
     }
 
     pub fn get(&self) -> Config {
@@ -216,14 +249,27 @@ impl Store {
         change(&mut config);
         let path = self.path.as_ref().ok_or("no folder for settings")?;
         let text = serde_json::to_vec_pretty(&*config).map_err(|e| e.to_string())?;
-        // Written next to the file first, so a crash cannot leave half a file.
-        let draft = path.with_extension("tmp");
         path.parent()
             .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(&draft, text))
-            .and_then(|()| fs::rename(&draft, path))
+            .and_then(|()| replace(path, &text))
             .map_err(|e| format!("settings not saved: {e}"))
     }
+}
+
+/// The copy from the last good start.
+fn good(path: &Path) -> PathBuf {
+    path.with_extension("good.json")
+}
+
+/// Written next to the file first and forced to the disk, so that neither a crash nor a power cut
+/// can leave half a file.
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let draft = path.with_extension("tmp");
+    let mut file = fs::File::create(&draft)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&draft, path)
 }
 
 #[cfg(test)]
@@ -286,7 +332,7 @@ mod tests {
     }
 
     #[test]
-    fn saves_and_loads_and_falls_back_to_defaults() {
+    fn saves_and_loads_and_falls_back_to_the_last_good_settings() {
         let folder = std::env::temp_dir().join(format!("cc-config-{}", std::process::id()));
         let path = folder.join("config.json");
         assert_eq!(Store::at(Some(path.clone())).get(), Config::default());
@@ -299,9 +345,27 @@ mod tests {
         let old = Store::at(Some(path.clone())).get();
         assert!(old.match_charger && old.light == Light::default());
 
+        // Broken before there is a good copy.
         fs::write(&path, "not json").unwrap();
-        assert_eq!(Store::at(Some(path)).get(), Config::default());
+        let store = Store::at(Some(path.clone()));
+        assert_eq!((store.get(), store.settle()), (Config::default(), Found::Nothing));
         assert_eq!(fs::read(folder.join("config.broken.json")).unwrap(), b"not json");
+
+        // The next start can read it again, and keeps a copy.
+        let store = Store::at(Some(path.clone()));
+        store.update(|c| c.match_charger = true).unwrap();
+        assert_eq!(Store::at(Some(path.clone())).settle(), Found::Fine);
+
+        // Empty after a power cut, or from a newer version: the copy is used and saved.
+        for broken in ["", r#"{"version":1,"theme":"sepia"}"#] {
+            fs::write(&path, broken).unwrap();
+            let store = Store::at(Some(path.clone()));
+            assert!(store.get().match_charger);
+            assert_eq!(store.settle(), Found::Copy);
+            assert_eq!(fs::read(folder.join("config.broken.json")).unwrap(), broken.as_bytes());
+            let again = Store::at(Some(path.clone()));
+            assert!(again.get().match_charger && again.settle() == Found::Fine);
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 }

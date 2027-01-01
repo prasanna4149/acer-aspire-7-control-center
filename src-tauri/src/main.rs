@@ -112,6 +112,13 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             tray::create(app)?;
+            match handle.state::<ipc::Control>().config.settle() {
+                config::Found::Fine => {}
+                found => {
+                    let restored = found == config::Found::Copy;
+                    panes::popup(&handle, panes::Popup::Settings { restored });
+                }
+            }
             if let Err(text) = handle.state::<ipc::Control>().keep_autostart() {
                 panes::popup(&handle, panes::Popup::Failed { text });
             }
