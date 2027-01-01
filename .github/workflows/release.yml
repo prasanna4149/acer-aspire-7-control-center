@@ -83,6 +83,30 @@ jobs:
       - run: cargo test --locked
         working-directory: src-tauri
 
+  # Known security problems in what is shipped. A package that is only no longer looked after gives a warning.
+  audit:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      AUDIT: 0.23.0
+      AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Backend packages
+        run: |
+          name=cargo-audit-x86_64-unknown-linux-musl-v$AUDIT
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/audit.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$AUDIT/$name.tgz"
+          echo "$AUDIT_SHA256  $RUNNER_TEMP/audit.tgz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/audit.tgz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-audit" audit --file src-tauri/Cargo.lock
+      - name: Interface packages
+        run: npm audit --omit=dev
+
   build:
     needs: version
     runs-on: windows-latest
@@ -187,7 +211,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [version, check, build]
+    needs: [version, check, audit, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # The only job that may write, and it runs no code of the packages.
