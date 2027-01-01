@@ -121,6 +121,7 @@ fn main() {
                 let keys = handle.clone();
                 let woke = handle.clone();
                 os::resume::watch(move || {
+                    woke.state::<ipc::Control>().settling();
                     woke.state::<actions::Events>().send(actions::Event::Woke);
                 });
                 os::key_events::watch(move |code| {

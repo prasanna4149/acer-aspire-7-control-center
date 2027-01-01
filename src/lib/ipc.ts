@@ -156,6 +156,7 @@ export type Popup =
   | { kind: 'caps' | 'num' | 'scroll' | 'touchpad' | 'camera' | 'fn_lock' | 'airplane' | 'charging'; on: boolean }
   | { kind: 'fan'; mode: FanMode }
   | { kind: 'hot'; temp_c: number }
+  | { kind: 'no_temps'; automatic: boolean }
   | { kind: 'profile'; name: string }
   | { kind: 'failed'; text: string };
 

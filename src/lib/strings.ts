@@ -408,6 +408,9 @@ export const strings = {
   notCharging: 'Plugged in, not charging',
   openToChange: 'Open Control Center to turn the NVIDIA GPU on.',
   hotTitle: 'The laptop is hot',
+  noTempsTitle: 'No temperatures',
+  noTempsLine: 'They cannot be read',
+  noTempsAutomatic: 'The fans are on Automatic now',
 
   welcomeTitle: 'Welcome',
   welcomeFound: (model: string, cpu: string) => `Found: ${model}, ${cpu}.`,

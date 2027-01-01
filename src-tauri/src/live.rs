@@ -71,6 +71,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
         let mut heat = heat::Watch::default();
         let known_laptop = control.known;
         let mut live = Live { sample, keys_ok, known_laptop, ..Default::default() };
+        let mut blind = heat::Blind::default();
         let mut skipped = 0u32;
         let mut round = 0u32;
         // Slow values are due when the window is next looked at.
@@ -114,7 +115,11 @@ pub fn start(app: AppHandle, keys_ok: bool) {
                 gpu.release();
                 stale = true;
                 if watch_heat && round.is_multiple_of(TRAY_ROUNDS) {
-                    warn(&app, &mut heat, read_fans().1.as_ref());
+                    let fans = read_fans().1;
+                    warn(&app, &mut heat, fans.as_ref());
+                    if blind.check(fans.is_some(), control.is_settled()) {
+                        say_blind(&app);
+                    }
                 }
                 thread::sleep(INTERVAL);
                 continue;
@@ -133,6 +138,9 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             (live.fans_error, live.fans) = read_fans();
             if watch_heat {
                 warn(&app, &mut heat, live.fans.as_ref());
+            }
+            if blind.check(live.fans.is_some(), control.is_settled()) {
+                say_blind(&app);
             }
             live.cpu = cpu.as_mut().and_then(cpu::Monitor::poll);
             live.gpu = Some(if gpu_busy { gpu::Gpu::Unknown } else { gpu.poll() });
@@ -167,6 +175,25 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             thread::sleep(INTERVAL.saturating_sub(started.elapsed()));
         }
     });
+}
+
+/// Without temperatures nobody can see if an own fan curve is enough, so the laptop takes over.
+fn say_blind(app: &AppHandle) {
+    let control = app.state::<Control>();
+    if !control.known {
+        return;
+    }
+    let popup = if control.sent().1 != Some(FanMode::Custom) {
+        Popup::NoTemps { automatic: false }
+    } else {
+        match control.fan_mode(FanMode::Automatic) {
+            Ok(()) => Popup::NoTemps { automatic: true },
+            Err(text) => Popup::Failed { text: format!("No temperatures, and Automatic: {text}") },
+        }
+    };
+    control.mark_changed();
+    let _ = app.emit("config:changed", ());
+    panes::popup(app, popup);
 }
 
 fn warn(app: &AppHandle, heat: &mut heat::Watch, fans: Option<&decode::Readings>) {

@@ -30,7 +30,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -70,6 +70,9 @@ impl Default for SampleSwitches {
     }
 }
 
+/// After a start or sleep the laptop may not answer at once.
+const SETTLING: Duration = Duration::from_secs(30);
+
 /// What the commands and the live loop work with.
 pub struct Control {
     pub firmware: Queue,
@@ -78,6 +81,8 @@ pub struct Control {
     pub sample: bool,
     /// False on another laptop model: readings only.
     pub known: bool,
+    /// The last start or wake-up. Readings may fail for a moment after it.
+    awake_since: Mutex<Instant>,
     /// Set while the GPU is switched, so the live loop lets go of the NVIDIA driver.
     pub gpu_busy: AtomicBool,
     /// Set after a change, so the live loop reads the slow values again at once.
@@ -98,6 +103,7 @@ impl Control {
             config,
             sample,
             known,
+            awake_since: Mutex::new(Instant::now()),
             gpu_busy: Default::default(),
             changed: Default::default(),
             sent: Default::default(),
@@ -109,6 +115,14 @@ impl Control {
 
     fn turn(&self) -> MutexGuard<'_, ()> {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn settling(&self) {
+        *self.awake_since.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+    }
+
+    pub fn is_settled(&self) -> bool {
+        self.awake_since.lock().unwrap_or_else(PoisonError::into_inner).elapsed() > SETTLING
     }
 
     /// Charger connected, and the battery level in percent.

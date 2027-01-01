@@ -63,6 +63,8 @@
         return { Icon: Camera, title: strings.camera, line: onOff(popup.on) };
       case 'hot':
         return { Icon: Thermometer, title: strings.hotTitle, line: `${popup.temp_c} °C`, colour: 'var(--crit)' };
+      case 'no_temps':
+        return { Icon: Thermometer, title: strings.noTempsTitle, line: popup.automatic ? strings.noTempsAutomatic : strings.noTempsLine, colour: 'var(--crit)' };
       case 'profile':
         return { Icon: Bookmark, title: strings.profile, line: popup.name };
       case 'failed':
