@@ -121,6 +121,7 @@
           class={[fan, { held: dragging === index }]}
           onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragging = index; }}
           onpointermove={(e) => drag(index, e)} onlostpointercapture={() => (dragging = null)} onkeydown={(e) => key(index, e)}>
+          <path class="guide" d="M{LEFT} {y(point.duty_pct)}H{x(point.temp_c)}V{y(0)}" />
           <circle class="reach" cx={x(point.temp_c)} cy={y(point.duty_pct)} r="18" />
           <circle class="dot" cx={x(point.temp_c)} cy={y(point.duty_pct)} r="8" />
           <text class="value" x={x(point.temp_c)} y={y(point.duty_pct) - 17} text-anchor="middle">{strings.curveAt(point.temp_c, point.duty_pct)}</text>
@@ -171,6 +172,9 @@
   .end.gpu, g.gpu .dot { fill: var(--gpu); }
   g { cursor: grab; touch-action: none; outline: none; }
   g.held { cursor: grabbing; }
+  /* Where the point stands on both scales, while it is moved. */
+  .guide { fill: none; stroke: var(--text); stroke-dasharray: 3 4; opacity: 0; pointer-events: none; }
+  g.held .guide, g:focus-visible .guide { opacity: 0.55; }
   .reach { fill: transparent; }
   .dot { stroke: var(--panel); stroke-width: 3; }
   g:hover .reach, g.held .reach { fill: color-mix(in srgb, var(--text) 10%, transparent); }

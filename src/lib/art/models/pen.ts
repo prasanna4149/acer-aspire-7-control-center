@@ -4,7 +4,7 @@ export const usePen = (ctx: CanvasRenderingContext2D) => (c = ctx);
 
 /** Texture pixels for each unit. */
 export const RATIO = 4;
-export const MONO = '"DM Mono", Consolas, monospace';
+export const MONO = 'Consolas, monospace';
 
 let seed = 1;
 export const setSeed = (n: number) => (seed = n);

@@ -1,14 +1,12 @@
 <script lang="ts">
   import { getVersion } from '@tauri-apps/api/app';
-  import Bell from '@lucide/svelte/icons/bell';
   import Download from '@lucide/svelte/icons/download';
-  import KeyboardIcon from '@lucide/svelte/icons/keyboard';
-  import Palette from '@lucide/svelte/icons/palette';
-  import Power from '@lucide/svelte/icons/power';
   import Upload from '@lucide/svelte/icons/upload';
   import Card from '../../lib/components/Card.svelte';
   import PageHead from '../../lib/components/PageHead.svelte';
+  import Dialog from '../../lib/components/Dialog.svelte';
   import Notice from '../../lib/components/Notice.svelte';
+  import Segment from '../../lib/components/Segment.svelte';
   import Toggle from '../../lib/components/Toggle.svelte';
   import * as ipc from '../../lib/ipc';
   import { MODES } from '../../lib/modes';
@@ -17,12 +15,14 @@
   import { theme } from '../../lib/stores/theme.svelte';
   import { strings } from '../../lib/strings';
 
-  const follows = $derived(theme.choice === 'windows');
+  const THEMES = (['dark', 'light', 'windows'] as const).map((id) => ({ id, name: strings.themes[id] }));
   const config = $derived(settings.config);
   const now = $derived(live.now);
   const keys = $derived(now?.key_locks);
   let picker = $state<HTMLInputElement>();
   let message = $state('');
+  /** A chosen settings file, until replacing is confirmed. */
+  let file = $state<string | null>(null);
 
   const write = (action: () => Promise<unknown>) => void settings.write(action);
 
@@ -31,14 +31,19 @@
     write(async () => (message = strings.exported(await ipc.exportSettings())));
   }
 
-  async function imported() {
-    const file = picker?.files?.[0];
-    if (!file) return;
+  async function picked() {
+    const chosen = picker?.files?.[0];
+    if (!chosen) return;
     message = '';
     // The backend refuses big files too; this avoids reading one. An empty text is refused without a question.
-    const text = file.size > 100_000 ? '' : await file.text();
+    const text = chosen.size > 100_000 ? '' : await chosen.text();
     picker!.value = '';
-    if (text && !confirm(strings.importConfirm)) return;
+    if (text) file = text;
+    else load('');
+  }
+
+  function load(text: string) {
+    file = null;
     write(async () => {
       await ipc.importSettings(text);
       message = strings.importedDone;
@@ -49,69 +54,62 @@
 
 <PageHead title={strings.titles.settings} />
 <Notice />
-<div class="grid">
-  <Card title={strings.startup} Icon={Power}>
-    <Toggle label={strings.startWithWindows} on={now?.autostart} set={(on) => write(() => ipc.setAutostart(on))} />
-    <Toggle label={strings.keepInTray} on={config?.keep_in_tray} set={(on) => write(() => ipc.setOption('keep_in_tray', on))} />
-    <Toggle label={strings.restoreAfterSleep} on={config?.restore_after_sleep} set={(on) => write(() => ipc.setOption('restore_after_sleep', on))} />
-    <Toggle label={strings.oldAppOff} on={now?.old_app_blocked} set={(off) => write(() => ipc.setOldApp(off))} />
-    <p>{strings.oldAppOffWhy}</p>
-  </Card>
-  <Card title={strings.keys} Icon={KeyboardIcon}>
-    <Toggle label={strings.fnLock} on={keys?.fn_lock} set={(on) => write(() => ipc.setKeyLock('fn_lock', on))} />
-    <Toggle label={strings.winLock} on={keys?.win_lock} set={(on) => write(() => ipc.setKeyLock('win_lock', on))} />
-    <Toggle label={strings.swapKeys} on={keys?.swap} set={(on) => write(() => ipc.setKeyLock('swap', on))} />
-    {#if now && !now.keys_ok}<p class="warn">{strings.keysNotWorking}</p>{/if}
-  </Card>
-  <Card title={strings.notifications} Icon={Bell}>
-    <Toggle label={strings.notifyMode} on={config?.notify_mode} set={(on) => write(() => ipc.setOption('notify_mode', on))} />
-    <Toggle label={strings.notifyLocks} on={config?.notify_locks} set={(on) => write(() => ipc.setOption('notify_locks', on))} />
-    <Toggle label={strings.warnHeat} on={config?.warn_heat} set={(on) => write(() => ipc.setOption('warn_heat', on))} />
-  </Card>
-  <Card title={strings.backup} Icon={Download}>
-    <p>{strings.backupWhy}</p>
-    <div class="actions">
-      <input bind:this={picker} type="file" accept=".json,application/json" hidden onchange={imported} />
-      <button class="btn" onclick={() => picker?.click()}><Upload size={16} />{strings.importButton}</button>
-      <button class="btn primary" onclick={exported}><Download size={16} />{strings.exportButton}</button>
-      <button class="btn" onclick={() => write(() => ipc.openLogs())}>{strings.logsFolder}</button>
-    </div>
-    <p role="status">{message}</p>
-    {#await getVersion() then version}<p>{strings.version(version)}</p>{/await}
-  </Card>
-</div>
-<Card title={strings.appearance} Icon={Palette}>
-  <div class="themes">
-    {#each ['dark', 'light'] as const as id (id)}
-      <button aria-pressed={theme.shown === id} onclick={() => theme.set(id)}><span class={['swatch', id]}><i></i><i></i><i></i><i></i></span>{strings[id]}</button>
-    {/each}
-  </div>
-  <button class="switch" role="switch" aria-checked={follows} onclick={() => theme.set(follows ? theme.shown : 'windows')}>{strings.followWindows}<i></i></button>
-  <div class="modes">
-    <h3>{strings.modeColours}</h3>
-    <p>{strings.modeColoursWhy}</p>
-    <ul>{#each MODES as mode (mode.id)}<li><i style:background={mode.colour}></i>{mode.name}</li>{/each}</ul>
+<Card title={strings.appearance}>
+  <div class="looks">
+  <div class="row">{strings.theme}<Segment label={strings.theme} options={THEMES} value={theme.choice} choose={(id) => theme.set(id)} /></div>
+  <div class="row"><span>{strings.modeColours}<small>{strings.modeColoursWhy}</small></span>
+    <ul>{#each MODES as mode (mode.id)}<li title={mode.name} style:background={mode.colour}><span class="sr">{mode.name}</span></li>{/each}</ul></div>
   </div>
 </Card>
+<div class="columns">
+  <div>
+    <Card title={strings.startup}>
+      <Toggle label={strings.startWithWindows} on={now?.autostart} set={(on) => write(() => ipc.setAutostart(on))} />
+      <Toggle label={strings.keepInTray} hint={strings.keepInTrayWhy} on={config?.keep_in_tray} set={(on) => write(() => ipc.setOption('keep_in_tray', on))} />
+      <Toggle label={strings.restoreAfterSleep} hint={strings.restoreAfterSleepWhy} on={config?.restore_after_sleep} set={(on) => write(() => ipc.setOption('restore_after_sleep', on))} />
+      <Toggle label={strings.oldAppOff} hint={strings.oldAppOffWhy} on={now?.old_app_blocked} set={(off) => write(() => ipc.setOldApp(off))} />
+    </Card>
+    <Card title={strings.backup}>
+      <p>{strings.backupWhy}</p>
+      <div class="actions">
+        <input bind:this={picker} type="file" accept=".json,application/json" hidden onchange={picked} />
+        <button class="btn" onclick={exported}><Download size={16} />{strings.exportButton}</button>
+        <button class="btn" onclick={() => picker?.click()}><Upload size={16} />{strings.importButton}</button>
+        <button class="btn" onclick={() => write(() => ipc.openLogs())}>{strings.logsFolder}</button>
+      </div>
+      <p role="status">{message}</p>
+    </Card>
+  </div>
+  <div>
+    <Card title={strings.keys}>
+      <Toggle label={strings.fnLock} on={keys?.fn_lock} set={(on) => write(() => ipc.setKeyLock('fn_lock', on))} />
+      <Toggle label={strings.winLock} on={keys?.win_lock} set={(on) => write(() => ipc.setKeyLock('win_lock', on))} />
+      <Toggle label={strings.swapKeys} on={keys?.swap} set={(on) => write(() => ipc.setKeyLock('swap', on))} />
+      {#if now && !now.keys_ok}<p class="warn">{strings.keysNotWorking}</p>{/if}
+    </Card>
+    <Card title={strings.notifications}>
+      <Toggle label={strings.notifyMode} on={config?.notify_mode} set={(on) => write(() => ipc.setOption('notify_mode', on))} />
+      <Toggle label={strings.notifyLocks} on={config?.notify_locks} set={(on) => write(() => ipc.setOption('notify_locks', on))} />
+      <Toggle label={strings.warnHeat} on={config?.warn_heat} set={(on) => write(() => ipc.setOption('warn_heat', on))} />
+    </Card>
+  </div>
+</div>
+{#await getVersion() then version}<p class="version">{strings.version(version)}</p>{/await}
+<Dialog open={file !== null} title={strings.importTitle} yes={strings.importButton} onyes={() => load(file ?? '')} onclose={() => (file = null)}><p>{strings.importConfirm}</p></Dialog>
 
 <style>
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--gap); }
-  .grid p { margin-top: 8px; font-size: 12px; color: var(--muted); }
-  .grid p:empty { display: none; }
-  .grid .warn { color: var(--warn); }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-  .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; max-width: 760px; margin: 22px 0 14px; }
-  .themes button { flex-direction: column; padding: 7px 7px 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--sub); font-size: 12px; }
-  .themes button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
-  .swatch { --fill: #24262d; width: 100%; height: clamp(110px, 20vh, 220px); display: grid; grid-template: 1fr 1fr / 0.6fr 1.25fr 0.8fr; gap: 6px; padding: 9px; border-radius: 7px; background: #0c0d10; }
-  .swatch.light { --fill: #fff; background: #e9eaec; }
-  .swatch i { border-radius: 4px; background: var(--fill); }
-  .swatch i:first-child { grid-row: span 2; }
-  .swatch i:nth-child(2) { grid-column: span 2; background: linear-gradient(135deg, #1c1c20 25%, var(--accent) 170%); }
-  .modes { padding-top: 18px; border-top: 1px solid var(--line); }
-  h3 { font-size: 15px; }
-  .modes p { margin: 4px 0 16px; color: var(--muted); }
-  ul { display: flex; flex-wrap: wrap; gap: 12px 32px; list-style: none; color: var(--sub); }
-  li { display: flex; align-items: center; gap: 9px; }
-  li i { width: 18px; height: 18px; border-radius: 50%; }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: start; }
+  .columns > div { display: grid; gap: var(--gap); min-width: 0; }
+  .columns :global(header) { margin-bottom: 4px; }
+  .columns :global(button.switch + button.switch) { border-top: 1px solid var(--line); }
+  p { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  p:empty { display: none; }
+  .warn { color: var(--warn); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
+  .looks { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--gap) + 2 * var(--pad)); }
+  .row small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); }
+  ul { display: flex; gap: 6px; list-style: none; }
+  li { width: 26px; height: 20px; border-radius: 2px; transform: skewX(-18deg); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .version { margin-top: auto; }
 </style>

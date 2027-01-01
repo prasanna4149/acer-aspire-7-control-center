@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Bookmark from '@lucide/svelte/icons/bookmark';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Save from '@lucide/svelte/icons/save';
   import Trash from '@lucide/svelte/icons/trash-2';
-  import Zap from '@lucide/svelte/icons/zap';
   import Card from '../../lib/components/Card.svelte';
+  import Dialog from '../../lib/components/Dialog.svelte';
+  import Toggle from '../../lib/components/Toggle.svelte';
   import * as ipc from '../../lib/ipc';
   import type { Rules } from '../../lib/ipc';
   import { summary } from '../../lib/profiles';
@@ -15,11 +15,14 @@
   const MOST = 10;
   const profiles = $derived(settings.config?.profiles ?? []);
   const rules = $derived(settings.config?.rules);
-  const asks = $derived(profiles.some((p) => p.power_mode === 'power-saving' && rules && [rules.charger, rules.battery, rules.low].includes(p.name)));
+  const ruled = $derived(profiles.filter((p) => rules && [rules.charger, rules.battery, rules.low].includes(p.name)));
+  const asks = $derived(ruled.some((p) => p.power_mode === 'power-saving'));
 
   let name = $state('');
   let renaming = $state<string | null>(null);
   let newName = $state('');
+  /** The profile to replace or delete, once that is confirmed. */
+  let asking = $state.raw<{ kind: 'update' | 'delete'; name: string } | null>(null);
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -39,6 +42,13 @@
     });
   }
 
+  function agree() {
+    if (!asking) return;
+    const { kind, name } = asking;
+    asking = null;
+    void settings.write(() => (kind === 'update' ? ipc.updateProfile(name) : ipc.deleteProfile(name)));
+  }
+
   function change(part: Partial<Rules>) {
     if (rules) void settings.write(() => ipc.setRules({ ...rules, ...part }));
   }
@@ -55,25 +65,27 @@
 </script>
 
 <div class="cards">
-  <Card title={strings.myProfiles} Icon={Bookmark} aside={profiles.length ? strings.ofMost(profiles.length, MOST) : undefined}>
-    <p>{strings.profilesWhy}</p>
+  <Card title={strings.myProfiles} aside={profiles.length ? strings.ofMost(profiles.length, MOST) : undefined}>
     {#if profiles.length}
       <ul>
         {#each profiles as profile (profile.name)}
           {const on = $derived(settings.inUse(profile))}
-          <li>
+          <li class={{ on }}>
             {#if renaming === profile.name}
               <form onsubmit={rename}>
-                <input bind:value={newName} maxlength="24" aria-label={strings.profileName} {@attach focus} onkeydown={(e) => e.key === 'Escape' && (renaming = null)} />
+                <input class="field" bind:value={newName} maxlength="24" aria-label={strings.profileName} {@attach focus} onkeydown={(e) => e.key === 'Escape' && (renaming = null)} />
                 <button class="btn primary">{strings.save}</button>
                 <button class="btn" type="button" onclick={() => (renaming = null)}>{strings.cancel}</button>
               </form>
             {:else}
+              {#if on}<span class="cut"></span>{/if}
               <div><b>{profile.name}</b><small>{summary(profile)}</small></div>
-              <button class={['btn', { primary: on }]} aria-label={strings.applyProfile(profile.name)} aria-pressed={on} onclick={() => controls.applyProfile(profile)}>{on ? strings.selected : strings.apply}</button>
-              <button class="icon-btn" title={strings.updateProfile} aria-label="{strings.updateProfile}: {profile.name}" onclick={() => confirm(strings.updateConfirm(profile.name)) && settings.write(() => ipc.updateProfile(profile.name))}><Save size={16} /></button>
-              <button class="icon-btn" title={strings.rename} aria-label="{strings.rename}: {profile.name}" onclick={() => { newName = profile.name; renaming = profile.name; }}><Pencil size={16} /></button>
-              <button class="icon-btn" title={strings.remove} aria-label="{strings.remove}: {profile.name}" onclick={() => confirm(strings.removeConfirm(profile.name)) && settings.write(() => ipc.deleteProfile(profile.name))}><Trash size={16} /></button>
+              <span class="tools">
+                <button class="icon-btn" title={strings.updateProfile} aria-label="{strings.updateProfile}: {profile.name}" onclick={() => (asking = { kind: 'update', name: profile.name })}><Save size={16} /></button>
+                <button class="icon-btn" title={strings.rename} aria-label="{strings.rename}: {profile.name}" onclick={() => { newName = profile.name; renaming = profile.name; }}><Pencil size={16} /></button>
+                <button class="icon-btn" title={strings.remove} aria-label="{strings.remove}: {profile.name}" onclick={() => (asking = { kind: 'delete', name: profile.name })}><Trash size={16} /></button>
+              </span>
+              <button class={['btn', 'use', { on }]} aria-label={strings.applyProfile(profile.name)} aria-pressed={on} onclick={() => controls.applyProfile(profile)}>{on ? strings.selected : strings.apply}</button>
             {/if}
           </li>
         {/each}
@@ -81,47 +93,57 @@
     {/if}
     {#if profiles.length < MOST}
       <form class="new" onsubmit={save}>
-        <input bind:value={name} maxlength="24" placeholder={strings.profileName} aria-label={strings.profileName} />
+        <input class="field" bind:value={name} maxlength="24" placeholder={strings.profileName} aria-label={strings.profileName} />
         <button class="btn" disabled={!name.trim()}>{strings.saveCurrent}</button>
       </form>
     {/if}
+    <p>{strings.profilesWhy}</p>
   </Card>
 
-  <Card title={strings.rules} Icon={Zap}>
-    <p>{profiles.length ? strings.rulesWhy : strings.rulesEmpty}</p>
+  <Card title={strings.rules}>
     {#if rules && profiles.length}
       {#each [['charger', strings.rulePlugged], ['battery', strings.ruleBattery], ['low', strings.ruleLow]] as const as [source, label] (source)}
         <div class="rule">
-          <span>{label}{#if source === 'low'}<input type="number" min="10" max="50" aria-label={strings.ruleLevel} value={rules.low_pct} onchange={(e) => level(e.currentTarget)} />%{/if}</span>
+          <span>{label}{#if source === 'low'}<input class="field" type="number" min="10" max="50" aria-label={strings.ruleLevel} value={rules.low_pct} onchange={(e) => level(e.currentTarget)} />%{/if}</span>
           <select aria-label={label} value={rules[source] ?? ''} onchange={(e) => change({ [source]: e.currentTarget.value || null })}>
             <option value="">{strings.ruleNothing}</option>
             {#each profiles as profile (profile.name)}<option>{profile.name}</option>{/each}
           </select>
         </div>
       {/each}
-      {#if asks}<p class="warn">{strings.ruleAsks}</p>{/if}
     {/if}
+    <div class="rule"><Toggle label={strings.matchCharger} hint={controls.matchCharger && ruled.some((p) => p.refresh_hz) ? strings.ruleScreen : strings.matchChargerWhy} on={controls.matchCharger} set={(on) => controls.setMatchCharger(on)} /></div>
+    {#if asks}<p class="warn">{strings.ruleAsks}</p>{/if}
+    <p>{profiles.length ? strings.rulesWhy : strings.rulesEmpty}</p>
   </Card>
 </div>
+<Dialog open={!!asking} title={asking ? (asking.kind === 'update' ? strings.updateConfirm : strings.removeConfirm)(asking.name) : ''}
+  yes={asking?.kind === 'update' ? strings.save : strings.remove} onyes={agree} onclose={() => (asking = null)} />
 
 <style>
   .cards { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr); gap: var(--gap); }
-  p { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+  p { margin-top: auto; padding-top: 14px; font-size: 12px; color: var(--muted); }
   .warn { color: var(--warn); }
-  ul { margin-top: 10px; list-style: none; }
-  li { display: flex; align-items: center; gap: 8px; min-height: 56px; }
-  li + li { border-top: 1px solid var(--line); }
+  ul { margin: 6px -12px 0; list-style: none; }
+  li { position: relative; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 12px 0 24px; border-radius: 12px; transition: background var(--t-fast); }
+  li:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  li.on { background: color-mix(in srgb, var(--accent) 11%, transparent); }
+  .cut { position: absolute; left: 9px; }
   li div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  b { font-family: var(--font-title); }
   b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   small { font-size: 12px; color: var(--muted); }
-  form { flex: 1; display: flex; gap: 10px; }
-  .new { flex: none; margin-top: 14px; }
-  input, select { height: 37px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--well); color: var(--text); font: inherit; }
-  form input { flex: 1; min-width: 0; max-width: 300px; }
-  .btn:disabled { opacity: 0.45; }
-  .rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; }
+  /* Quiet until the row is pointed at or reached with the keyboard. */
+  .tools { display: flex; opacity: 0; transition: opacity var(--t-fast); }
+  li:hover .tools, li:focus-within .tools { opacity: 1; }
+  .use { min-height: 36px; min-width: 76px; }
+  .use.on { background: none; color: color-mix(in srgb, var(--accent) 78%, var(--text)); font-weight: 700; }
+  form { flex: 1; display: flex; gap: 8px; }
+  .new { flex: none; margin-top: 12px; }
+  form .field { flex: 1; min-width: 0; max-width: 320px; }
+  .rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
   .rule + .rule { border-top: 1px solid var(--line); }
   .rule span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-  .rule input { width: 62px; }
+  .rule .field { width: 62px; }
   select { flex: 0 1 220px; width: 46%; min-width: 90px; }
 </style>

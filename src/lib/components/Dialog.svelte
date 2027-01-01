@@ -3,7 +3,7 @@
   import { strings } from '../strings';
 
   /** A question or message in front of the app. Cancel comes first, so it has the focus and Enter does no harm. */
-  interface Props { open: boolean; title: string; yes: string; onyes: () => void; onclose: () => void; cancel?: boolean; children: Snippet }
+  interface Props { open: boolean; title: string; yes: string; onyes: () => void; onclose: () => void; cancel?: boolean; children?: Snippet }
   let { open, title, yes, onyes, onclose, cancel = true, children }: Props = $props();
   let dialog = $state<HTMLDialogElement>();
   const id = $props.id();
@@ -15,10 +15,11 @@
 
 <dialog bind:this={dialog} aria-labelledby="{id}-title" aria-describedby="{id}-text" {onclose}>
   <h2 id="{id}-title">{title}</h2>
-  <div class="text" id="{id}-text">{@render children()}</div>
+  <div class="text" id="{id}-text">{@render children?.()}</div>
   <div class="actions">
     {#if cancel}<button class="btn" onclick={onclose}>{strings.cancel}</button>{/if}
-    <button class="btn primary" onclick={onyes}>{yes}</button>
+    <!-- svelte-ignore a11y_autofocus -->
+    <button class="btn primary" autofocus={!cancel} onclick={onyes}>{yes}</button>
   </div>
 </dialog>
 

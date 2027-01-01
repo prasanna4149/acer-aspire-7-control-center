@@ -19,6 +19,9 @@ svg { flex: none; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
+/* Only for screen readers */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* Shared by several screens */
 .num { font-family: var(--font-num); font-weight: 600; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .btn { min-height: 40px; padding: 0 16px; border-radius: var(--radius); background: var(--raised); white-space: nowrap; }
@@ -48,12 +51,6 @@ option::checkmark { display: none; }
 
 /* The slanted cut of the logo marks what is chosen. Only used for that and in Meter. */
 .cut { display: block; width: 4px; height: 20px; border-radius: 1px; background: var(--accent); transform: skewX(-18deg); }
-
-/* Groups written by hand, until they use Segment.svelte */
-.segment { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--well); }
-.segment button { height: 32px; padding: 0 14px; border-radius: 8px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.segment button:hover { color: var(--text); }
-.segment button[aria-pressed='true'] { color: var(--text); background: var(--elevated); }
 
 /* An on/off row */
 .switch { justify-content: space-between; min-height: 48px; text-align: left; }

@@ -39,13 +39,6 @@
 
   /* Illustrations */
   --wire: #aab8c479;
-  --art-line: #ffffff2e;
-  --art-hole: #0c0d11;
-  --art-board: #1d302c;
-  --art-ram: #234438;
-  --art-ssd: #1e3350;
-  --art-copper: #c98b52;
-  --art-other: #282a32;
 
   --font-title: Manrope, Inter, 'Segoe UI', sans-serif;
   --font-body: Inter, 'Segoe UI', sans-serif;
@@ -100,6 +93,3 @@
 
 @media (max-width: 1160px) { :root { --sidebar: 76px; --gap: 12px; --pad: 16px; } }
 @media (max-height: 760px) { :root { --cap: 42px; --gap: 12px; --pad: 16px; } }
-
-/* Names from before the new look, until every screen has moved over. */
-:root { --side: var(--bg); --work: var(--panel); --metal: var(--raised); --shine: transparent; --shade: #0003; --tick: var(--rail); --blueprint: transparent; --font-mono: var(--font-num); }

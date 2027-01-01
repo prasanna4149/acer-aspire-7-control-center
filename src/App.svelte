@@ -66,5 +66,5 @@
   .page { display: flex; flex-direction: column; gap: var(--gap); max-width: 1480px; min-height: 100%; margin: 0 auto; animation: enter var(--t-entry) var(--ease); }
   /* One still glow in the colour of the power mode, behind everything. */
   .body::before { content: ''; position: fixed; inset: 0 0 auto var(--sidebar); height: 420px; z-index: -1; background: radial-gradient(ellipse 52% 100% at 50% 0, color-mix(in srgb, var(--accent) var(--glow), transparent), transparent); }
-  @keyframes enter { from { opacity: 0.25; transform: translateY(5px); } }
+  @keyframes enter { from { opacity: 0.25; transform: translateX(18px); } }
 </style>

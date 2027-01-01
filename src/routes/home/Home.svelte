@@ -9,6 +9,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import { onMount } from 'svelte';
+  import Word from '../../lib/art/Word.svelte';
   import { Pose } from '../../lib/art/pose.svelte';
   import QuickControls from '../../lib/components/QuickControls.svelte';
   import TempCard from '../../lib/components/TempCard.svelte';
@@ -46,7 +47,7 @@
 
 <div class={['home', { expanded }]}>
   <section class="stage bench">
-    {#if word && !view.part}{#key word}<b class="word" aria-hidden="true" style:--length={word.length}>{#each word as letter, i (i)}<i style:--i={i}>{letter === ' ' ? '\u00a0' : letter}</i>{/each}</b>{/key}{/if}
+    {#if word && !view.part}<div class="word"><Word text={word} /></div>{/if}
     <header>
       {#if view.part}
         <button class="icon-btn" aria-label={strings.backToLaptop} title={strings.backToLaptop} onclick={() => (view.part = null)}><ArrowLeft size={20} strokeWidth={1.75} /></button>
@@ -113,9 +114,7 @@
   .scene { position: absolute; inset: 0; }
   /* The laptop stands in front of the lower edge of the word. */
   .scene.low { top: clamp(48px, 9.4cqw, 104px); bottom: 16px; }
-  /* As wide as the stage for every mode: short names get more air. It leans like the logo and ends as an outline. */
-  .word { --air: max(0em, calc(6.1em / var(--length) - 0.51em)); position: absolute; top: 40px; left: 0; z-index: -1; width: 100%; font: 600 min(14.6cqw, calc(172cqw / var(--length)), 190px)/0.86 var(--font-num); letter-spacing: var(--air); text-indent: var(--air); text-align: center; text-transform: uppercase; white-space: nowrap; transform: skewX(-8deg); }
-  .word i { display: inline-block; font-style: normal; text-indent: 0; color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, var(--text)) 10%, var(--accent) 42%, transparent 88%); background-clip: text; -webkit-text-stroke: 1px color-mix(in srgb, var(--accent) 50%, transparent); animation: rise 420ms calc(var(--i) * 26ms) var(--ease) backwards; }
+  .word { position: absolute; top: 40px; left: 0; z-index: -1; width: 100%; }
   .tools { position: relative; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; }
   .tools span { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .bar { position: absolute; left: 50%; translate: -50%; display: flex; align-items: center; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--lift); }
@@ -135,6 +134,5 @@
   aside { grid-area: 1 / 2 / 3; display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
   aside > :global(article:not(:only-child)) { flex: none; }
   @media (max-width: 1160px) { .tools span { display: none; } }
-  @keyframes rise { from { opacity: 0; transform: translateY(0.3em); } }
   @keyframes enter { from { opacity: 0.25; } }
 </style>
