@@ -329,6 +329,7 @@ dependencies = [
  "libloading 0.9.1",
  "nvml-wrapper",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "windows",

@@ -32,6 +32,18 @@ pub struct Battery {
     rate_mw: Option<i32>,
 }
 
+/// Whether the charger is connected. Much cheaper than `read`.
+pub fn plugged_in() -> Option<bool> {
+    let mut power = SYSTEM_POWER_STATUS::default();
+    // SAFETY: `power` is a valid out pointer.
+    unsafe { GetSystemPowerStatus(&mut power).ok()? };
+    match power.ACLineStatus {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
 pub fn read() -> Option<Battery> {
     let mut power = SYSTEM_POWER_STATUS::default();
     // SAFETY: `power` is a valid out pointer.

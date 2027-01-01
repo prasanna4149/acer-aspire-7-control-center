@@ -21,8 +21,8 @@ Use the readings in `docs/data` as fixtures.
 
 ## Fan limits (enforced in the backend)
 - Temperatures strictly rising; duty never falling.
-- The last point stays 100 Â°C at 100%.
-- A minimum duty at 80 Â°C and above (start with 60%).
+- The last point stays 100 °C at 100%.
+- A minimum duty at 80 °C and above (start with 60%).
 - "Back to Automatic" is always one click away.
 
 ## Write checklist
@@ -31,8 +31,11 @@ Use the readings in `docs/data` as fixtures.
 | Keyboard zone colours | yes, 31 Dec 2026 |
 | Keyboard breathing | yes, 31 Dec 2026 |
 | Keyboard brightness, sleep timer, boot effect | no (old app did) |
-| Power mode | no (old app did) |
-| Fan mode | no (old app did) |
+| Power mode | yes, 1 Jan 2027 |
+| Fan mode | yes, 1 Jan 2027 |
+| Extra fan speed | yes, 1 Jan 2027: no effect |
+| Windows power mode, refresh rate (not firmware) | yes, 1 Jan 2027 |
+| NVIDIA GPU off and on | yes, 1 Jan 2027 |
 | Fan curve | no |
 | Battery charge limit | no |
 | Fn lock, Win key lock, Win/Fn swap | no |

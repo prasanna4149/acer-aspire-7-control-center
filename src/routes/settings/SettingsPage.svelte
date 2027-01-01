@@ -33,11 +33,6 @@
   .swatch i { border-radius: 4px; background: var(--fill); }
   .swatch i:first-child { grid-row: span 2; }
   .swatch i:nth-child(2) { grid-column: span 2; background: linear-gradient(135deg, #1c1c20 25%, var(--accent) 170%); }
-  .switch { justify-content: space-between; min-height: 52px; }
-  .switch i { position: relative; width: 34px; height: 19px; border-radius: 19px; background: var(--rail); transition: background var(--t-fast); }
-  .switch i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: translate var(--t-fast) var(--ease); }
-  .switch[aria-checked='true'] i { background: var(--accent); }
-  .switch[aria-checked='true'] i::after { translate: 15px; }
   .modes { padding-top: 18px; border-top: 1px solid var(--line); }
   h3 { font-size: 15px; }
   p { margin: 4px 0 16px; color: var(--muted); }

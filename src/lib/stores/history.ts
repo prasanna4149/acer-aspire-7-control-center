@@ -18,7 +18,7 @@ export function toSample(live: Live, time: number): Sample {
   return {
     time,
     cpuTemp: live.fans?.cpu.temp_c ?? null,
-    gpuTemp: live.gpu?.state === 'asleep' ? null : (live.fans?.gpu.temp_c ?? null),
+    gpuTemp: live.gpu?.state === 'asleep' || live.gpu?.state === 'off' ? null : (live.fans?.gpu.temp_c ?? null),
     cpuLoad: live.cpu?.load_pct ?? null,
     gpuLoad: live.gpu?.state === 'awake' ? live.gpu.load_pct : null,
   };

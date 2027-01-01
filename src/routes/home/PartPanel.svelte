@@ -2,7 +2,7 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Rows from '../../lib/components/Rows.svelte';
   import { PART_INFO } from '../../lib/components/pages';
-  import { batteryHealth, batteryState, chipName, gb, ghz, wh } from '../../lib/format';
+  import { batteryHealth, batteryState, chipName, gb, ghz, gpuRest, wh } from '../../lib/format';
   import type { System } from '../../lib/ipc';
   import { live } from '../../lib/stores/live.svelte';
   import { isNvidia, memoryGb } from '../../lib/stores/system';
@@ -19,11 +19,11 @@
     const now = live.now;
     const fans = now?.fans;
     const gpu = now?.gpu?.state === 'awake' ? now.gpu : null;
-    const asleep = now?.gpu?.state === 'asleep';
+    const asleep = gpuRest(now?.gpu);
     const battery = now?.battery ?? null;
     const degrees = (t: number | undefined) => (t === undefined ? strings.noData : `${t} °C`);
     const energy = (mwh: number | null | undefined) => mwh != null && `${wh(mwh)} Wh`;
-    const gpuTemp = asleep ? strings.asleep : degrees(fans?.gpu.temp_c);
+    const gpuTemp = asleep ? asleep : degrees(fans?.gpu.temp_c);
     switch (part) {
       case 'cpu':
         return {
@@ -40,10 +40,10 @@
         return {
           title: chipName(system?.graphics.find(isNvidia)?.name ?? '') || strings.graphics, value: gpuTemp, note: strings.temperature,
           rows: [
-            [strings.load, asleep ? strings.asleep : gpu && `${gpu.load_pct}%`],
-            [strings.clock, asleep ? strings.asleep : gpu && ghz(gpu.clock_mhz)],
-            [strings.gpuPower, asleep ? strings.asleep : gpu && `${gpu.power_w.toFixed(1)} W`],
-            [strings.gpuMemory, asleep ? strings.asleep : gpu && `${gb(gpu.memory_used_mb)} / ${gb(gpu.memory_total_mb)} GB`],
+            [strings.load, asleep ? asleep : gpu && `${gpu.load_pct}%`],
+            [strings.clock, asleep ? asleep : gpu && ghz(gpu.clock_mhz)],
+            [strings.gpuPower, asleep ? asleep : gpu && `${gpu.power_w.toFixed(1)} W`],
+            [strings.gpuMemory, asleep ? asleep : gpu && `${gb(gpu.memory_used_mb)} / ${gb(gpu.memory_total_mb)} GB`],
             [strings.gpuFan, fans && strings.rpm(fans.gpu.fan_rpm)],
           ],
         };

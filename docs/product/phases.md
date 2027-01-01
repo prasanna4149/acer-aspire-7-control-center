@@ -2,13 +2,13 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 1 is done, phase 2 is next**
+**Now: phase 2 is done, phase 3 is next**
 
 | Phase | State |
 |---|---|
 | 0 Setup | done, 31 Dec 2026 |
 | 1 See | done, 31 Dec 2026 |
-| 2 Control | not started |
+| 2 Control | done, 1 Jan 2027 |
 | 3 Light and battery | not started |
 | 4 Everyday | not started |
 | 5 Fan curve and profiles | not started |
@@ -53,13 +53,21 @@ Done when: readings match the laptop and nothing is written.
 ## Phase 2: Control
 Done when: each write is tested and read back. Ask before the first write of each kind.
 
-- [ ] Power mode, with a warning before Power Saving closes NVIDIA apps
-- [ ] Accent colour follows the power mode
-- [ ] Fan mode: Automatic, Maximum, and Custom with the stored curve
-- [ ] Extra fan speed in Automatic
-- [ ] Refresh rate 60 / 144 Hz, and matching the charger
-- [ ] Settings saved in `config.json`
-- [ ] Controls on the Modes page and Cooling page
+Writes tested on the laptop on 1 Jan 2027 from the release app, each restored afterwards.
+
+- [x] Power mode, with the matching Windows power mode: Quiet and Power Saving held about 1.97 GHz under full
+      load, Entertainment and Performance about 2.95 GHz
+- [x] Accent colour follows the power mode
+- [x] Fan mode: Automatic, Maximum (100% duty, about 5,400 rpm), and Custom following the stored curve
+- [x] ~~Extra fan speed in Automatic~~ dropped: the laptop accepts the command but the duty does not change
+- [x] Refresh rate 60 / 144 Hz
+- [x] "Follow the charger" applies when switched on and when the app starts
+- [x] "Follow the charger" when unplugged (60 Hz) and plugged in (144 Hz). With it off, the screen stayed at 144 Hz
+      on battery, although the old app was running
+- [x] Settings saved in `config.json`
+- [x] Controls on the Home, Modes and Cooling pages, also with the keyboard only
+- [x] NVIDIA GPU off in Power Saving and back on, with a warning first: tried from the release app, the GPU left
+      the bus and came back. Not tried: refusing the Windows permission prompt, and a restart while it is off
 
 ## Phase 3: Light and battery
 Done when: colours, brightness, sleep and charge limit work.

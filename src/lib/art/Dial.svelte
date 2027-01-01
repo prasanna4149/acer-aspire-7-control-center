@@ -1,10 +1,10 @@
 <script lang="ts">
   import { strings } from '../strings';
   /** 55 ticks over 252 degrees, lit up to the temperature. */
-  let { kind, temp, note, asleep = false }: { kind: 'cpu' | 'gpu'; temp: number | null; note: string; asleep?: boolean } = $props();
+  let { kind, temp, note, rest = null }: { kind: 'cpu' | 'gpu'; temp: number | null; note: string; rest?: string | null } = $props();
   const TICKS = 55;
   const angles = Array.from({ length: TICKS }, (_, i) => -126 + (i * 252) / (TICKS - 1));
-  const lit = $derived(asleep || temp === null ? 0 : Math.round((TICKS * Math.min(100, temp)) / 100));
+  const lit = $derived(rest || temp === null ? 0 : Math.round((TICKS * Math.min(100, temp)) / 100));
 </script>
 
 <div class={['dial', kind]}>
@@ -14,7 +14,7 @@
       <path class="ring" d="M-34 26A43 43 0 1 1 34 26" />
     </svg>
     <span>{strings.parts[kind]}</span>
-    {#if asleep}<strong class="word">{strings.asleep}</strong>
+    {#if rest}<strong class="word">{rest}</strong>
     {:else if temp === null}<strong class="word">{strings.noData}</strong>
     {:else}<strong>{temp}<em>°</em></strong>{/if}
   </div>

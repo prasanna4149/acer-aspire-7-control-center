@@ -4,14 +4,14 @@ use crate::{
     firmware::{
         commands::{Query, Read},
         decode,
-        queue::Queue,
     },
     gpu,
-    os::{battery, cpu, memory, process},
+    ipc::Control,
+    os::{battery, cpu, display, memory, process},
 };
 use serde::Serialize;
 use std::{
-    sync::Mutex,
+    sync::{Mutex, atomic::Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -35,6 +35,7 @@ pub struct Live {
     charge_stop_pct: Option<u8>,
     capabilities: Option<decode::Capabilities>,
     old_app_running: bool,
+    refresh_hz: Option<u32>,
     /// True when the fan readings are recorded, not read from the laptop.
     sample: bool,
 }
@@ -43,8 +44,11 @@ pub struct Live {
 #[derive(Default)]
 pub struct Latest(pub Mutex<Live>);
 
-pub fn start(app: AppHandle, firmware: Queue, sample: bool) {
+pub fn start(app: AppHandle) {
     thread::spawn(move || {
+        let control = app.state::<Control>();
+        let (firmware, sample) = (&control.firmware, control.sample);
+        let mut plugged_in = None;
         let mut cpu = cpu::Monitor::new();
         let mut gpu = gpu::Monitor::new();
         let mut live = Live { sample, ..Default::default() };
@@ -53,6 +57,17 @@ pub fn start(app: AppHandle, firmware: Queue, sample: bool) {
         loop {
             let started = Instant::now();
             let Some(window) = app.get_webview_window("main") else { return };
+            // The refresh rate follows the charger even when nobody is looking.
+            let charger = battery::plugged_in();
+            if charger != plugged_in && control.config.get().match_charger && !sample {
+                // Shown by the refresh rate on the Modes page if it did not work.
+                let _ = charger.map(display::match_charger);
+            }
+            plugged_in = charger;
+            let gpu_busy = control.gpu_busy.load(Ordering::Relaxed);
+            if gpu_busy {
+                gpu.release();
+            }
             // Nobody is looking, or not closely: skip the work.
             let minimized = window.is_minimized().unwrap_or(false);
             let behind = !window.is_focused().unwrap_or(true) && skipped + 1 < BEHIND_ROUNDS;
@@ -66,9 +81,10 @@ pub fn start(app: AppHandle, firmware: Queue, sample: bool) {
             live.fans_error = fans.as_ref().err().map(ToString::to_string);
             live.fans = fans.ok().map(|block| decode::sensors(&block));
             live.cpu = cpu.as_mut().and_then(cpu::Monitor::poll);
-            live.gpu = Some(gpu.poll());
+            live.gpu = Some(if gpu_busy { gpu::Gpu::Unknown } else { gpu.poll() });
             live.memory = memory::usage();
             live.battery = battery::read();
+            live.refresh_hz = display::refresh_hz();
             if live.capabilities.is_none() {
                 let reply = firmware.query(Query::Capabilities).ok();
                 live.capabilities = reply.map(|block| decode::capabilities(&block));

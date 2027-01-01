@@ -1,4 +1,4 @@
-import type { Battery } from './ipc';
+import type { Battery, Gpu } from './ipc';
 import { strings } from './strings';
 
 /** Numbers to text. `null` means the laptop gave no reading. */
@@ -25,3 +25,7 @@ export const batteryState = (b: Battery) =>
 /** What is left of the original capacity, in percent. */
 export const batteryHealth = (b: Battery | null) =>
   b?.full_mwh && b.design_mwh ? Math.round((b.full_mwh / b.design_mwh) * 100) : null;
+
+/** The word shown in place of GPU readings while the chip is asleep or switched off. */
+export const gpuRest = (gpu: Gpu | null | undefined) =>
+  gpu?.state === 'asleep' ? strings.asleep : gpu?.state === 'off' ? strings.gpuIsOff : null;

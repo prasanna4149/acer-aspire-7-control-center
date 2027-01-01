@@ -1,7 +1,7 @@
 <script lang="ts">
   import Activity from '@lucide/svelte/icons/activity';
   import Dial from '../art/Dial.svelte';
-  import { ghz } from '../format';
+  import { ghz, gpuRest } from '../format';
   import { SPANS } from '../stores/history';
   import { live } from '../stores/live.svelte';
   import { strings } from '../strings';
@@ -28,7 +28,7 @@
   {#if !wide}
     <div class="dials">
       <Dial kind="cpu" temp={now?.fans?.cpu.temp_c ?? null} note={now?.cpu ? note(now.cpu.load_pct, now.cpu.clock_mhz) : ''} />
-      <Dial kind="gpu" temp={now?.fans?.gpu.temp_c ?? null} note={gpu ? note(gpu.load_pct, gpu.clock_mhz) : ''} asleep={now?.gpu?.state === 'asleep'} />
+      <Dial kind="gpu" temp={now?.fans?.gpu.temp_c ?? null} note={gpu ? note(gpu.load_pct, gpu.clock_mhz) : ''} rest={gpuRest(now?.gpu)} />
     </div>
   {:else}<div class="gap"></div>{/if}
   <TempChart history={live.history} {minutes} scale={wide} />

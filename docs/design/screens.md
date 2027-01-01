@@ -42,13 +42,17 @@ Later: working mode buttons (2), fan mode under the fans (2), Quick controls for
 airplane mode in place of Readings (4).
 
 ## Modes
-- Now: four cards with line art, one sentence, speed, noise and NVIDIA state. Display size and refresh rate.
-- Later (2): choose a mode, with a warning before Power Saving because it closes programs that use the NVIDIA GPU.
-  Refresh rate 60 / 144 Hz, matching the power source, blue light filter.
+- Now: four cards with line art, one sentence, speed, noise, NVIDIA state and a "Use this mode" button. The same
+  four buttons are on Home. Refresh rate 60 / 144 Hz and "Follow the charger". No mode is marked until one is
+  chosen, because the laptop does not report it. The accent follows the choice.
+- Power Saving turns the NVIDIA GPU off, with a warning first because that closes programs using it. While it is
+  off, GPU readings say "Off" and "Turn NVIDIA on" is offered here and on Home. Choosing another mode also turns
+  it on. Later: blue light filter.
 
 ## Cooling
 - Now: large temperature chart with a scale, the cooling model turning at the real speed, both fans.
-- Later (2): Automatic, Maximum, Custom; extra speed in Automatic. (5): fan curve editor. Nothing is sent until
+  Automatic, Maximum, Custom; the stored curve as a table. No extra speed: it has no effect on this laptop.
+- Later (5): fan curve editor. Nothing is sent until
   "Apply", and "Reset" is always there.
 
 ## Lighting

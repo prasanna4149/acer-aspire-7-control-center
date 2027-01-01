@@ -20,7 +20,8 @@ log from this laptop (28 Aug to 31 Dec 2026), and screenshots of the old app.
 The return value equals the command number when a call worked. [tested]
 
 **Tested from new code (31 Dec 2026, no admin):** integer reads 70/72/84, buffers 12 and 13, and the
-capability query (command 4, function 8). The only writes so far are keyboard zone colours and breathing.
+capability query (command 4, function 8). Writes tried so far: keyboard zone colours and breathing, and on 1 Jan 2027 power mode, fan mode, extra
+fan speed (no effect) and the NVIDIA switch.
 
 ## How to talk to the hardware
 
@@ -47,7 +48,7 @@ int ReadAppSettings / WriteAppSettings (int page, int offset, int len, ref byte 
 
 1. How to get key events without the vendor service: WMI as admin, or talk to `CLV0002` directly?
 2. Do the calls need admin rights?
-3. Fan mode names 5 and 8, and how the NVIDIA GPU is turned off in Power Saving.
+3. Fan mode names 5 and 8.
 4. Does writing the battery charge limit work as documented?
 5. Effect names for the values in [keyboard-backlight.md](keyboard-backlight.md), apart from breathing.
 6. Do the fan curve, key lock and charge limit writes work? None has been tried.

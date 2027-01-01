@@ -21,7 +21,7 @@
   import Rows from '../../lib/components/Rows.svelte';
   import TempCard from '../../lib/components/TempCard.svelte';
   import { PART_INFO } from '../../lib/components/pages';
-  import { gb } from '../../lib/format';
+  import { gb, gpuRest } from '../../lib/format';
   import type { System } from '../../lib/ipc';
   import { live } from '../../lib/stores/live.svelte';
   import { system as readSystem } from '../../lib/stores/system';
@@ -49,7 +49,7 @@
 
   const now = $derived(live.now);
   const gpu = $derived(now?.gpu?.state === 'awake' ? now.gpu : null);
-  const asleep = $derived(now?.gpu?.state === 'asleep' && strings.asleep);
+  const asleep = $derived(gpuRest(now?.gpu));
   const readings = $derived([
     [strings.memoryUsed, now?.memory && `${gb(now.memory.used_mb)} / ${gb(now.memory.total_mb)} GB`],
     [strings.gpuPower, asleep || (gpu && `${gpu.power_w.toFixed(1)} W`)],

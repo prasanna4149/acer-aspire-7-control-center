@@ -5,7 +5,7 @@
 | Sub | Data | Meaning | Confidence |
 |---|---|---|---|
 | 1 | 0 auto, 1 max, 5 Max-Q (not offered here), 6 custom, 8 other | Fan mode | 0/1/6 [log]; names [guess] from code |
-| 14 | 0-255 | Extra duty offset in Automatic | [code] |
+| 14 | 0-255 | Extra duty offset in Automatic. Accepted but **no effect here** (see below) | [tested] |
 | 22 | bit flags (4, 8, ...) | Wake-on-LAN settings | [guess] |
 | 24 | `(seconds << 8) \| 0xFF`, 0 = off | Keyboard light sleep timer | [log] 7935 = 30 s |
 | 25 | 0 quiet, 1 power saving, 2 performance, 3 entertainment (quiet plus also sends 0) | Power mode | all of 0-3 seen in the log |
@@ -27,6 +27,7 @@ It also sets the Windows power mode and panel refresh rate alongside sub 25. [lo
 | 8 | Capability block, see Feature detection below |
 | 3, 10, 12, 21, 24, 25, 30, 35, 39, 50, 62, 63 | Seen in the log, meaning not worked out |
 | 22 | Takes one byte; meaning unknown |
+| 34 | One byte: 0 before the NVIDIA GPU is switched off, 1 when it is switched on again, see [power-modes.md](power-modes.md) [log]. Not the same as command 121 sub 34 |
 
 Raw EC access (function 1, and commands 107/115/117) writes straight to the embedded controller.
 The new app should not use it.

@@ -28,6 +28,29 @@ pub fn sensors(block: &Block) -> Readings {
     Readings { cpu: fan(2, 16, 18), gpu: fan(4, 19, 21) }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct CurvePoint {
+    pub temp_c: u8,
+    pub duty_pct: u8,
+}
+
+/// Four points per fan, coolest first. See docs/hardware/sensors-and-fans.md.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct FanCurve {
+    pub cpu: [CurvePoint; 4],
+    pub gpu: [CurvePoint; 4],
+}
+
+pub fn fan_curve(block: &Block) -> FanCurve {
+    let points = |start: usize| {
+        std::array::from_fn(|i| CurvePoint {
+            temp_c: block[start + 2 * i],
+            duty_pct: percent(block[start + 2 * i + 1]),
+        })
+    };
+    FanCurve { cpu: points(16), gpu: points(24) }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Capabilities {
     /// The laptop can switch the NVIDIA GPU off (used by Power Saving).
@@ -65,9 +88,22 @@ mod tests {
 
     #[test]
     fn decodes_a_recorded_reading() {
-        let readings = sensors(&Mock.read(Read::Sensors).unwrap());
+        let readings = sensors(&Mock::default().read(Read::Sensors).unwrap());
         assert_eq!(readings.cpu, FanReading { temp_c: 55, fan_rpm: 2102, duty_pct: 28 });
         assert_eq!(readings.gpu, FanReading { temp_c: 46, fan_rpm: 2059, duty_pct: 28 });
+    }
+
+    #[test]
+    fn decodes_the_recorded_fan_curve() {
+        let curve = fan_curve(&Mock::default().read(Read::FanCurve).unwrap());
+        assert_eq!(
+            curve.cpu.map(|p| (p.temp_c, p.duty_pct)),
+            [(45, 28), (60, 50), (80, 66), (100, 100)]
+        );
+        assert_eq!(
+            curve.gpu.map(|p| (p.temp_c, p.duty_pct)),
+            [(45, 28), (60, 58), (80, 66), (99, 100)]
+        );
     }
 
     #[test]
@@ -82,9 +118,9 @@ mod tests {
 
     #[test]
     fn decodes_recorded_capabilities_and_charge_limit() {
-        let caps = capabilities(&Mock.query(Query::Capabilities).unwrap());
+        let caps = capabilities(&Mock::default().query(Query::Capabilities).unwrap());
         assert_eq!(caps, Capabilities { nvidia_off: true, gpu_switch: false });
-        assert_eq!(charge_stop_pct(&Mock.query(Query::ChargeLimit).unwrap()), Some(80));
+        assert_eq!(charge_stop_pct(&Mock::default().query(Query::ChargeLimit).unwrap()), Some(80));
         assert_eq!(charge_stop_pct(&[0; 256]), None);
     }
 }

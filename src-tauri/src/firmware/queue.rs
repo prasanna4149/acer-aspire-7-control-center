@@ -2,7 +2,7 @@
 
 use super::{
     Block, Error, Firmware,
-    commands::{Query, Read},
+    commands::{Query, Read, Write},
 };
 use std::{
     sync::mpsc::{Sender, channel},
@@ -15,6 +15,7 @@ const TIME_LIMIT: Duration = Duration::from_secs(5);
 enum Request {
     Read(Read),
     Query(Query),
+    Write(Write),
 }
 
 pub struct Queue {
@@ -32,6 +33,7 @@ impl Queue {
                 let result = match (&firmware, request) {
                     (Ok(f), Request::Read(command)) => f.read(command),
                     (Ok(f), Request::Query(function)) => f.query(function),
+                    (Ok(f), Request::Write(command)) => f.write(command).map(|()| [0; 256]),
                     (Err(e), _) => Err(e.clone()),
                 };
                 // The caller may have given up already.
@@ -49,6 +51,10 @@ impl Queue {
         self.ask(Request::Query(function))
     }
 
+    pub fn write(&self, command: Write) -> Result<(), Error> {
+        self.ask(Request::Write(command)).map(drop)
+    }
+
     fn ask(&self, request: Request) -> Result<Block, Error> {
         let (reply, answer) = channel();
         self.jobs.send((request, reply)).map_err(|_| Error::Timeout)?;
@@ -59,6 +65,7 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::firmware::{commands::FanMode, mock::Mock};
 
     struct Slow;
     impl Firmware for Slow {
@@ -69,6 +76,9 @@ mod tests {
         fn query(&self, _: Query) -> Result<Block, Error> {
             Ok([7; 256])
         }
+        fn write(&self, _: Write) -> Result<(), Error> {
+            Ok(())
+        }
     }
 
     #[test]
@@ -78,6 +88,18 @@ mod tests {
         assert_eq!(queue.read(Read::Sensors), Err(Error::Timeout));
         queue.time_limit = Duration::from_secs(5);
         assert_eq!(queue.query(Query::Capabilities), Ok([7; 256]));
+    }
+
+    #[test]
+    fn writes_reach_the_firmware_in_order() {
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let queue = Queue::start(|| Ok(mock));
+        let sent = [Write::Fan(FanMode::Maximum), Write::Fan(FanMode::Automatic)];
+        for command in sent {
+            queue.write(command).unwrap();
+        }
+        assert_eq!(*written.lock().unwrap(), sent);
     }
 
     #[test]

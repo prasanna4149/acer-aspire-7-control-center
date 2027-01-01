@@ -4,5 +4,6 @@ One file per build phase. Plan and progress: [docs/product/phases.md](docs/produ
 
 | Phase | Date | Changes |
 |---|---|---|
+| 2 Control | 1 January 2027 | [phase-2-control.md](docs/changelog/phase-2-control.md) |
 | 1 See | 31 December 2026 | [phase-1-see.md](docs/changelog/phase-1-see.md) |
 | 0 Setup | 31 December 2026 | [phase-0-setup.md](docs/changelog/phase-0-setup.md) |
