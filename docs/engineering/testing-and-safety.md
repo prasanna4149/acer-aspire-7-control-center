@@ -50,6 +50,7 @@ the editor, profiles, rules and imported files alike. `src/lib/curve.ts` has the
 | Battery charge limit (function 31) | yes, 1 Jan 2027 |
 | Fn lock, Win key lock, Win/Fn swap (function 25) | yes, 1 Jan 2027 |
 | Camera off and on (command 34) | yes, 1 Jan 2027 |
+| Ask for key reports (command 70) | yes, 1 Jan 2027; not yet at a start with the new version |
 | Touchpad shortcut and airplane mode (not firmware) | yes, 1 Jan 2027 |
 | Old app blocked from starting (not firmware) | set 1 Jan 2027; not yet checked after a restart |
 

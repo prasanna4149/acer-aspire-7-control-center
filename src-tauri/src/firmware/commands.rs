@@ -88,6 +88,8 @@ pub const FUNCTION: i32 = 4;
 pub const CAMERA: i32 = 34;
 /// The number of the fan curve command.
 pub const CURVE: i32 = 14;
+/// The number that switches the key reports on. See docs/hardware/keys-and-events.md.
+pub const REPORT_KEYS: i32 = 70;
 
 /// Everything the app can change in the firmware.
 #[derive(Clone, Copy, Debug, PartialEq)]

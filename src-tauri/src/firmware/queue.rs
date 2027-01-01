@@ -11,11 +11,13 @@ use std::{
 };
 
 const TIME_LIMIT: Duration = Duration::from_secs(5);
+const KEY_TRIES: u8 = 5;
 
 enum Request {
     Read(Read),
     Query(Query),
     Write(Write),
+    ReportKeys,
 }
 
 pub struct Queue {
@@ -34,6 +36,7 @@ impl Queue {
                     (Ok(f), Request::Read(command)) => f.read(command),
                     (Ok(f), Request::Query(function)) => f.query(function),
                     (Ok(f), Request::Write(command)) => f.write(command).map(|()| [0; 256]),
+                    (Ok(f), Request::ReportKeys) => f.report_keys().map(|()| [0; 256]),
                     (Err(e), _) => Err(e.clone()),
                 };
                 // The caller may have given up already.
@@ -53,6 +56,17 @@ impl Queue {
 
     pub fn write(&self, command: Write) -> Result<(), Error> {
         self.ask(Request::Write(command)).map(drop)
+    }
+
+    /// Tried a few times, because right after a start the firmware may not be ready.
+    pub fn report_keys(&self, pause: Duration) -> Result<(), Error> {
+        for _ in 1..KEY_TRIES {
+            if self.ask(Request::ReportKeys).is_ok() {
+                return Ok(());
+            }
+            thread::sleep(pause);
+        }
+        self.ask(Request::ReportKeys).map(drop)
     }
 
     fn ask(&self, request: Request) -> Result<Block, Error> {
@@ -79,6 +93,9 @@ mod tests {
         fn write(&self, _: Write) -> Result<(), Error> {
             Ok(())
         }
+        fn report_keys(&self) -> Result<(), Error> {
+            Ok(())
+        }
     }
 
     #[test]
@@ -100,6 +117,18 @@ mod tests {
             queue.write(command).unwrap();
         }
         assert_eq!(*written.lock().unwrap(), sent);
+    }
+
+    #[test]
+    fn asking_for_the_keys_is_tried_five_times() {
+        let try_after = |failures: u8| {
+            let mut mock = Mock::default();
+            mock.keys_fail = failures.into();
+            Queue::start(|| Ok(mock)).report_keys(Duration::ZERO)
+        };
+        assert_eq!(try_after(0), Ok(()));
+        assert_eq!(try_after(4), Ok(()));
+        assert!(try_after(5).is_err());
     }
 
     #[test]

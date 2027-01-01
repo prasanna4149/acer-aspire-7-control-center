@@ -37,4 +37,6 @@ pub trait Firmware {
     fn read(&self, command: Read) -> Result<Block, Error>;
     fn query(&self, function: Query) -> Result<Block, Error>;
     fn write(&self, command: Write) -> Result<(), Error>;
+    /// Asks the laptop to report its Fn and lock keys. It forgets this when it is switched off.
+    fn report_keys(&self) -> Result<(), Error>;
 }

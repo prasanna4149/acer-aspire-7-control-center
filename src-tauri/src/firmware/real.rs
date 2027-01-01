@@ -2,7 +2,7 @@
 
 use super::{
     Block, Error, Firmware,
-    commands::{CAMERA, CURVE, FUNCTION, LIGHT, Query, Read, SETTING, Write},
+    commands::{CAMERA, CURVE, FUNCTION, LIGHT, Query, REPORT_KEYS, Read, SETTING, Write},
 };
 use libloading::Library;
 use std::path::PathBuf;
@@ -16,11 +16,13 @@ const ROOM: usize = 4096;
 /// What the fan curve command returns when it worked, seen in the log of the old app.
 const CURVE_ANSWER: i32 = 20;
 
+type GetInteger = unsafe extern "system" fn(i32, *mut i32) -> i32;
 type GetBuffer = unsafe extern "system" fn(i32, *mut u8) -> i32;
 type SetData = unsafe extern "system" fn(i32, *const u8, i32) -> i32;
 type SetEx = unsafe extern "system" fn(i32, *const u8, i32, *mut u8) -> i32;
 
 pub struct Real {
+    get_integer: GetInteger,
     get_buffer: GetBuffer,
     set_data: SetData,
     set_ex: SetEx,
@@ -35,10 +37,12 @@ impl Real {
         // SAFETY: full path to the known vendor DLL, and the signatures match docs/hardware/README.md.
         unsafe {
             let library = Library::new(path).map_err(fail)?;
+            let get_integer =
+                *library.get::<GetInteger>(b"GetDCHU_Data_Integer\0").map_err(fail)?;
             let get_buffer = *library.get::<GetBuffer>(b"GetDCHU_Data_Buffer\0").map_err(fail)?;
             let set_data = *library.get::<SetData>(b"SetDCHU_Data\0").map_err(fail)?;
             let set_ex = *library.get::<SetEx>(b"SetDCHU_DataEx\0").map_err(fail)?;
-            Ok(Self { get_buffer, set_data, set_ex, _library: library })
+            Ok(Self { get_integer, get_buffer, set_data, set_ex, _library: library })
         }
     }
 }
@@ -81,6 +85,14 @@ impl Firmware for Real {
         };
         accept(number, code, &out).map(drop)
     }
+
+    fn report_keys(&self) -> Result<(), Error> {
+        let mut out = [0; ROOM / 4];
+        // SAFETY: the DLL writes one number; the buffer has room to spare.
+        let code = unsafe { (self.get_integer)(REPORT_KEYS, out.as_mut_ptr()) };
+        // This one answers with its data, 8448 here, and with a negative number when it failed.
+        if code < 0 { Err(Error::Rejected { command: REPORT_KEYS, code }) } else { Ok(()) }
+    }
 }
 
 /// The DLL returns the command number when it worked.
@@ -101,5 +113,17 @@ fn dll_path() -> Result<PathBuf, Error> {
         Ok(path)
     } else {
         Err(Error::Library(format!("{DLL} is not next to the app, install it again")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Needs `InsydeDCHU.dll` next to the test program.
+    #[test]
+    #[ignore = "needs the laptop"]
+    fn real_laptop_reports_keys() {
+        assert_eq!(Real::load().unwrap().report_keys(), Ok(()));
     }
 }

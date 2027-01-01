@@ -21,6 +21,8 @@ const MODE_PAUSE: Duration = Duration::from_millis(600);
 const TOUCHPAD_PAUSE: Duration = Duration::from_millis(200);
 /// The firmware needs a moment after waking.
 const WAKE_PAUSE: Duration = Duration::from_secs(3);
+/// Between tries to switch the key reports on, as in the old app.
+const KEYS_PAUSE: Duration = Duration::from_secs(2);
 
 /// Codes the vendor service reports. See docs/hardware/keys-and-events.md.
 mod key {
@@ -101,12 +103,24 @@ impl Actions {
     fn handle(&mut self, event: Event) {
         match event {
             Event::Key(code) => self.key(code),
-            Event::Start => self.reapply(Why::Start),
+            Event::Start => {
+                self.report_keys();
+                self.reapply(Why::Start);
+            }
             Event::Woke => {
                 thread::sleep(WAKE_PAUSE);
+                self.report_keys();
                 self.reapply(Why::Woke);
             }
             Event::Charger => self.reapply(Why::Charger),
+        }
+    }
+
+    /// Without this the laptop reports no Fn or lock key after it was switched on.
+    fn report_keys(&self) {
+        let control = self.app.state::<Control>();
+        if let Err(error) = control.firmware.report_keys(KEYS_PAUSE) {
+            panes::popup(&self.app, Popup::Failed { text: format!("Fn keys: {error}") });
         }
     }
 

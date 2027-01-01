@@ -102,7 +102,10 @@ Measured on the release build, 1 Jan 2027: tray 5.9 MB private working set and 0
 window open 165 MB and 0.8% CPU (budget 200 MB); window usable in 1.0 s on sample data (budget 1 s); installer
 2.3 MiB (budget 15 MB).
 
-Still open before the phase is done: a sign-in or restart with the old app switched off, and the week of trial.
+The first restarts with the old app switched off failed: the Fn keys did nothing. Two causes, repaired in 0.2.1 (an update switched
+"Start with Windows" off) and 0.2.2 (the laptop was never asked to report its keys).
+
+Still open before the phase is done: a restart with 0.2.2 and the old app switched off, and the week of trial.
 
 ## Phase 5: Fan curve and profiles
 Done when: the safety limits are tested.
