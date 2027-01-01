@@ -22,8 +22,8 @@ const CHARGING: u32 = 4;
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Battery {
     level_pct: u8,
-    plugged_in: bool,
-    charging: bool,
+    pub plugged_in: bool,
+    pub charging: bool,
     stored_mwh: Option<u32>,
     full_mwh: Option<u32>,
     design_mwh: Option<u32>,

@@ -18,6 +18,7 @@
   import { Pose } from '../../lib/art/pose.svelte';
   import Rotor from '../../lib/art/Rotor.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import QuickControls from '../../lib/components/QuickControls.svelte';
   import Rows from '../../lib/components/Rows.svelte';
   import TempCard from '../../lib/components/TempCard.svelte';
   import { PART_INFO } from '../../lib/components/pages';
@@ -116,6 +117,7 @@
           {#snippet aside()}<button class="icon-btn more" aria-label={strings.openPage(strings.titles.cooling)} title={strings.openPage(strings.titles.cooling)} onclick={() => view.open('cooling')}><ArrowUpRight size={17} /></button>{/snippet}
           <div class="fans"><Rotor kind="cpu" fan={now?.fans?.cpu ?? null} /><Rotor kind="gpu" fan={now?.fans?.gpu ?? null} /></div>
         </Card>
+        <QuickControls />
         <Card title={strings.readings} Icon={List}><Rows rows={readings} /></Card>
       {/if}
     </aside>

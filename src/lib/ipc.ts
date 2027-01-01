@@ -66,6 +66,17 @@ export interface Live {
   capabilities: { nvidia_off: boolean; gpu_switch: boolean; breathing: boolean } | null;
   old_app_running: boolean;
   refresh_hz: number | null;
+  /** The modes sent since the app started. */
+  power_mode: PowerMode | null;
+  fan_mode: FanMode | null;
+  key_locks: { fn_lock: boolean; win_lock: boolean; swap: boolean } | null;
+  touchpad: boolean | null;
+  camera: boolean | null;
+  airplane: boolean | null;
+  /** False when the Fn keys cannot be watched. */
+  keys_ok: boolean;
+  old_app_blocked: boolean;
+  autostart: boolean;
   /** True when the fan readings are recorded, not read from the laptop. */
   sample: boolean;
 }
@@ -104,7 +115,25 @@ export interface Config {
   theme: 'dark' | 'light' | 'windows' | null;
   match_charger: boolean;
   light: Light;
+  keep_in_tray: boolean;
+  restore_after_sleep: boolean;
+  notify_mode: boolean;
+  notify_locks: boolean;
+  warn_heat: boolean;
+  welcome_seen: boolean;
 }
+
+export type KeyLock = 'fn_lock' | 'win_lock' | 'swap';
+export type Option = 'keep_in_tray' | 'restore_after_sleep' | 'notify_mode' | 'notify_locks' | 'warn_heat' | 'welcome_seen';
+
+export type Popup =
+  | { kind: 'mode'; mode: PowerMode }
+  | { kind: 'open_app' }
+  | { kind: 'light'; level: number }
+  | { kind: 'caps' | 'num' | 'scroll' | 'touchpad' | 'camera' | 'fn_lock' | 'airplane' | 'charging'; on: boolean }
+  | { kind: 'fan'; mode: FanMode }
+  | { kind: 'hot'; temp_c: number }
+  | { kind: 'failed'; text: string };
 
 export const getLive = () => invoke<Live>('get_live');
 export const getSystem = () => invoke<System>('get_system');
@@ -124,3 +153,16 @@ export const setLightSleep = (seconds: number) => invoke<void>('set_light_sleep'
 export const setLightRestore = (on: boolean) => invoke<void>('set_light_restore', { on });
 /** `[start, stop]`, or null to charge to 100%. Answers with what the laptop then reports. */
 export const setChargeLimit = (limit: [number, number] | null) => invoke<ChargeLimit>('set_charge_limit', { limit });
+export const setKeyLock = (lock: KeyLock, on: boolean) => invoke<void>('set_key_lock', { lock, on });
+export const setTouchpad = (on: boolean) => invoke<void>('set_touchpad', { on });
+export const setCamera = (on: boolean) => invoke<void>('set_camera', { on });
+export const setAirplane = (on: boolean) => invoke<void>('set_airplane', { on });
+export const setOption = (option: Option, on: boolean) => invoke<void>('set_option', { option, on });
+export const setAutostart = (on: boolean) => invoke<void>('set_autostart', { on });
+export const setOldApp = (off: boolean) => invoke<void>('set_old_app', { off });
+/** Answers with the file it wrote. */
+export const exportSettings = () => invoke<string>('export_settings');
+export const importSettings = (text: string) => invoke<void>('import_settings', { text });
+export const openLogs = () => invoke<void>('open_logs');
+export const getPopup = () => invoke<Popup | null>('get_popup');
+export const showMain = () => invoke<void>('show_main');

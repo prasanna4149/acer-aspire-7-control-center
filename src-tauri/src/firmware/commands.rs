@@ -17,6 +17,8 @@ pub enum Read {
 pub enum Query {
     /// What the laptop supports. See docs/hardware/commands.md, feature detection.
     Capabilities = 8,
+    /// Fn lock, Windows key lock and the Win/Fn swap. See docs/hardware/keys-and-events.md.
+    KeyLocks = 24,
     /// Battery charge limit. See docs/hardware/battery-charging.md.
     ChargeLimit = 30,
 }
@@ -81,6 +83,8 @@ pub const SETTING: i32 = 121;
 pub const LIGHT: i32 = 103;
 /// The number of the embedded controller functions, `SetDCHU_DataEx`.
 pub const FUNCTION: i32 = 4;
+/// The number of the camera command.
+pub const CAMERA: i32 = 34;
 
 /// Everything the app can change in the firmware.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,6 +104,10 @@ pub enum Write {
     LightSleep(Option<u16>),
     /// Keeps the colour from power-on, before Windows starts.
     BootColour(bool),
+    /// The five key lock bytes, all of them, as read and with one changed. Function 25 of command 4.
+    KeyLocks([u8; 5]),
+    /// The built-in camera on or off.
+    Camera(bool),
     /// Start and stop in percent. Function 31 of command 4.
     ChargeLimit {
         on: bool,
@@ -113,8 +121,11 @@ impl Write {
     ///
     /// Commands 103 and 121 take 32 bits, little-endian: the value, with the sub-command in the top byte.
     /// Command 4 takes the function number, then the value.
-    pub fn encode(self) -> (i32, [u8; 4]) {
-        match self {
+    /// Only the key locks need more than four bytes.
+    pub fn encode(self) -> (i32, [u8; 6]) {
+        let (number, [a, b, c, d]) = match self {
+            Self::KeyLocks([a, b, c, d, e]) => return (FUNCTION, [25, a, b, c, d, e]),
+            Self::Camera(on) => (CAMERA, [u8::from(on), 0, 0, 0]),
             Self::Power(mode) => (SETTING, [mode as u8, 0, 0, 25]),
             Self::Fan(mode) => (SETTING, [mode as u8, 0, 0, 1]),
             Self::NvidiaPower(on) => (FUNCTION, [34, u8::from(on), 0, 0]),
@@ -136,7 +147,8 @@ impl Write {
             }
             Self::BootColour(on) => (SETTING, [u8::from(on), 0, 0, 30]),
             Self::ChargeLimit { on, start, stop } => (FUNCTION, [31, u8::from(on), start, stop]),
-        }
+        };
+        (number, [a, b, c, d, 0, 0])
     }
 }
 
@@ -156,36 +168,44 @@ mod tests {
 
     #[test]
     fn writes_encode_to_the_documented_bytes() {
-        assert_eq!(Write::NvidiaPower(false).encode(), (4, [34, 0, 0, 0]));
-        assert_eq!(Write::NvidiaPower(true).encode(), (4, [34, 1, 0, 0]));
-        assert_eq!(Write::Power(PowerMode::Quiet).encode(), (121, [0, 0, 0, 25]));
-        assert_eq!(Write::Power(PowerMode::PowerSaving).encode(), (121, [1, 0, 0, 25]));
-        assert_eq!(Write::Power(PowerMode::Performance).encode(), (121, [2, 0, 0, 25]));
-        assert_eq!(Write::Power(PowerMode::Entertainment).encode(), (121, [3, 0, 0, 25]));
-        assert_eq!(Write::Fan(FanMode::Automatic).encode(), (121, [0, 0, 0, 1]));
-        assert_eq!(Write::Fan(FanMode::Maximum).encode(), (121, [1, 0, 0, 1]));
-        assert_eq!(Write::Fan(FanMode::Custom).encode(), (121, [6, 0, 0, 1]));
+        assert_eq!(Write::NvidiaPower(false).encode(), (4, [34, 0, 0, 0, 0, 0]));
+        assert_eq!(Write::NvidiaPower(true).encode(), (4, [34, 1, 0, 0, 0, 0]));
+        assert_eq!(Write::Power(PowerMode::Quiet).encode(), (121, [0, 0, 0, 25, 0, 0]));
+        assert_eq!(Write::Power(PowerMode::PowerSaving).encode(), (121, [1, 0, 0, 25, 0, 0]));
+        assert_eq!(Write::Power(PowerMode::Performance).encode(), (121, [2, 0, 0, 25, 0, 0]));
+        assert_eq!(Write::Power(PowerMode::Entertainment).encode(), (121, [3, 0, 0, 25, 0, 0]));
+        assert_eq!(Write::Fan(FanMode::Automatic).encode(), (121, [0, 0, 0, 1, 0, 0]));
+        assert_eq!(Write::Fan(FanMode::Maximum).encode(), (121, [1, 0, 0, 1, 0, 0]));
+        assert_eq!(Write::Fan(FanMode::Custom).encode(), (121, [6, 0, 0, 1, 0, 0]));
     }
 
     #[test]
     fn light_and_charge_writes_encode_to_the_documented_bytes() {
         // Blue (0, 0, 200) is the value 6553600 = 0x640000.
-        assert_eq!(Write::Colour(Zone::Left, [0, 0, 200]).encode(), (103, [0, 0, 100, 240]));
-        assert_eq!(Write::Colour(Zone::Middle, [255, 120, 60]).encode(), (103, [60, 127, 30, 241]));
-        assert_eq!(Write::Colour(Zone::Right, [0, 255, 127]).encode(), (103, [127, 0, 35, 242]));
-        assert_eq!(Write::Backlight(true).encode(), (103, [0x01, 0xb0, 0x07, 224]));
-        assert_eq!(Write::Backlight(false).encode(), (103, [7, 0, 0, 224]));
+        assert_eq!(Write::Colour(Zone::Left, [0, 0, 200]).encode(), (103, [0, 0, 100, 240, 0, 0]));
+        assert_eq!(
+            Write::Colour(Zone::Middle, [255, 120, 60]).encode(),
+            (103, [60, 127, 30, 241, 0, 0])
+        );
+        assert_eq!(
+            Write::Colour(Zone::Right, [0, 255, 127]).encode(),
+            (103, [127, 0, 35, 242, 0, 0])
+        );
+        assert_eq!(Write::Backlight(true).encode(), (103, [0x01, 0xb0, 0x07, 224, 0, 0]));
+        assert_eq!(Write::Backlight(false).encode(), (103, [7, 0, 0, 224, 0, 0]));
         let levels = [(0, 0), (1, 47), (2, 95), (3, 143), (4, 191)];
         for (level, value) in levels {
             let write = Write::Brightness(Brightness::try_from(level).unwrap());
-            assert_eq!(write.encode(), (103, [value, 0, 0, 244]));
+            assert_eq!(write.encode(), (103, [value, 0, 0, 244, 0, 0]));
         }
         assert!(Brightness::try_from(5).is_err());
-        assert_eq!(Write::Breathing(true).encode(), (4, [63, 1, 0, 0]));
-        assert_eq!(Write::LightSleep(None).encode(), (121, [0, 0, 0, 24]));
-        assert_eq!(Write::LightSleep(Some(300)).encode(), (121, [0xff, 0x2c, 0x01, 24]));
-        assert_eq!(Write::BootColour(true).encode(), (121, [1, 0, 0, 30]));
+        assert_eq!(Write::Breathing(true).encode(), (4, [63, 1, 0, 0, 0, 0]));
+        assert_eq!(Write::LightSleep(None).encode(), (121, [0, 0, 0, 24, 0, 0]));
+        assert_eq!(Write::LightSleep(Some(300)).encode(), (121, [0xff, 0x2c, 0x01, 24, 0, 0]));
+        assert_eq!(Write::BootColour(true).encode(), (121, [1, 0, 0, 30, 0, 0]));
         let limit = Write::ChargeLimit { on: true, start: 70, stop: 80 };
-        assert_eq!(limit.encode(), (4, [31, 1, 70, 80]));
+        assert_eq!(limit.encode(), (4, [31, 1, 70, 80, 0, 0]));
+        assert_eq!(Write::KeyLocks([1, 1, 2, 0, 0]).encode(), (4, [25, 1, 1, 2, 0, 0]));
+        assert_eq!(Write::Camera(false).encode(), (34, [0, 0, 0, 0, 0, 0]));
     }
 }

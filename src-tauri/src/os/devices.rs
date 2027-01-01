@@ -20,6 +20,7 @@ use windows::{
 };
 
 const DISPLAY_CLASS: &str = "{4d36e968-e325-11ce-bfc1-08002be10318}";
+const CAMERA_CLASS: &str = "{ca3e7ab9-b4c3-4ae6-8251-579ef933890f}";
 const NVIDIA: &str = "PCI\\VEN_10DE";
 /// `DEVICE_POWER_STATE`: D0, fully on.
 const POWER_ON: u32 = 1;
@@ -64,6 +65,11 @@ pub fn nvidia_platform() -> Option<String> {
     ids("ACPI", CM_GETIDLIST_FILTER_ENUMERATOR)
         .into_iter()
         .find(|id| id.starts_with("ACPI\\NVDA0820\\"))
+}
+
+/// A camera on the laptop's own USB bus that Windows sees now.
+pub fn has_camera() -> bool {
+    ids(CAMERA_CLASS, CM_GETIDLIST_FILTER_CLASS).iter().any(|id| id.starts_with("USB\\"))
 }
 
 fn display_ids() -> Vec<String> {

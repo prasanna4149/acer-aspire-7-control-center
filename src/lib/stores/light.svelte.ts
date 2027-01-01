@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import * as ipc from '../ipc';
 import { NEUTRAL_LOOK } from '../art/models/look';
 import type { Look } from '../art/models/textures';
@@ -51,10 +52,14 @@ class LightStore {
   });
 
   start(): void {
-    ipc.getConfig().then(
-      (config) => (this.now = config.light),
-      () => undefined,
-    );
+    const read = () =>
+      ipc.getConfig().then(
+        (config) => (this.now = config.light),
+        () => undefined,
+      );
+    void read();
+    // A key or an import changed it.
+    void listen('config:changed', read);
   }
 
   /** `custom` with no zones sends the own colours again. */

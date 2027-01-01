@@ -2,7 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 3 is done, phase 4 is next**
+**Now: phase 4 is in progress**
 
 | Phase | State |
 |---|---|
@@ -10,7 +10,7 @@ Progress of the build. The order and the goal of each phase are in [roadmap.md](
 | 1 See | done, 31 Dec 2026 |
 | 2 Control | done, 1 Jan 2027 |
 | 3 Light and battery | done, 1 Jan 2027 |
-| 4 Everyday | not started |
+| 4 Everyday | in progress |
 | 5 Fan curve and profiles | not started |
 | 6 Devices | not started |
 
@@ -82,16 +82,26 @@ Done when: colours, brightness, sleep and charge limit work.
 ## Phase 4: Everyday
 Done when: the old app can stay closed for a week.
 
-- [ ] Tray icon and flyout
-- [ ] Popups for mode, light, Caps Lock, Num Lock, touchpad, camera, airplane mode
-- [ ] Fn key events
-- [ ] Fn lock, Windows key lock, Win and Fn swap
-- [ ] Touchpad and camera switches, with the small admin helper
-- [ ] Start with Windows
-- [ ] Settings applied again after start, sleep and charger change
-- [ ] Rest of the Settings page (theme is done), import and export
-- [ ] Quick controls on Home
-- [ ] Memory and CPU use measured against the budgets
+Built on branch `phase-4-everyday`. Tried on the laptop on 1 Jan 2027: the tray panel, Fn keys, key locks,
+touchpad, camera and airplane mode switches, and settings after sleep and a charger change. The old app is
+switched off since then; the week of trial starts there.
+
+- [x] Tray icon and flyout
+- [x] Popups for mode, light, Caps Lock, Num Lock, touchpad, camera, airplane mode
+- [x] Fn key events
+- [x] Fn lock, Windows key lock, Win and Fn swap
+- [x] Touchpad and camera switches (no admin helper was needed)
+- [x] Start with Windows (the switch is tested; not yet tried with a sign-in)
+- [x] Settings applied again after start, sleep and charger change
+- [x] Rest of the Settings page (theme is done), import and export
+- [x] Quick controls on Home
+- [x] Memory and CPU use measured against the budgets
+
+Measured on the release build, 1 Jan 2027: tray 5.9 MB private working set and 0.013% CPU (budget 40 MB, 0.5%);
+window open 165 MB and 0.8% CPU (budget 200 MB); window usable in 1.0 s on sample data (budget 1 s); installer
+2.3 MiB (budget 15 MB).
+
+Still open before the phase is done: a sign-in or restart with the old app switched off, and the week of trial.
 
 ## Phase 5: Fan curve and profiles
 Done when: the safety limits are tested.

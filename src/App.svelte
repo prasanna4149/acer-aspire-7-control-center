@@ -4,9 +4,11 @@
   import Palette from './lib/components/Palette.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import TitleBar from './lib/components/TitleBar.svelte';
+  import Welcome from './lib/components/Welcome.svelte';
   import { controls } from './lib/stores/controls.svelte';
   import { light } from './lib/stores/light.svelte';
   import { live } from './lib/stores/live.svelte';
+  import { settings } from './lib/stores/settings.svelte';
   import { theme } from './lib/stores/theme.svelte';
   import { view } from './lib/stores/view.svelte';
   import { strings } from './lib/strings';
@@ -35,6 +37,7 @@
   live.start();
   controls.start();
   light.start();
+  settings.start();
   view.focused = document.hasFocus();
   $effect(() => {
     document.documentElement.toggleAttribute('data-idle', !view.focused);
@@ -64,6 +67,7 @@
 </div>
 <Palette bind:this={palette} />
 <ConfirmGpuOff />
+<Welcome />
 
 <style>
   .body { display: grid; grid-template-columns: auto minmax(0, 1fr); height: calc(100% - var(--cap)); }

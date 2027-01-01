@@ -4,7 +4,7 @@
  Svelte UI (main window, tray flyout, popup)
         |  Tauri commands (requests)      ^  Tauri events (live data)
         v                                 |
- app service: state, profiles, rules, safety checks
+ ipc.rs and actions.rs: what buttons, keys, waking and the charger do
         |
    +----+--------------+----------------+----------------+
  firmware            gpu            os                 devices
@@ -28,11 +28,14 @@ src-tauri/src/
   firmware/             DLL loading, commands, decoding, mock
   gpu.rs                NVIDIA readings, without keeping the chip awake
   os/                   Windows: processor, memory, drives, battery; sets the power mode and refresh rate
-  live.rs               reads everything once a second and sends it to the window
-  devices/              external mouse and keyboard (phase 6)
-  events/               Fn key events
-  service/              state, profiles, automation, safety
+  live.rs               reads everything once a second and sends it to the windows
   ipc.rs                the only file the UI talks to
+  actions.rs            one thread for keys, start, waking and the charger
+  panes.rs              makes and removes the three windows
+  tray.rs               the icon next to the clock
+  heat.rs               the 90 °C warning rule
+  config.rs             saved settings and reading a backup
+src/flyout/, src/popup/ the two small windows, each with its own page
 ```
 Tests sit next to the code they test. Recorded readings are in `src-tauri/src/firmware/mock.rs`.
 
@@ -52,7 +55,7 @@ Tests sit next to the code they test. Recorded readings are in `src-tauri/src/fi
 |---|---|---|
 | Window open | every 1 s | every 2 s while the GPU is awake; after 5 idle readings, a 30 s rest so it can sleep |
 | Window minimised | off | off |
-| Tray only | off, or every 5 s if an alert or rule needs it | off |
+| Tray only | every 5 s, only if the 90 °C warning is on | off |
 
 Reading NVML can keep the GPU awake, so the app checks the device power state first. That check does not
 wake it.
@@ -62,22 +65,31 @@ wake it.
 |---|---|
 | Main | created on open, destroyed on close |
 | Tray flyout | created on tray click, destroyed on blur |
-| Popup (mode, Caps Lock) | created on first event, hidden after 1.5 s, destroyed after 60 s unused |
+| Popup (mode, Caps Lock) | created on first event, never takes focus or clicks, hidden after 1.5 s, destroyed after 60 s unused |
+
+The flyout loses focus for a moment while focus moves into its page, so it looks again after 150 ms before it
+closes. A window is never made from a window event or a plain command: that locks up Windows. A second start of
+the app only opens the window of the first. `--tray` starts it without a window.
 
 ## Events
 Subscribe to the `OutLog` event log (source `PowerBIOSServer_Out`) and handle `Arg001^<code>`.
-See [keys and events](../hardware/keys-and-events.md). This needs the vendor service `CCDCHUService`.
+See [keys and events](../hardware/keys-and-events.md). This needs the vendor service `CCDCHUService`. Keys are
+ignored while the old app runs. A key never asks for admin rights.
 
 ## Start, sleep and power source
-At start, after resume and after a charger change: apply the active profile again (power mode, fan mode,
-keyboard light, refresh rate).
+At start, about 3 s after waking and after a charger change, the saved power mode, fan mode and keyboard light
+are sent again. Only things that were chosen are sent, and nothing while the old app runs. Key locks and the
+charge limit are read at start and after waking, and sent only if they differ. The refresh rate follows
+"Follow the charger".
 
 ## Permissions
 Run as a normal user. Sensor reads, keyboard writes and the mode writes work without admin. Switching the
 NVIDIA GPU needs it: the app starts itself again as `--nvidia off|on`, Windows asks, and that copy does only
 the switch (`os/nvidia_power.rs`). It leaves `ok` or the error in `%APPDATA%\ControlCenter\nvidia.log`. The
 install folder is writable by the user, so another program could swap the file before the prompt. Acceptable for
-a personal build, not for a published one. Touchpad and camera switches (phase 4) will need the same.
+a personal build, not for a published one.
+Switching the old app off or on needs it too (`--old-app off|on`, shared code in `os/elevate.rs`). The touchpad
+and camera switches do not. "Start with Windows" is one `HKCU\...\Run` value.
 
 ## Vendor files
 The build copies `InsydeDCHU.dll` from `vendor/` next to the program, and into the installer. So the
@@ -85,10 +97,11 @@ installer is for your own use too: do not publish it.
 
 ## Living with the old app
 `FnKey.exe` re-applies its own settings. If it is running, say on the pages with controls that it may change
-them back.
+them back. "Old Control Center off" denies running `AddFn.exe`, the file that starts it, and closes `FnKey.exe`
+if it still appears. Every vendor file stays in place and the vendor service keeps running.
 
 ## Data
 `%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`
 field; profiles later). With `CC_MOCK=1` it is `config-sample.json`, so nothing chosen there reaches the laptop.
 The keyboard light in it is sent again when the app opens, unless that is switched off or the old app runs.
- Planned: `logs\` (rotated, no personal data).
+Settings can be exported to the Downloads folder and imported again; a bad file changes nothing.

@@ -37,6 +37,10 @@ int SetDCHU_DataEx      (int cmd, byte[] in, int len /*256*/, ref byte out256); 
 int ReadAppSettings / WriteAppSettings (int page, int offset, int len, ref byte buf);
 ```
 
+**The reply is 257 bytes, not 256.** Every read and query writes one byte past a 256-byte buffer (measured
+on 1 Jan 2027 with reads 12 and 13 and queries 8, 24 and 30). Give the DLL a larger buffer: with 256 the new
+app crashed at about one start in eight.
+
 - 32-bit write with a sub-command: 4 bytes little-endian, **byte 3 = sub-command**. So `value | (sub << 24)`.
 - The old app runs one call at a time (lock) with a 5 s timeout. Do the same.
 - Copies of the DLL differ. Only some export `SetDCHU_DataEx`; the one in `../../vendor/` does.
@@ -51,4 +55,4 @@ int ReadAppSettings / WriteAppSettings (int page, int offset, int len, ref byte 
 3. Fan mode names 5 and 8.
 4. ~~Does writing the battery charge limit work as documented?~~ Yes, with function 31 (1 Jan 2027).
 5. Effect names for the values in [keyboard-backlight.md](keyboard-backlight.md), apart from breathing.
-6. Do the fan curve and key lock writes work? Neither has been tried.
+6. Does the fan curve write work? It has not been tried. Fn lock, Windows key lock and Win/Fn swap work (1 Jan 2027).

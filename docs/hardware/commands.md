@@ -19,6 +19,11 @@
 The old app sends extra flags on sub 25 in some cases (`0x40`, `0x80`). [code]
 It also sets the Windows power mode and panel refresh rate alongside sub 25. [log]
 
+## Command `34`: camera (write)
+
+One number: 0 off, 1 on (`SetDCHU_Data`). The camera key only sends codes 246 / 247, and this command does the
+switching. Windows removes the camera while it is off. Not the same as `121` sub 34 or function 34. [tested]
+
 ## Command `4`: embedded controller functions (`SetDCHU_DataEx`, byte 0 = function)
 
 | Function | Reply / use |

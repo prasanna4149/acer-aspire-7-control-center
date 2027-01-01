@@ -7,33 +7,43 @@ The vendor service receives firmware events and writes them to the Windows event
 subscribes to WMI `CLEVO_EVENT` (namespace `root\wmi`), but no `CLEVO_*` classes showed up in a
 non-admin query on this laptop.
 
-| Code | Seen with | Meaning |
+| Code | Meaning | Proof |
 |---|---|---|
-| 149 | opens the control center | Control Center key [log] |
-| 200 | "num on" OSD | Num Lock on [log] |
-| 201 / 202 | caps OSD off / on | Caps Lock [log] |
-| 89 | power mode OSD | Fn+3, next power mode [log] |
-| 93 | touchpad OSD | Touchpad key [guess] |
-| 215 | mouse hook starts, then `SetDCHU_Data(94, 1)` | Probably screen-off key [guess] |
-| 186 | screen turns on | Wake or lid open [guess] |
-| 240 / 241 | refresh rate and battery checks | Power source or battery change [guess] |
-| 78, 250 | | unknown |
+| 89 | Fn+3, next power mode. The laptop changes nothing by itself: the app must | [tested with the old app closed, 1 Jan 2027] |
+| 199 / 200 | Num Lock off / on | [tested with the old app closed, 1 Jan 2027] |
+| 201 / 202 | Caps Lock off / on | [tested with the old app closed, 1 Jan 2027] |
+| 149 | Control Center key | [log] |
+| 93 | Touchpad key. The key switches the touchpad itself (the old app only shows a popup), so the app only reads the state | [tested 1 Jan 2027] |
+| 129 / 130 | Keyboard light down / up. The app changes the level | [tested 1 Jan 2027] |
+| 158 / 159 | Keyboard light off and on | [old app code; never seen in this log] |
+| 246 / 247 | Camera key: switch off / on. The key only asks; the app sends command 34 (0 / 1) | [tested 1 Jan 2027] |
+| 37 | Fn lock changed | [old app code; never seen in this log] |
+| 215 | Probably screen off | [guess] |
+| 186 | Wake or lid open | [guess] |
+| 240 / 241 | Power source or battery change | [guess] |
+| 78, 250, 251 | unknown. 251 came once among presses of Fn+3 | |
 
 To finish this table: press each remaining Fn key and read the code from the log.
 
-**How the new app can receive keys**
-- **Through the vendor service (recommended):** keep `CCDCHUService` running and watch the `OutLog`
-  log for new `Arg001^<code>` entries (source `PowerBIOSServer_Out`). Reading the log needs no admin.
-  Not yet tested: whether the service still writes codes when the old `FnKey.exe` is closed.
-- **Without the service:** not solved. `CLEVO_EVENT` is not registered on this laptop
-  (`clevomof.dll` is missing), and the installed service also talks to `CLV0001` directly.
+**How the app receives keys:** it subscribes (`EvtSubscribe`) to new `OutLog` entries from source
+`PowerBIOSServer_Out` and takes only a message that is exactly `Arg001^<number>`. The vendor service
+`CCDCHUService` writes them and must keep running. Reading the log needs no admin. Any program can write
+to this log, so a code only ever starts something harmless.
 
-On suspend, resume and shutdown the old app re-applies settings. After resume, re-send fan mode,
-power mode and keyboard lighting.
+Without the service this is not solved: `CLEVO_EVENT` is not registered on this laptop (`clevomof.dll`
+is missing), and the installed service talks to `CLV0001` directly.
+
+## The old app starting again
+
+The same service starts the old app at every sign-in and unlock: `LaunchFnkey.exe`, which waits about
+two minutes and runs `AddFn.exe`, which starts `FnKey.exe`. It copies `LaunchFnkey.exe` back if it is
+missing, and waits forever if the store app is removed. So the new app removes nothing: its "Old Control
+Center off" switch denies Everyone the right to run `AddFn.exe`, and closes `FnKey.exe` if it appears.
+Turning the switch off removes that denial.
 
 ## Key locks (command 4, `SetDCHU_DataEx`)
 
-Read: input byte 0 = 24. Set: input byte 0 = 25, bytes 1-5 as below (1 to 5 in the read reply are output bytes 0 to 4). The set has not been tried.
+Read: input byte 0 = 24. Set: input byte 0 = 25, bytes 1-5 as below (1 to 5 in the read reply are output bytes 0 to 4). The set works without admin rights (1 Jan 2027): sending the read values again changed nothing, Fn lock on and off changed what `F1`-`F12` do, the Windows key lock blocked and released the Windows key, and swap made the Windows and Fn keys trade places.
 
 | Set byte | Meaning | Values (old app) | Saved setting | Read on this laptop |
 |---|---|---|---|---|

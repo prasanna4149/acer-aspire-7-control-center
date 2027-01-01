@@ -3,28 +3,19 @@
 //! Disabling a device needs admin rights, so the app starts itself again as `--nvidia off|on`.
 //! The disable is not kept after a restart, so restarting the laptop always brings the GPU back.
 
-use super::devices;
+use super::{devices, elevate};
 use crate::firmware::{Firmware, commands::Write, real::Real};
 use std::{fs, path::PathBuf, thread, time::Duration};
 use windows::{
-    Win32::{
-        Devices::DeviceAndDriverInstallation::{
-            CM_DEVNODE_STATUS_FLAGS, CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode,
-            CM_Get_DevNode_Status, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CM_PROB,
-            CM_PROB_DISABLED, CR_SUCCESS,
-        },
-        Foundation::{CloseHandle, ERROR_CANCELLED},
-        System::Threading::{GetExitCodeProcess, WaitForSingleObject},
-        UI::{
-            Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
-            WindowsAndMessaging::SW_HIDE,
-        },
+    Win32::Devices::DeviceAndDriverInstallation::{
+        CM_DEVNODE_STATUS_FLAGS, CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode,
+        CM_Get_DevNode_Status, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CM_PROB,
+        CM_PROB_DISABLED, CR_SUCCESS,
     },
-    core::{HSTRING, PCWSTR, w},
+    core::{HSTRING, PCWSTR},
 };
 
 pub const ARGUMENT: &str = "--nvidia";
-const HELPER_TIME_LIMIT_MS: u32 = 60_000;
 
 /// True while the platform device is disabled or the GPU is gone from the PCI bus.
 pub fn is_off() -> bool {
@@ -36,35 +27,8 @@ pub fn is_off() -> bool {
 
 /// Asks Windows for admin rights and waits for the helper to finish.
 pub fn request(on: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let exe = HSTRING::from(exe.as_os_str());
-    let arguments = HSTRING::from(format!("{ARGUMENT} {}", if on { "on" } else { "off" }));
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS,
-        lpVerb: w!("runas"),
-        lpFile: PCWSTR(exe.as_ptr()),
-        lpParameters: PCWSTR(arguments.as_ptr()),
-        nShow: SW_HIDE.0,
-        ..Default::default()
-    };
-    // SAFETY: the strings outlive the call, and the process handle is closed below.
-    unsafe {
-        ShellExecuteExW(&mut info).map_err(|e| {
-            if e.code() == ERROR_CANCELLED.to_hresult() {
-                "Admin permission was not given, so nothing changed".to_owned()
-            } else {
-                e.to_string()
-            }
-        })?;
-        WaitForSingleObject(info.hProcess, HELPER_TIME_LIMIT_MS);
-        let mut code = u32::MAX;
-        let read = GetExitCodeProcess(info.hProcess, &mut code);
-        let _ = CloseHandle(info.hProcess);
-        read.map_err(|e| e.to_string())?;
-        if code == 0 {
-            return Ok(());
-        }
+    if elevate::run(&format!("{ARGUMENT} {}", if on { "on" } else { "off" }))? == 0 {
+        return Ok(());
     }
     let reason = log_path().and_then(|p| fs::read_to_string(p).ok());
     Err(reason.unwrap_or_else(|| "the GPU switch did not finish".into()))
