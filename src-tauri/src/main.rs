@@ -9,6 +9,7 @@ mod gpu;
 mod heat;
 mod ipc;
 mod live;
+mod mouse;
 mod os;
 mod panes;
 mod profiles;
@@ -50,6 +51,7 @@ fn main() {
         .manage(panes::Popups::default())
         .manage(events)
         .manage(ipc::Control::new(firmware, config::Store::open(sample), sample))
+        .manage(ipc::devices::Desk::new(sample))
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
             ipc::get_system,
@@ -86,6 +88,17 @@ fn main() {
             ipc::import_settings,
             ipc::open_logs,
             ipc::show_main,
+            ipc::devices::get_plugged,
+            ipc::devices::read_mouse,
+            ipc::devices::back_up_mouse,
+            ipc::devices::save_mouse,
+            ipc::devices::undo_mouse,
+            ipc::devices::restore_mouse,
+            ipc::devices::preview_mouse_light,
+            ipc::devices::set_mouse_profiles,
+            ipc::devices::get_input,
+            ipc::devices::set_input,
+            ipc::devices::sample_cable,
             ipc::sample_key,
             ipc::sample_power,
         ])
@@ -119,10 +132,13 @@ fn main() {
                     let app = app.clone();
                     std::thread::spawn(move || panes::close_left_flyout(&app));
                 }
-                ("main", WindowEvent::Destroyed)
-                    if !app.state::<ipc::Control>().config.get().keep_in_tray =>
-                {
-                    app.exit(0);
+                ("main", WindowEvent::Destroyed) => {
+                    if app.state::<ipc::Control>().config.get().keep_in_tray {
+                        let app = app.clone();
+                        std::thread::spawn(move || app.state::<ipc::devices::Desk>().leave());
+                    } else {
+                        app.exit(0);
+                    }
                 }
                 _ => {}
             }
@@ -130,10 +146,11 @@ fn main() {
         .build(tauri::generate_context!());
     match app {
         // Without a code the last window closed; the app stays in the tray. "Exit" has one.
-        Ok(app) => app.run(|_, event| {
-            if let RunEvent::ExitRequested { code: None, api, .. } = event {
-                api.prevent_exit();
-            }
+        Ok(app) => app.run(|app, event| match event {
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            // Also waits for a save that is under way.
+            RunEvent::Exit => app.state::<ipc::devices::Desk>().leave(),
+            _ => {}
         }),
         Err(error) => {
             eprintln!("Control Center could not start: {error}");

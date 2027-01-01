@@ -70,9 +70,13 @@ What is on each screen. How it looks is in [DESIGN.md](DESIGN.md).
 - Health against the capacity when new.
 
 ## Devices
-- Now: models and facts of the Ant Esports GM320 mouse and MK1200 Mini keyboard. The app does not check yet if they are
-  plugged in.
-- Later (6): sensitivity, polling rate and lights of the mouse where proven safe; pointer speed and key repeat.
+- A switch for Mouse, Keyboard and Windows. The line under the title says if the device is plugged in; without it the model is dim.
+- **Mouse:** the model shows its saved colours, with a label on each button; a click on a label chooses it. Beside it
+  DPI and speed, Light, Buttons and Profiles. Light is shown live on the mouse. Nothing is stored before **Save to mouse**, in a
+  bar that appears only when something changed. "Try it here" counts reports and clicks a second.
+- **Macro window:** records keys with their pauses, each can be changed; plays a number of times or while held.
+- **Keyboard:** facts and key repeat. Its lights stay on its own Fn keys.
+- **Windows:** pointer speed and precision, scroll lines, double-click time, swapped buttons, key repeat.
 
 ## System
 - Both chips with temperature, load and clock. Then memory, both drives with temperature and wear, display, battery, Windows and BIOS, one

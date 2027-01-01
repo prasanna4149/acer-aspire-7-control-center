@@ -11,7 +11,8 @@ Hardware calls are in [the hardware docs](../hardware/README.md).
 ## External mouse and keyboard
 Details in [the devices doc](../devices/external-mouse-and-keyboard.md).
 - **Any mouse or keyboard:** pointer speed, key repeat, double-click time (Windows settings).
-- **Your mouse:** lighting, DPI, polling rate, buttons.
+- **Your mouse:** 6 DPI stages, polling rate, rapid fire, 14 light modes shown live, 8 buttons with media keys, shortcuts and
+  macros, up to 10 mouse profiles, backup, undo and restore.
 - **Your keyboard:** lighting control is not known yet.
 
 ## Build second

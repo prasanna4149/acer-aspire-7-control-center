@@ -1,4 +1,5 @@
-/** The external mouse and keyboard as turnable 3D models. Illustrations: they do not show the real light colours. */
+/** The external mouse and keyboard as turnable 3D models. The mouse shows its real colours, standing still. */
+import type { Rgb } from '../../ipc';
 import type { Shot } from './scene';
 
 const { sin, cos, PI, abs, min, max, sqrt } = Math;
@@ -7,17 +8,37 @@ type Ink = string | CanvasGradient;
 let c: CanvasRenderingContext2D;
 let [u, v, s, t] = [1, 0, 1, 0];
 
-export function drawDevice(ctx: CanvasRenderingContext2D, device: 'mouse' | 'keyboard', shot: Shot): void {
+/** Colours of the light on the mouse, spread over it. None: the light is off. */
+let lights: readonly Rgb[] = [];
+
+export function drawDevice(ctx: CanvasRenderingContext2D, device: 'mouse' | 'keyboard', shot: Shot, colours: readonly Rgb[] = []): void {
   c = ctx;
-  [u, v, s, t] = [cos(shot.yaw), sin(shot.yaw), sin(shot.pitch), cos(shot.pitch)];
-  const [x, y, z] = device === 'mouse' ? [69, 126, 32] : [294, 104, 22];
-  const scale = min((shot.width * 0.88) / (x * abs(u) + y * abs(v)), (shot.height * 0.83) / ((y * abs(u) + x * abs(v)) * s + z * t));
+  lights = colours;
   c.save();
-  c.translate(shot.width / 2, shot.height / 2 + scale * z * t * 0.42);
-  c.scale(scale, scale);
+  place(device, shot);
   if (device === 'mouse') mouse();
   else keyboard();
   c.restore();
+}
+
+/** Where the eight buttons of the mouse are on the canvas, in the order of its settings. */
+export function mouseButtons(shot: Shot): P[] {
+  const { scale, x, y } = fit('mouse', shot);
+  const wheel = pos(0, -44, height(-44) + 5);
+  const spots = [top(-16, -40), wheel, top(16, -40), surface(-1.02, 1.5), surface(-1.02, -11.5), pos(0, -16.5, height(-21) + 1), pos(0, -25.6, height(-21) + 1), top(-27, -47)];
+  return spots.map(([a, b]) => [x + a * scale, y + b * scale]);
+}
+
+function place(device: 'mouse' | 'keyboard', shot: Shot) {
+  const { scale, x, y } = fit(device, shot);
+  c.translate(x, y);
+  c.scale(scale, scale);
+}
+function fit(device: 'mouse' | 'keyboard', shot: Shot) {
+  [u, v, s, t] = [cos(shot.yaw), sin(shot.yaw), sin(shot.pitch), cos(shot.pitch)];
+  const [x, y, z] = device === 'mouse' ? [69, 126, 32] : [294, 104, 22];
+  const scale = min((shot.width * 0.88) / (x * abs(u) + y * abs(v)), (shot.height * 0.83) / ((y * abs(u) + x * abs(v)) * s + z * t));
+  return { scale, x: shot.width / 2, y: shot.height / 2 + scale * z * t * 0.42 };
 }
 function pos(x: number, y: number, z = 0): P {
   return [x * u - y * v, (x * v + y * u) * s - z * t];
@@ -188,15 +209,21 @@ function keyboard() {
     });
   }
 }
+// The shape of the mouse: how wide and how high it is along its length.
+const radius = (y: number) =>
+  (30 + 2.5 * cos((y - 30) * 0.071)) * (y > 23 ? sqrt(max(0.000001, 1 - ((y - 23) / 39) ** 2)) : y < -55 ? 1 - 0.025 * (-55 - y) : 1);
+const height = (y: number) => 16 + 24 * Math.pow(max(0, 1 - ((y - 10) / (y < 10 ? 82 : 53)) ** 2), 0.73);
+const surface = (a: number, y: number) => pos(radius(y) * sin(a), y, 1 + (height(y) - 1) * Math.pow(max(0, cos(a)), 0.64));
+const top = (x: number, y: number) => surface(Math.asin(max(-0.999, min(0.999, x / radius(y)))), y);
+function led(y: number, k: number): string {
+  if (!lights.length) return '#26282e';
+  const at = ((((y + 60) / 122 + 0.42 * k) % 1) + 1) * lights.length;
+  const [a, b] = [lights[Math.floor(at) % lights.length]!, lights[(Math.floor(at) + 1) % lights.length]!];
+  return `rgb(${a.map((part, i) => Math.round(part + (b[i]! - part) * (at % 1))).join()})`;
+}
 function mouse() {
   shadow(51, 88, -4);
   cable(0, -57, 11, -1);
-  const radius = (y: number) =>
-    (30 + 2.5 * cos((y - 30) * 0.071)) * (y > 23 ? sqrt(max(0.000001, 1 - ((y - 23) / 39) ** 2)) : y < -55 ? 1 - 0.025 * (-55 - y) : 1);
-  const height = (y: number) => 16 + 24 * Math.pow(max(0, 1 - ((y - 10) / (y < 10 ? 82 : 53)) ** 2), 0.73);
-  const surface = (a: number, y: number) => pos(radius(y) * sin(a), y, 1 + (height(y) - 1) * Math.pow(max(0, cos(a)), 0.64));
-  const top = (x: number, y: number) => surface(Math.asin(max(-0.999, min(0.999, x / radius(y)))), y);
-  const led = (y: number, k: number) => 'hsl(' + (((y + 60) * 2.05 + 150 * k + 295) % 360) + ' 100% 61%)';
   const pieces: [number, P[], string][] = [];
   for (let y = -61; y < 62; y += 1.5) {
     const yy = min(62, y + 1.5);
@@ -235,7 +262,7 @@ function mouse() {
       if (last) {
         stroke([last, p], '#090a0d', 2.45);
         c.save();
-        c.shadowBlur = 6;
+        c.shadowBlur = lights.length ? 6 : 0;
         c.shadowColor = led(y, sign);
         stroke([last, p], led(y, sign), 1.36);
         c.restore();
@@ -278,8 +305,8 @@ function mouse() {
     c.transform(1, -0.02, -0.16, 1.05, 0, 0);
     let g = c.createLinearGradient(-10, 0, 10, 0);
     for (let i = 0; i <= 5; i++) g.addColorStop(i / 5, led(i * 14 + 15, 1));
-    c.shadowBlur = 5;
-    c.shadowColor = '#08e6d58c';
+    c.shadowBlur = lights.length ? 5 : 0;
+    c.shadowColor = led(20, 1);
     stamp('ANT', 0, -2, 8, g);
     stamp('ESPORTS', 0, 3.5, 4.6, g);
   });

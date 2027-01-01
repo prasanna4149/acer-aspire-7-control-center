@@ -140,6 +140,7 @@ export interface Config {
   welcome_seen: boolean;
   curve: Curve | null;
   profiles: Profile[];
+  mouse_profiles: MouseProfile[];
   rules: Rules;
 }
 
@@ -156,6 +157,79 @@ export type Popup =
   | { kind: 'profile'; name: string }
   | { kind: 'failed'; text: string };
 
+export interface MouseStage {
+  on: boolean;
+  dpi: number;
+  colour: Rgb;
+}
+export interface MouseLight {
+  /** 0 to 13: the order of `strings.mouseModes`. */
+  mode: number;
+  speed: number;
+  brightness: number;
+  direction: number;
+  colours: { on: boolean; rgb: Rgb }[];
+}
+export type MouseFunction = 'off' | 'left' | 'middle' | 'right' | 'back' | 'forward' | 'dpi-loop' | 'desktop' | 'double-click' | 'fire' | 'dpi-up' | 'dpi-down' | 'light-loop';
+export type MediaKey = 'volume-up' | 'volume-down' | 'mute' | 'play-pause' | 'next' | 'previous' | 'stop' | 'player' | 'browser' | 'mail' | 'calculator' | 'files';
+export interface MacroStep {
+  /** USB keyboard code, see `keys.ts`. */
+  key: number;
+  down: boolean;
+  wait_ms: number;
+}
+export type MouseAction =
+  | { kind: 'plain'; function: MouseFunction }
+  | { kind: 'media'; key: MediaKey }
+  | { kind: 'shortcut'; ctrl: boolean; shift: boolean; alt: boolean; win: boolean; key: number }
+  | { kind: 'macro'; held: boolean; times: number; steps: MacroStep[] }
+  | { kind: 'other'; code: number };
+/** Everything that is kept in the mouse. */
+export interface MouseSettings {
+  stages: MouseStage[];
+  /** The stage in use, from 0. */
+  stage: number;
+  polling_hz: number;
+  fire_ms: number;
+  light: MouseLight;
+  buttons: MouseAction[];
+}
+export interface MouseStatus {
+  settings: MouseSettings;
+  undo: 'none' | 'ready' | 'unfinished';
+  backup: boolean;
+  /** The mouse maker's program is running. */
+  other_program: boolean;
+}
+export interface MouseProfile {
+  name: string;
+  settings: MouseSettings;
+}
+/** Mouse and keyboard settings of Windows. */
+export interface Input {
+  speed: number;
+  precision: boolean;
+  scroll_lines: number;
+  double_click_ms: number;
+  swapped: boolean;
+  repeat_delay: number;
+  repeat_rate: number;
+}
+
+/** `other_program`: the mouse maker's program is running. */
+export interface Plugged { mouse: boolean; keyboard: boolean; other_program: boolean }
+export const getPlugged = () => invoke<Plugged>('get_plugged');
+export const readMouse = () => invoke<MouseStatus>('read_mouse');
+export const backUpMouse = () => invoke<void>('back_up_mouse');
+/** `shown` is what was read before, so that a press on the DPI button in between is kept. */
+export const saveMouse = (settings: MouseSettings, shown: MouseSettings) => invoke<MouseStatus>('save_mouse', { settings, shown });
+export const undoMouse = () => invoke<MouseStatus>('undo_mouse');
+export const restoreMouse = () => invoke<MouseStatus>('restore_mouse');
+/** Shown on the mouse but not kept. Null goes back to the kept light. */
+export const previewMouseLight = (light: MouseLight | null, stages: MouseStage[]) => invoke<void>('preview_mouse_light', { light, stages });
+export const setMouseProfiles = (profiles: MouseProfile[]) => invoke<void>('set_mouse_profiles', { profiles });
+export const getInput = () => invoke<Input>('get_input');
+export const setInput = (input: Input) => invoke<Input>('set_input', { input });
 export const getLive = () => invoke<Live>('get_live');
 export const getSystem = () => invoke<System>('get_system');
 export const getConfig = () => invoke<Config>('get_config');

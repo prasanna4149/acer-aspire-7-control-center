@@ -2,7 +2,8 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: the new look is built and in review, phase 4 is in its week of trial. Phases 0 to 5 are merged into `main`.**
+**Now: phase 6 is done and not merged yet. Phase 4 is in its week of trial. Phases 0 to 5 and the new look are merged into
+`main`.**
 
 | Phase | State |
 |---|---|
@@ -13,7 +14,7 @@ Progress of the build. The order and the goal of each phase are in [roadmap.md](
 | 4 Everyday | in progress |
 | 5 Fan curve and profiles | done, 1 Jan 2027 |
 | New look | done, 1 Jan 2027 |
-| 6 Devices | not started |
+| 6 Devices | done, 1 Jan 2027 |
 
 How to keep this file true: tick a box only after the thing was run and checked. Change the state in
 the table and the "Now" line in the same change. A task that turns out not to be possible is struck
@@ -137,8 +138,19 @@ Built on branch `new-look`, interface only. Details: [changelog](../changelog/ne
 ## Phase 6: Devices
 Done when: reading is solid; writing only after a checked backup.
 
-- [ ] Pointer speed, key repeat, double-click time
-- [ ] Mouse: read DPI, polling and lighting
-- [ ] Mouse memory backup, checked
-- [ ] Mouse: change settings
-- [ ] Keyboard lighting, if a way is found
+Built on branch `phase-6-devices`. Details: [changelog](../changelog/phase-6-devices.md). Tests on the real mouse
+(GM320) and in Windows on 1 Jan 2027; everything was put back afterwards.
+
+- [x] Pointer speed and precision, scroll lines, double-click time, swapped buttons, key repeat: each changed and put back
+- [x] Mouse: read DPI, polling, light and buttons: the same bytes as the recording
+- [x] Mouse memory backup, read twice and checked
+- [x] Light shown live without storing it, watched on the mouse
+- [x] Save polling rate, DPI, light and rapid fire time: read back, then undone
+- [x] Save button functions, media keys, shortcuts and macros: read back, then undone
+- [x] Undo the last save, and restore the first backup: every kept byte as before
+- [x] Devices page: mouse, keyboard, Windows, macro window, profiles, error states (sample data)
+- [x] Changed button, media key, shortcut and macro pressed by hand: each did its job at once, without a replug
+- [x] Reports a second: 125 at 125 Hz, up to 934 at 1000 Hz. Rapid fire at 100 ms gives a click every 208 ms
+- [x] Saved settings still there after the mouse was unplugged and plugged in again
+- [x] Review of PR #11: 14 problems fixed, listed in the changelog. Release notes for 0.2.0 written
+- [x] ~~Keyboard lighting~~ dropped: no known way to control it, and nothing is sent to guess one

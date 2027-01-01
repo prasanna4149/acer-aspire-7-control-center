@@ -16,7 +16,8 @@ Use the readings in `docs/data` as fixtures.
 3. Note the old value first and restore it after the test.
 4. Only send values listed in `docs/hardware`. Never try unknown commands.
 5. No raw embedded controller writes (command 4 function 1, commands 107, 115, 117).
-6. No writes to the external mouse or keyboard memory until a backup is checked.
+6. No stored write to the external mouse without a checked backup, and only to the bits listed in
+   `src-tauri/src/mouse/memory.rs`. Nothing is sent to the external keyboard.
 7. Do not control the user's mouse or keyboard with scripts.
 
 ## Fan limits (enforced in the backend)
@@ -52,4 +53,19 @@ the editor, profiles, rules and imported files alike. `src/lib/curve.ts` has the
 | Touchpad shortcut and airplane mode (not firmware) | yes, 1 Jan 2027 |
 | Old app blocked from starting (not firmware) | set 1 Jan 2027; not yet checked after a restart |
 
-Update this table after each test.
+
+### External mouse (GM320)
+| Write | Tried from new code |
+|---|---|
+| Live light, not stored | yes, 1 Jan 2027 |
+| Polling rate | yes, 1 Jan 2027 |
+| DPI stages | yes, 1 Jan 2027 |
+| Light, stored | yes, 1 Jan 2027 |
+| Buttons | yes, 1 Jan 2027, also pressed by hand |
+| Media keys and shortcuts | yes, 1 Jan 2027, also pressed by hand |
+| Macros | yes, 1 Jan 2027, also pressed by hand |
+
+Run again with `cargo test real_mouse_saves -- --ignored --nocapture` (2 minutes, puts everything back).
+Windows pointer and keyboard settings (not firmware): changed and put back, 1 Jan 2027.
+
+Update these tables after each test.
