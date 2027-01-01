@@ -152,4 +152,5 @@ Built on branch `phase-6-devices`. Details: [changelog](../changelog/phase-6-dev
 - [x] Changed button, media key, shortcut and macro pressed by hand: each did its job at once, without a replug
 - [x] Reports a second: 125 at 125 Hz, up to 934 at 1000 Hz. Rapid fire at 100 ms gives a click every 208 ms
 - [x] Saved settings still there after the mouse was unplugged and plugged in again
+- [x] Review of PR #11: 14 problems fixed, listed in the changelog. Release notes for 0.2.0 written
 - [x] ~~Keyboard lighting~~ dropped: no known way to control it, and nothing is sent to guess one

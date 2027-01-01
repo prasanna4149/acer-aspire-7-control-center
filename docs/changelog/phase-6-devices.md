@@ -60,16 +60,36 @@ A macro that plays while held, and rapid fire times other than 100 ms.
 
 Fixed while testing: the step count in the macro window was cut off, and the button names ran into each other in a small window.
 
-## 8. Code
+## 8. Fixed after the review of PR #11
+| Problem | Now |
+|---|---|
+| After unplugging and plugging in the mouse, the first read failed, because the old USB opening was used | the opening is checked first and made again |
+| A change made while a save was running was lost | it stays and waits to be saved |
+| After closing the maker's program, saving stayed off until the page was opened again | noticed within 2 seconds |
+| A macro this app cannot read could be overwritten when another button was changed | the save is refused and says which step helps |
+| Closing the window left the mouse with a light that was only a preview | the kept light comes back, also when the app ends |
+| A backup with 10 full mouse profiles (590 KB) could be exported but not imported | the limit is 1 MB |
+| A profile could hold more macros than fit in the mouse | refused when it is saved |
+| An unusual double-click time set by another program blocked every other Windows setting | only a changed value is checked |
+| Ctrl, Shift, Alt or Windows of one button stayed chosen for the next one | cleared for each button |
+| A held Enter was taken as the key of a shortcut | repeats are ignored |
+| Recording a macro could not be stopped with the keyboard | hold Esc |
+| Scroll lines stopped at 20, Windows allows 100 | up to 100 |
+| A DPI stage number the mouse should not have would have blocked every save | ignored; the stage shown in the app is used |
+| Small buttons for macro steps and light colours; slider hints not read out by screen readers | 32 px; read out |
+
+The pretend mouse now also loses its opening when the cable is pulled, so the tests see what real USB does.
+
+## 9. Code
 - **New, backend:** `mouse/` (memory, macros, link, real, mock, recorded sample), `os/pointer.rs`, `ipc/devices.rs`.
 - **New, interface:** `routes/devices/` in parts, `stores/mouse.svelte.ts`, `stores/input.svelte.ts`, `macro.ts`, `keys.ts`,
   `mouse-light.ts`, `Slider.svelte`.
-- **Changed:** `config.rs` (mouse profiles; a backup file may now be 500 KB), `os/devices.rs`, `os/process.rs`, search words, the mouse model.
+- **Changed:** `config.rs` (mouse profiles; a backup file may now be 1 MB), `os/devices.rs`, `os/process.rs`, search words, the mouse model.
 - No new package: the mouse is reached through the `windows` crate. No admin rights.
-- 60 backend and 18 interface tests. Six more need the real hardware and are off by default:
+- 64 backend and 20 interface tests. Six more need the real hardware and are off by default:
   `cargo test real_mouse -- --ignored --list` shows those for the mouse.
 
-## 9. Not checked
+## 10. Not checked
 - Each of the 14 light modes, 23 DPI values and 12 media keys on the real mouse. One or more of each kind was tried.
 - A walk through the new page with the keyboard only, and its contrast worked out in numbers.
 - Any mouse other than this GM320 (USB `30FA:1440`): the app does not talk to others.
