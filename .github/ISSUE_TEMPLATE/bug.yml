@@ -1,0 +1,51 @@
+name: Problem
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove serial numbers and your user name from text and pictures.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Control Center
+      description: At the bottom of the Settings page
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: laptop
+    attributes:
+      label: Laptop model and BIOS version
+      description: Both are on the System page
+      placeholder: Acer Aspire A715-79G, BIOS 1.14
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1. Open Cooling
+        2. Choose Custom
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: old
+    attributes:
+      label: Was the old Control Center running?
+      options: ["No", "Yes", "I don't know"]
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Logs or pictures
+      description: Settings > Open logs folder

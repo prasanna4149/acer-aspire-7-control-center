@@ -9,7 +9,8 @@
 | [hardware/](hardware/README.md) | How to control the laptop |
 | [laptop/](laptop/) | [Specifications](laptop/specs.md), [capabilities](laptop/capabilities.md) |
 | [devices/](devices/external-mouse-and-keyboard.md) | External mouse and keyboard |
-| data/ | Raw readings from the laptop and devices. Reference only, do not edit |
+| images/ | Pictures for the README, on sample data. `social-preview.png` is the picture GitHub shows when the repository is shared |
+| data/ | Raw readings from the laptop and devices. Only on the owner's laptop, not in git. Links to it do not work on GitHub |
 
 ## Keeping it tidy
 - One topic per file, in the folder that matches it. Add new files to the table that lists them.

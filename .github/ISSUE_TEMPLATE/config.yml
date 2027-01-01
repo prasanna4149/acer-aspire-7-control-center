@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question
+    url: https://github.com/prasanna4149/acer-aspire-7-control-center/discussions
+    about: Ask how something works, or show your setup
+  - name: Security problem
+    url: https://github.com/prasanna4149/acer-aspire-7-control-center/security/advisories/new
+    about: Report it privately
