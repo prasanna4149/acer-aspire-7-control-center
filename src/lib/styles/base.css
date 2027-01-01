@@ -63,7 +63,7 @@ option::checkmark { display: none; }
 .stage { position: relative; isolation: isolate; overflow: hidden; }
 
 /* Save power while another window is in front */
-:root[data-idle] *, :root[data-idle] *::before { animation-play-state: paused !important; }
+:root[data-idle] *, :root[data-idle] *::before { animation-play-state: paused !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

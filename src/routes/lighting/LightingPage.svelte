@@ -18,6 +18,8 @@
   const shape = { kind: 'keyboard', spread: 0, ...COLD } as const;
   const names = [...Object.keys(PRESETS), 'custom'] as ColourName[];
   const LEVELS = [0, 1, 2, 3, 4].map((id) => ({ id, name: id ? String(id) : strings.off }));
+  // Neither is marked until one is chosen: the laptop does not report it.
+  const BREATHING = [{ id: false, name: strings.off }, { id: true, name: strings.on }];
   const SLEEP = [0, 30, 60, 300, 900].map((id) => ({ id, name: strings.sleepName(id) }));
   const RAINBOW = 'linear-gradient(100deg, #ff3d59, #ffb241, #48e08a, #4785ff, #a64aff)';
 
@@ -60,9 +62,9 @@
   {/if}
 </Card>
 <div class="more">
-  {#if live.now?.capabilities?.breathing}<div><Toggle label={strings.breathing} hint={strings.breathingWhy} on={!!light.now.breathing} set={(on) => light.setBreathing(on)} /></div>{/if}
+  {#if live.now?.capabilities?.breathing}<div class="pick"><span>{strings.breathing}<small>{strings.breathingWhy}</small></span><Segment label={strings.breathing} options={BREATHING} value={light.now.breathing} choose={(on) => light.setBreathing(on)} /></div>{/if}
   <div><Toggle label={strings.restoreLight} hint={strings.restoreLightWhy} on={light.now.restore} set={(on) => light.setRestore(on)} /></div>
-  <div class="sleep"><span>{strings.sleepTimer}<small>{strings.sleepTimerWhy}</small></span><Segment label={strings.sleepTimer} options={SLEEP} value={light.now.sleep_s} choose={(seconds) => light.setSleep(seconds)} /></div>
+  <div class="pick sleep"><span>{strings.sleepTimer}<small>{strings.sleepTimerWhy}</small></span><Segment label={strings.sleepTimer} options={SLEEP} value={light.now.sleep_s} choose={(seconds) => light.setSleep(seconds)} /></div>
 </div>
 <p>{strings.lightUnknown}</p>
 
@@ -84,8 +86,8 @@
   .more > div { padding: 8px var(--pad); min-width: 0; }
   .more > div + div { border-left: 1px solid var(--line); }
   .more:not(:has(> :nth-child(3))) { grid-template-columns: 1fr 1.5fr; }
-  .sleep { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .sleep small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); }
+  .pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .pick small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); }
   p { font-size: 12px; color: var(--muted); }
   @media (max-width: 1160px) { .more, .more:not(:has(> :nth-child(3))) { grid-template-columns: 1fr 1fr; } .more .sleep { grid-column: 1 / -1; border: 0; border-top: 1px solid var(--line); } .colours button { padding: 4px 2px 8px; } }
 </style>

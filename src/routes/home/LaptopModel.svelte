@@ -49,6 +49,8 @@
   $effect(() => {
     if (!part) return idleSteps((ms) => (breath += ms / 1000));
   });
+  // In steps of 2%, as each one draws the floor and all that stands on it again.
+  const glow = $derived(Math.round((0.86 + 0.14 * Math.cos(breath)) * 50) / 50);
   const ring = $derived.by(() => {
     const changed = light.look.accent !== lastAccent;
     lastAccent = light.look.accent;
@@ -130,7 +132,7 @@
   let lastAccent = '';
 </script>
 
-{#if !part}<i class="platform" aria-hidden="true" style:left="{cam.floor[0]}px" style:top="{cam.floor[1]}px" style:width="{520 * cam.scale}px" style:height="{520 * cam.scale * cam.sn}px"><i class="lit" style:opacity={0.86 + 0.14 * Math.cos(breath)}></i>{#key ring}{#if ring}<i class="ring"></i>{/if}{/key}</i>{/if}
+{#if !part}<i class="platform" aria-hidden="true" style:left="{cam.floor[0]}px" style:top="{cam.floor[1]}px" style:width="{520 * cam.scale}px" style:height="{520 * cam.scale * cam.sn}px"><i class="lit" style:opacity={glow}></i>{#key ring}{#if ring}<i class="ring"></i>{/if}{/key}</i>{/if}
 <Turntable label={strings.laptopModel} {pose} {draw} {motion} leans={!part}
   onpick={(x, y) => { const target = near(x, y); if (target) view.inspect(target); }} pickable={(x, y) => near(x, y) !== undefined} />
 
