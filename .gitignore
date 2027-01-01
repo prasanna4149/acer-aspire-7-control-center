@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.log
+
+# Vendor binaries: personal use only, never publish
+vendor/*.dll
+vendor/drivers/
+
+# Raw readings from a personal laptop
+docs/data/

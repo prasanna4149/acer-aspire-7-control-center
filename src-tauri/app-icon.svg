@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#292A30"/><stop offset="1" stop-color="#0D0F13"/></linearGradient>
+    <linearGradient id="mark" x2="1" y2="1"><stop stop-color="#FF9A62"/><stop offset="1" stop-color="#FF6A2B"/></linearGradient>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="216" fill="url(#tile)"/>
+  <rect x="48" y="48" width="928" height="928" rx="208" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="16"/>
+  <!-- Same mark as src/lib/art/Logo.svelte -->
+  <path transform="translate(512 512) scale(20.5) translate(-18.3 -14.5)" fill="url(#mark)" d="M.5 27 14 3.8Q15 2 17 2h19l-4.2 7.4H19.5L9.3 27zM13 27 21 13h8.6l-4.1 7h8.8l-4 7z"/>
+</svg>
