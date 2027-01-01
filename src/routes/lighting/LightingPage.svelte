@@ -1,7 +1,7 @@
 <script lang="ts">
   import Palette from '@lucide/svelte/icons/palette';
   import Sun from '@lucide/svelte/icons/sun';
-  import { camera, drawScene } from '../../lib/art/models/scene';
+  import { COLD, camera, drawScene } from '../../lib/art/models/scene';
   import { Pose } from '../../lib/art/pose.svelte';
   import Turntable from '../../lib/art/Turntable.svelte';
   import Card from '../../lib/components/Card.svelte';
@@ -14,7 +14,7 @@
   import { strings } from '../../lib/strings';
 
   const pose = new Pose([0.035, 1.11]);
-  const shape = { kind: 'keyboard', spread: 0, heat: null } as const;
+  const shape = { kind: 'keyboard', spread: 0, ...COLD } as const;
   const names = [...Object.keys(PRESETS), 'custom'] as ColourName[];
   const SLEEP = [0, 30, 60, 300, 900];
   const RAINBOW = 'conic-gradient(#ff3d59, #ffb241, #75ffac, #4785ff, #a64aff, #ff3d59)';
@@ -30,7 +30,7 @@
 <div class="top"><h2>{strings.keyboardBacklight}</h2><span>{light.summary}</span></div>
 <div class="stage desk">
   <Turntable label={strings.keyboardModel} {pose}
-    draw={(ctx) => drawScene(ctx, camera(pose.shot, shape), { ...shape, look: light.look, spin: { cpu: 0, gpu: 0 }, time: 0, lightTheme: theme.shown === 'light' })} />
+    draw={(ctx) => drawScene(ctx, camera(pose.shot, shape), { ...shape, look: light.look, lightTheme: theme.shown === 'light' })} />
 </div>
 <p>{strings.lightUnknown}</p>
 <Notice />

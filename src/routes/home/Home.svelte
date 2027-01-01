@@ -2,19 +2,15 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Focus from '@lucide/svelte/icons/focus';
-  import LaptopIcon from '@lucide/svelte/icons/laptop';
-  import Layers from '@lucide/svelte/icons/layers';
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minimize from '@lucide/svelte/icons/minimize';
   import Minus from '@lucide/svelte/icons/minus';
   import MouseIcon from '@lucide/svelte/icons/mouse';
   import Plus from '@lucide/svelte/icons/plus';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-  import Thermometer from '@lucide/svelte/icons/thermometer';
   import { onMount } from 'svelte';
   import { Pose } from '../../lib/art/pose.svelte';
   import QuickControls from '../../lib/components/QuickControls.svelte';
-  import Segment from '../../lib/components/Segment.svelte';
   import TempCard from '../../lib/components/TempCard.svelte';
   import { PART_INFO } from '../../lib/components/pages';
   import type { System } from '../../lib/ipc';
@@ -24,19 +20,12 @@
   import { PARTS, view } from '../../lib/stores/view.svelte';
   import { strings } from '../../lib/strings';
   import Glance from './Glance.svelte';
-  import LaptopModel, { type LaptopView } from './LaptopModel.svelte';
+  import LaptopModel from './LaptopModel.svelte';
   import ModeDeck from './ModeDeck.svelte';
   import PartPanel from './PartPanel.svelte';
 
-  const VIEWS = [
-    { id: 'laptop', name: strings.laptop, Icon: LaptopIcon },
-    { id: 'exploded', name: strings.exploded, Icon: Layers },
-    { id: 'thermal', name: strings.thermal, Icon: Thermometer },
-  ] as const satisfies readonly { id: LaptopView; name: string; Icon: unknown }[];
-
   const parts = PARTS.map((id) => ({ id, ...PART_INFO[id] }));
-  const pose = new Pose([0.49, 0.55], 1.27);
-  let shown = $state<LaptopView>('exploded');
+  const pose = new Pose([0.47, 0.47], 1.27);
   let labels = $state(true);
   let expanded = $state(false);
   /** The power mode, written large behind the laptop. */
@@ -45,7 +34,6 @@
 
   // Without it the labels and part tables say "No data".
   onMount(() => void readSystem().then((s) => (system = s), () => undefined));
-
 
   function escape(e: KeyboardEvent) {
     if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
@@ -58,7 +46,6 @@
 
 <div class={['home', { expanded }]}>
   <section class="stage bench">
-    <i class="platform" aria-hidden="true"></i>
     {#if word && !view.part}{#key word}<b class="word" aria-hidden="true" style:--length={word.length}>{word}</b>{/key}{/if}
     <header>
       {#if view.part}
@@ -66,10 +53,9 @@
         <h1 class="part">{strings.parts[view.part]}</h1>
       {:else}
         <button class="name" title={strings.titles.system} onclick={() => view.open('system')}><h1>Aspire <span>7</span></h1><em>A715-79G</em><ChevronRight size={15} /></button>
-        <Segment label={strings.laptopView} options={VIEWS} value={shown} choose={(id) => (shown = id)} />
       {/if}
     </header>
-    <div class={['scene', { low: !view.part }]}><LaptopModel {shown} {labels} {pose} {system} /></div>
+    <div class={['scene', { low: !view.part }]}><LaptopModel {labels} {pose} {system} /></div>
     <div class="tools">
       <span><MouseIcon size={16} strokeWidth={1.75} />{strings.dragToTurn}</span>
       <div class="bar">
@@ -111,11 +97,8 @@
   .expanded { grid-template: minmax(0, 1fr) / 1fr; }
   /* The picture fills the whole stage; the controls lie on top of it. */
   .bench { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; container-type: inline-size; }
-  /* A soft light from above and a round platform, in the colour of the mode. */
+  /* A soft light from above, in the colour of the mode. */
   .bench::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 44% 52% at 50% 42%, color-mix(in srgb, var(--accent) 17%, transparent), transparent); }
-  .platform { position: absolute; left: 50%; bottom: 7%; z-index: -1; width: min(92cqw, 940px); aspect-ratio: 2.7; translate: -50%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 36%, transparent), color-mix(in srgb, var(--accent) 9%, transparent) 70%, transparent 99%); mask: linear-gradient(#0006, #000 70%); }
-  .platform::before, .platform::after { content: ''; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 50%; }
-  .platform::after { inset: 12%; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
   header { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 0 12px; pointer-events: none; }
   header > :global(*), .tools > * { pointer-events: auto; }
   header .part { margin-right: auto; }
@@ -129,9 +112,9 @@
   .name em { font: 600 14px/1 var(--font-num); color: var(--muted); }
   .scene { position: absolute; inset: 0; }
   /* The laptop stands in front of the lower edge of the word. */
-  .scene.low { top: clamp(64px, 11.5cqw, 124px); }
+  .scene.low { top: clamp(48px, 9.4cqw, 104px); bottom: 16px; }
   /* As wide as the stage for every mode: short names get more air. It leans like the logo and ends as an outline. */
-  .word { --air: max(0em, calc(6.1em / var(--length) - 0.51em)); position: absolute; top: 52px; left: 0; z-index: -1; width: 100%; font: 600 min(14.6cqw, calc(172cqw / var(--length)), 190px)/0.86 var(--font-num); letter-spacing: var(--air); text-indent: var(--air); text-align: center; text-transform: uppercase; white-space: nowrap; color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, var(--text)) 10%, var(--accent) 42%, transparent 88%); background-clip: text; -webkit-text-stroke: 1px color-mix(in srgb, var(--accent) 50%, transparent); transform: skewX(-8deg); animation: rise 420ms var(--ease); }
+  .word { --air: max(0em, calc(6.1em / var(--length) - 0.51em)); position: absolute; top: 40px; left: 0; z-index: -1; width: 100%; font: 600 min(14.6cqw, calc(172cqw / var(--length)), 190px)/0.86 var(--font-num); letter-spacing: var(--air); text-indent: var(--air); text-align: center; text-transform: uppercase; white-space: nowrap; color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, var(--text)) 10%, var(--accent) 42%, transparent 88%); background-clip: text; -webkit-text-stroke: 1px color-mix(in srgb, var(--accent) 50%, transparent); transform: skewX(-8deg); animation: rise 420ms var(--ease); }
   .tools { position: relative; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; }
   .tools span { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .bar { position: absolute; left: 50%; translate: -50%; display: flex; align-items: center; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--lift); }
