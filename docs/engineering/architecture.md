@@ -104,14 +104,14 @@ app runs a due rule waits, and acts once the old app is closed.
 Run as a normal user. Sensor reads, keyboard writes and the mode writes work without admin. Switching the
 NVIDIA GPU needs it: the app starts itself again as `--nvidia off|on`, Windows asks, and that copy does only
 the switch (`os/nvidia_power.rs`). It leaves `ok` or the error in `%APPDATA%\ControlCenter\nvidia.log`. The
-install folder is writable by the user, so another program could swap the file before the prompt. Acceptable for
-a personal build, not for a published one.
+installer puts the app in Program Files, so no other program can swap the file before the prompt. A build that
+runs from the project folder does not have that protection.
 Switching the old app off or on needs it too (`--old-app off|on`, shared code in `os/elevate.rs`). The touchpad
 and camera switches do not. "Start with Windows" is one `HKCU\...\Run` value.
 
 ## Vendor files
-The build copies `InsydeDCHU.dll` from `vendor/` next to the program, and into the installer. So the
-installer is for your own use too: do not publish it.
+A build on this laptop copies `InsydeDCHU.dll` from `vendor/` next to the program (`build.rs`). It is never in the
+installer, which takes it from the old Control Center (`installer.nsh`), see [releasing](releasing.md).
 
 ## Living with the old app
 `FnKey.exe` re-applies its own settings. If it is running, say on the pages with controls that it may change

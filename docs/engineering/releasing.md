@@ -1,0 +1,55 @@
+# Releasing
+
+The app is built on GitHub, only when someone starts it by hand, and installed from the release page.
+
+## Make a release
+1. Raise the version in `package.json` and `src-tauri/Cargo.toml`, then run `npm install` and `cargo check`, which
+   write it to the two lock files.
+2. Write `docs/releases/<version>.md`: what is new, for the person who installs it.
+3. Merge that into `main`.
+4. GitHub > **Actions** > **Release** > **Run workflow**. Tick "draft" to look at it before it is published.
+
+It takes about 10 minutes. Nothing is published unless every step passes:
+
+| Job | What |
+|---|---|
+| version | both files have the same version, the notes exist, the release does not exist yet, the branch is `main` |
+| check | types, tests, formatting and lint of the interface and the backend |
+| build | builds and signs; installs it on a clean Windows, starts it on sample data, removes it again |
+| publish | makes the tag `v<version>` and the release. The only job that may write |
+
+A release has the installer, `ControlCenter.cer` and `SHA256SUMS.txt`. Steps to install are in
+[releases/install.md](../releases/install.md), which is added to the notes of each release.
+
+## The vendor DLL
+`InsydeDCHU.dll` may not be published, so it is not in git, not on GitHub and not in the installer. The installer copies
+it from `C:\Program Files (x86)\ControlCenter\DCHU\`, where the old app keeps it. That copy has the same code as the one in
+`vendor/` and is signed by Clevo [tested, 1 Jan 2027]. The copies in the driver folder and one folder up lack
+`SetDCHU_DataEx`, so they cannot be used.
+
+An update keeps a working copy if the old app is gone. After removing both apps, the old one has to be installed
+first, or the file copied by hand.
+
+## Signing
+Free, with an own certificate: `CN=Control Center (self-signed)`, valid until 1 January 2032, thumbprint
+`4AF2D05665EA316008410FFF0CA8374A8435665D`. It proves that a file came from this project and was not changed.
+It does **not** stop the Windows warnings, because Microsoft does not know it.
+
+| Where | What |
+|---|---|
+| GitHub secrets `SIGNING_CERTIFICATE`, `SIGNING_PASSWORD` | the private part, as PFX in Base64 |
+| Certificates of the owner's Windows account ("Personal") | the same, as a backup |
+| `signing/ControlCenter.cer` | the public part; the build stops if it does not match |
+
+Each file also gets a time stamp, so it stays valid after the certificate ends.
+
+**To remove the "unknown publisher" text on your own laptop**, trust the certificate once, in PowerShell as admin:
+```powershell
+Import-Certificate .\ControlCenter.cer -CertStoreLocation Cert:\LocalMachine\Root
+Import-Certificate .\ControlCenter.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher
+```
+Windows then trusts everything signed with that key, so keep the secret safe. SmartScreen may still ask for a file
+downloaded with a browser. To undo it, delete the certificate in `certlm.msc`.
+
+Without warnings for everyone, two ways are left: SignPath Foundation, free but only for public open-source projects,
+or a paid certificate or service.
