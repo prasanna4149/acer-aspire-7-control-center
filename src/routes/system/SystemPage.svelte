@@ -1,16 +1,20 @@
 <script lang="ts">
-  import Box from '@lucide/svelte/icons/box';
+  import AppWindow from '@lucide/svelte/icons/app-window';
+  import BatteryMedium from '@lucide/svelte/icons/battery-medium';
   import Copy from '@lucide/svelte/icons/copy';
-  import Card from '../../lib/components/Card.svelte';
-  import { batteryHealth, chipName, gpuRest, wh } from '../../lib/format';
+  import HardDrive from '@lucide/svelte/icons/hard-drive';
+  import MemoryStick from '@lucide/svelte/icons/memory-stick';
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import { drawPart } from '../../lib/art/models/parts';
+  import { Pose } from '../../lib/art/pose.svelte';
+  import Turntable from '../../lib/art/Turntable.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
+  import Stat from '../../lib/components/Stat.svelte';
+  import { batteryHealth, chipName, ghz, gpuRest, wh } from '../../lib/format';
   import type { System } from '../../lib/ipc';
   import { live } from '../../lib/stores/live.svelte';
   import { isNvidia, memoryGb, system } from '../../lib/stores/system';
-  import { view } from '../../lib/stores/view.svelte';
   import { strings } from '../../lib/strings';
-  import ChipArt from './ChipArt.svelte';
-  import PartArt from './PartArt.svelte';
-  import WaveArt from './WaveArt.svelte';
   import { describe, makerName } from './describe';
 
   let copyText = $state<string>(strings.copyDetails);
@@ -18,11 +22,31 @@
   const now = $derived(live.now);
   const battery = $derived(now?.battery ?? null);
   const health = $derived(batteryHealth(battery));
+  const gpu = $derived(now?.gpu?.state === 'awake' ? now.gpu : null);
+  const rest = $derived(gpuRest(now?.gpu));
+  const poses = { cpu: new Pose([0.5, 0.78]), gpu: new Pose([-0.5, 0.78]) };
+  for (const pose of Object.values(poses)) pose.zoomTo(1.2);
+  const shortName = (name: string) => name.replace(/\((R|TM)\)/gi, '');
 
-  const nvidia = (s: System) => s.graphics.find(isNvidia);
-  const other = (s: System) => s.graphics.find((g) => !isNvidia(g));
-  const largest = (s: System) => Math.max(...s.memory.sticks.map((m) => m.size_gb));
-  const degrees = (t: number | null | undefined) => (t == null ? undefined : `${t} °C`);
+  const chips = $derived.by(() => (s: System) => {
+    const other = s.graphics.find((g) => !isNvidia(g));
+    return [
+      { id: 'cpu', kind: strings.processor, name: chipName(s.cpu.name), note: strings.coresAndThreads(s.cpu.cores.reduce((a, b) => a + b, 0), s.cpu.threads), temp: now?.fans?.cpu.temp_c, load: now?.cpu?.load_pct, clock: now?.cpu?.clock_mhz, rest: null },
+      { id: 'gpu', kind: strings.graphics, name: chipName(s.graphics.find(isNvidia)?.name ?? '') || strings.noData, note: other ? strings.alsoHas(shortName(other.name)) : '', temp: now?.fans?.gpu.temp_c, load: gpu?.load_pct, clock: gpu?.clock_mhz, rest },
+    ] as const;
+  });
+  type Row = { Icon: typeof Copy; name: string; value: string; note: string; state: string; good?: boolean };
+  const rows = $derived.by(() => (s: System): Row[] => {
+    const sticks = s.memory.sticks;
+    const screen = s.display;
+    return [
+      { Icon: MemoryStick, name: strings.memory, value: `${memoryGb(s)} GB ${sticks[0]?.kind ?? ''}`, note: sticks.map((m) => `${m.size_gb} GB ${makerName(m.maker)}`).join(' + '), state: [sticks[0] && strings.speedMts(sticks[0].speed_mts), strings.slots(sticks.length, s.memory.slots)].filter(Boolean).join(' · ') },
+      ...s.drives.map((d, i) => ({ Icon: HardDrive, name: strings.drive(i + 1), value: `${d.size_gb} GB`, note: d.name, state: d.health ? `${d.health.healthy ? strings.healthy : strings.needsAttention} · ${d.health.temp_c} °C · ${strings.wear(d.health.wear_pct)}` : strings.noData, good: d.health?.healthy })),
+      { Icon: Monitor, name: strings.display, value: screen ? strings.hz(screen.refresh_hz) : strings.noData, note: screen ? strings.screenOf(screen.width, screen.height) : '', state: screen ? screen.rates.map(strings.hz).join(', ') : '' },
+      { Icon: BatteryMedium, name: strings.titles.battery, value: battery?.full_mwh ? `${wh(battery.full_mwh)} Wh` : strings.noData, note: battery?.design_mwh && battery.voltage_mv ? strings.batteryOf((battery.voltage_mv / 1000).toFixed(1), wh(battery.design_mwh)) : '', state: health === null ? '' : `${health}% ${strings.health.toLowerCase()}` },
+      { Icon: AppWindow, name: strings.software, value: s.windows.replace(/^.*?Windows/, 'Windows'), note: '', state: strings.bios(s.bios) },
+    ];
+  });
 
   async function copy(s: System) {
     try {
@@ -36,83 +60,58 @@
 </script>
 
 {#await system() then s}
-  <div class="top">
-    <div><h2>{s.maker} {s.model}</h2><p>{s.windows} · BIOS {s.bios}</p></div>
-    <button class="btn" onclick={() => view.open('home')}><Box size={16} strokeWidth={1.75} />{strings.insideView}</button>
+  <PageHead title={strings.titles.system} state="{s.maker} {s.model}">
     <button class="btn copy" onclick={() => copy(s)}><Copy size={16} strokeWidth={1.75} /><span role="status">{copyText}</span></button>
-  </div>
-
-  <div class="grid three">
-    <Card title={strings.processor} dot="cpu" aside={degrees(now?.fans?.cpu.temp_c)}>
-      <h2>{chipName(s.cpu.name)}</h2>
-      <p>{strings.coresAndThreads(s.cpu.cores.reduce((a, b) => a + b, 0), s.cpu.threads)}</p>
-      <ChipArt kind="cpu" cores={s.cpu.cores} />
-    </Card>
-    <Card title={strings.graphics} dot="gpu" aside={gpuRest(now?.gpu) ?? degrees(now?.fans?.gpu.temp_c)}>
-      <h2>{chipName(nvidia(s)?.name ?? '') || strings.noData}</h2>
-      <p>{other(s) ? strings.alsoHas(other(s)!.name.replace(/\((R|TM)\)/gi, '')) : ''}</p>
-      <ChipArt kind="gpu" />
-    </Card>
-    <Card title={strings.memory} dot="none" aside={s.memory.sticks[0] && strings.speedMts(s.memory.sticks[0].speed_mts)}>
-      <h2>{memoryGb(s)} GB {s.memory.sticks[0]?.kind ?? ''}</h2>
-      <p>{strings.slots(s.memory.sticks.length, s.memory.slots, s.memory.max_gb)}</p>
-      <div class="sticks">
-        {#each s.memory.sticks as stick, i (i)}
-          <div class="stick"><span>{makerName(stick.maker)}<small>{stick.part}</small></span><b>{stick.size_gb} GB</b></div>
-          <div class="chips">{#each { length: 8 }, n (n)}<i class={{ on: n < Math.ceil((stick.size_gb / largest(s)) * 8) }}></i>{/each}</div>
-        {/each}
-      </div>
-    </Card>
-  </div>
-
-  <div class="grid four">
-    <Card title={strings.display} dot="none">
-      <h2>{s.display ? `${s.display.refresh_hz} Hz` : strings.noData}</h2>
-      {#if s.display}
-        <p>{s.display.width} × {s.display.height}</p>
-        <WaveArt fast={s.display.refresh_hz} slow={60} />
-      {/if}
-    </Card>
-    {#each s.drives as drive, i (i)}
-      <Card title={strings.drive(i + 1)} dot="none">
-        {#snippet aside()}{#if drive.health}<em class={drive.health.healthy ? 'ok' : 'crit'}>{drive.health.healthy ? strings.healthy : strings.needsAttention}</em>{/if}{/snippet}
-        <h2>{drive.size_gb} GB</h2>
-        <p class="cut" title={drive.name}>{drive.name}</p>
-        <PartArt tint={i % 2 ? 'green' : 'blue'} />
-        <footer>{#if drive.health}<span>{drive.health.temp_c} °C</span><span>{strings.wear(drive.health.wear_pct)}</span>{:else}{strings.noData}{/if}</footer>
-      </Card>
+  </PageHead>
+  <div class="chips">
+    {#each chips(s) as chip (chip.id)}
+      <article class={chip.id}>
+        <div class="model"><Turntable label={strings.chipModel(chip.name)} pose={poses[chip.id]} draw={(ctx) => drawPart(ctx, chip.id, poses[chip.id].shot)} /></div>
+        <div class="text">
+          <span>{chip.kind}</span><h2>{chip.name}</h2><p>{chip.note}</p>
+          {#if chip.rest}<div class="facts"><Stat label={strings.temperature} value={chip.rest} /></div>
+          {:else}
+            <div class="facts">
+              <Stat label={strings.temperature} value={chip.temp} unit="°C" />
+              <Stat label={strings.load} value={chip.load} unit="%" />
+              <Stat label={strings.clock} value={chip.clock !== undefined && ghz(chip.clock).split(' ')[0]} unit={chip.clock !== undefined ? ghz(chip.clock).split(' ')[1] : ''} />
+            </div>
+          {/if}
+        </div>
+      </article>
     {/each}
-    <Card title={strings.titles.battery} dot="none">
-      <h2>{battery?.full_mwh ? `${wh(battery.full_mwh)} Wh` : strings.noData}</h2>
-      <p>{battery?.voltage_mv ? `${(battery.voltage_mv / 1000).toFixed(1)} V` : ''}</p>
-      <PartArt fill={(health ?? 0) / 100} />
-      <footer><span>{battery?.design_mwh ? `${wh(battery.design_mwh)} Wh ${strings.whenNew.toLowerCase()}` : strings.noData}</span><span>{health === null ? '' : `${health}% ${strings.health.toLowerCase()}`}</span></footer>
-    </Card>
   </div>
+  <dl>
+    {#each rows(s) as { Icon, name, value, note, state, good } (name)}
+      <div><dt><i><Icon size={18} strokeWidth={1.75} /></i>{name}</dt><dd class="value">{value}</dd><dd title={note}>{note}</dd><dd class={{ good, bad: good === false }}>{state}</dd></div>
+    {/each}
+  </dl>
 {:catch}
+  <PageHead title={strings.titles.system} />
   <p>{strings.systemFailed}</p>
 {/await}
 
 <style>
-  .top { display: flex; align-items: center; gap: 10px; }
-  .top div { margin-right: auto; }
-  .top h2 { font-size: 23px; }
-  .copy { min-width: 134px; }
-  p { color: var(--muted); }
-  .grid { display: grid; gap: var(--gap); }
-  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .grid h2 { margin: 10px 0 3px; font-size: clamp(20px, 1.6vw, 26px); white-space: nowrap; }
-  .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sticks { display: grid; gap: 7px; margin: auto 0; padding-top: 14px; }
-  .stick { display: flex; justify-content: space-between; color: var(--sub); }
-  .stick small { margin-left: 8px; font-size: 11.5px; color: var(--muted); }
-  .stick b { color: var(--text); }
-  .chips { display: flex; gap: 3px; margin-bottom: 8px; padding: 8px; border-radius: 5px; border-bottom: 3px solid var(--art-copper); background: var(--art-ram); }
-  .chips i { flex: 1; height: 20px; border-radius: 2px; background: var(--art-hole); opacity: 0.44; }
-  .chips .on { opacity: 1; }
-  em { font-style: normal; font-size: 12px; }
-  .ok { color: var(--ok); }
-  .crit { color: var(--crit); }
-  footer { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .copy { min-width: 144px; }
+  .chips { flex: 1 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); min-height: clamp(230px, 40vh, 460px); }
+  article { --tone: var(--cpu); position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; overflow: hidden; border-radius: var(--round); background: var(--card); box-shadow: var(--lift); }
+  .gpu { --tone: var(--gpu); }
+  article::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 50% 70% at 30% 50%, color-mix(in srgb, var(--tone) 30%, transparent), transparent); }
+  .model { position: relative; min-width: 0; margin: -6px -30px -6px -10px; }
+  .text { z-index: 1; display: flex; flex-direction: column; justify-content: center; max-width: 300px; padding: var(--pad); pointer-events: none; }
+  .text > span { font-size: 13px; color: color-mix(in srgb, var(--tone) 74%, var(--text)); }
+  h2 { font: 600 clamp(28px, 2.7vw, 44px)/1.05 var(--font-num); letter-spacing: 0; }
+  p { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .facts { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: clamp(14px, 3vh, 32px); }
+  dl { padding: 6px var(--pad); border-radius: var(--round); background: var(--card); box-shadow: var(--lift); }
+  dl > div { display: grid; grid-template-columns: 1fr 1.5fr 1.6fr 1.6fr; align-items: center; gap: 16px; min-height: 52px; }
+  dl > div + div { border-top: 1px solid var(--line); }
+  dt { display: flex; align-items: center; gap: 12px; color: var(--sub); }
+  dt i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 13%, var(--raised)); color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+  dd { overflow: hidden; font-size: 13px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  dd:last-child { text-align: right; color: var(--sub); }
+  .value { font: 600 18px/1.2 var(--font-num); color: var(--text); }
+  dd.good { color: var(--ok); }
+  dd.bad { color: var(--crit); }
+  @media (max-width: 1160px) { article { grid-template: minmax(90px, 1fr) auto / 1fr; } .text { padding-top: 0; } .model { margin: 0; } .facts { gap: 8px 16px; margin-top: 10px; } }
 </style>

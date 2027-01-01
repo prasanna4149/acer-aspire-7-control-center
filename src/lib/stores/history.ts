@@ -31,10 +31,40 @@ export function addSample(history: Sample[], sample: Sample): Sample[] {
 /** Longer without a sample means nothing was read, as while the window is minimised. */
 const GAP_MS = 10_000;
 
+export type Series = 'cpuTemp' | 'gpuTemp' | 'cpuLoad' | 'gpuLoad';
+
+/** The highest and the average value, or null when there is no reading. */
+export function extremes(history: Sample[], key: Series): { max: number; average: number } | null {
+  const values = history.map((s) => s[key]).filter((n) => n !== null);
+  if (!values.length) return null;
+  return { max: Math.max(...values), average: Math.round(values.reduce((sum, n) => sum + n, 0) / values.length) };
+}
+
+type Point = { time: number; value: number };
+
+/** Fewer points, each the average of `step` milliseconds, so the line is calm. The newest stays as it is. */
+export function calm(run: Point[], step: number): Point[] {
+  const out: Point[] = [];
+  let group: Point[] = [];
+  const close = () => {
+    if (!group.length) return;
+    const mean = (pick: (p: Point) => number) => group.reduce((sum, p) => sum + pick(p), 0) / group.length;
+    out.push({ time: mean((p) => p.time), value: mean((p) => p.value) });
+    group = [];
+  };
+  for (const point of run.slice(0, -1)) {
+    // Groups stay in place while time goes on; otherwise the line would shiver.
+    if (group[0] && Math.floor(point.time / step) !== Math.floor(group[0].time / step)) close();
+    group.push(point);
+  }
+  close();
+  return [...out, ...run.slice(-1)];
+}
+
 /** Splits a series where readings are missing, so a gap is drawn as a gap. */
-export function runs(history: Sample[], key: 'cpuTemp' | 'gpuTemp'): { time: number; value: number }[][] {
-  const out: { time: number; value: number }[][] = [];
-  let run: { time: number; value: number }[] = [];
+export function runs(history: Sample[], key: Series): Point[][] {
+  const out: Point[][] = [];
+  let run: Point[] = [];
   for (const s of history) {
     const value = s[key];
     const last = run.at(-1);

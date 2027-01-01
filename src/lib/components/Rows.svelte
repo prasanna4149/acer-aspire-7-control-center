@@ -12,7 +12,7 @@
 
 <style>
   dl { display: flex; flex-direction: column; }
-  div { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--row, 38px); font-size: 12.5px; }
+  div { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--row, 40px); font-size: 13px; }
   div + div { border-top: 1px solid var(--line); }
   dt { color: var(--sub); }
   dd { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }

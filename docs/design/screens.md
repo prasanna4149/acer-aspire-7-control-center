@@ -1,77 +1,73 @@
 # Screens
 
-Components and tokens are in [DESIGN.md](DESIGN.md). The look is in the owner's design,
-[Aspire-7-Control-Center.html](Aspire-7-Control-Center.html).
-**Now** is what the app does today. **Later** is planned, with its phase from [phases.md](../product/phases.md).
+What is on each screen. How it looks is in [DESIGN.md](DESIGN.md).
+**Later** is planned, with its phase from [phases.md](../product/phases.md).
+
+| Screen | Hero |
+|---|---|
+| Home | the opened-up laptop in front of the name of the power mode |
+| Modes | the name of the power mode over its waves |
+| Cooling | the fan curve |
+| Lighting | the glowing keyboard |
+| Battery | the level, 140 px and more |
+| Devices | mouse and keyboard on the lit floor |
+| System | the two chips |
+| Settings | none, on purpose |
 
 ## Shell
-```
-+--------------------------------------------------------------------------+
-| logo Control Center      [ Find a control  Ctrl K ]   79%  theme  _ [] X |
-+------+-------------------------------------------------------------------+
-| Home |                                                                   |
-| Modes|   page                                                            |
-| ...  |                                                                   |
-| Set. |                                                                   |
-+------+-------------------------------------------------------------------+
-```
-- Order in the sidebar: Home, Modes, Cooling, Lighting, Battery, Devices, System, then Settings at the bottom.
-- The battery in the title bar opens the Battery page.
-- Search (Ctrl K) finds pages and laptop parts.
+- Title bar: logo, search (Ctrl K: pages and laptop parts), "Old app is running" when it does, battery, theme, window buttons. The
+  battery opens its page and is hidden on Home.
+- Sidebar: Home, Modes, Cooling, Lighting, Battery, Devices, System, and Settings at the bottom.
 
 ## Home
 ```
-| Aspire 7 | A715-79G      ( Laptop  Exploded  Thermal )   | Temperatures |
-|                                                          |  CPU    GPU  |
-|  label ---.      3D laptop       .--- label              |  chart       |
-|                                                          | Fan speed    |
-|  drag to rotate     [labels - 100% + reset]     expand   |  CPU    GPU  |
-| Power mode                                               | Readings     |
-| [ Quiet ] [ Power saving ] [ Entertainment ] [ Perform. ]|              |
+| Aspire 7 A715-79G                             | Heat and fans      |
+|        P E R F O R M A N C E                  |  CPU 55°  GPU 46°  |
+|  label --.    opened-up laptop   .-- label    |  fans with meters  |
+|  label --'    on a lit floor     '-- label    | Temperature | Load |
+|            [ labels  - 100% +  reset ]        |  chart, max, avg   |
+| [ Quiet / Power saving / Entertainm. / Perf. ]| Quick controls     |
+| Battery | Memory | Lighting | Profile         |  5 tiles           |
 ```
-Now:
-- **Exploded** (start): keyboard, cooling and board apart. Labels: Keyboard, GPU fan, Battery, Memory.
-- **Laptop:** closed up, screen open. Labels: Display, Keyboard.
-- **Thermal:** keyboard off, chips glow with their temperature, air at the vents. Labels: both fans, CPU, GPU.
-- Click a label or a part to inspect it: the model shows only that part, the side column its numbers, and a bar
-  switches between CPU, GPU, Cooling, Memory, Battery and Keyboard. Esc or the arrow goes back.
-- Expand hides the side column and the deck. Esc goes back.
-- Side column: temperatures with load and clock, fans with rpm and duty, and memory, GPU and battery readings.
-
-Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
+- **One laptop.** Chips glow with their temperature, fans turn and air leaves at the real speed.
+- Labels: keyboard colour and level, GPU and CPU name with load, battery health, memory size and type.
+- A click on a label or part shows only that part, its numbers, and a bar for the other parts. Esc or the arrow goes back.
+- Expand hides everything else. Esc goes back.
+- Quick controls: Touchpad, Camera, Fn lock, Windows key lock, Airplane mode.
 
 ## Modes
-- Now: four cards with line art, one sentence, speed, noise, NVIDIA state and a "Use this mode" button. The same
-  four buttons are on Home. Refresh rate 60 / 144 Hz and "Follow the charger". No mode is marked until one is
-  chosen, because the laptop does not report it. The accent follows the choice.
-- Power Saving turns the NVIDIA GPU off, with a warning first because that closes programs using it. While it is
-  off, GPU readings say "Off" and "Turn NVIDIA on" is offered here and on Home. Choosing another mode also turns
-  it on. Later: blue light filter.
-- "My profiles": up to 10, each with its name and what it sets. Apply, save the current settings into it, rename,
-  delete. "In use" is shown when everything in it matches. Saving a new one is one field and one button.
-- "Switch by itself": one list each for plugged in, on battery, and battery below 10 to 50%. Says beforehand that
-  Windows asks for permission when a profile switches the NVIDIA GPU. A used profile cannot be deleted.
+- The chosen mode as a word with its one sentence, then the slanted bar with speed, noise and NVIDIA for all four. Before one is
+  chosen nothing is marked and the page says that the laptop does not report it. Refresh rate 60 / 144 Hz in the page title.
+- Power saving turns the NVIDIA GPU off, with a warning first because that closes programs using it. While it is off, GPU
+  readings say "Off" and "Turn NVIDIA on" is offered here and on Home. Choosing another mode also turns it on.
+- **My profiles:** up to 10, each with its name and what it sets. Apply; save into it, rename and delete show when a row is pointed at
+  or focused. "In use" when everything in it matches. Saving a new one is one field and one button.
+- **Switch by itself:** one list each for plugged in, on battery, and battery below 10 to 50%, and "Screen follows the charger". Says
+  beforehand that Windows asks for permission when a profile switches the NVIDIA GPU. A used profile cannot be deleted.
+- Later: blue light filter.
 
 ## Cooling
-- Now: large temperature chart with a scale, the cooling model turning at the real speed, both fans.
-  Automatic, Maximum, Custom. No extra speed: it has no effect on this laptop.
-- Fan curve below the modes: 40 to 100 °C by 0 to 100%. One fan is edited at a time, the other stays as a dashed
+- Automatic, Maximum or Custom in the page title. No extra speed: it has no effect on this laptop.
+- On the right, temperature and speed of both fans. Below, the chart and the cooling model turning at the real speed.
+- Fan curve: 40 to 100 °C by 0 to 100%. One fan is edited at a time, the other stays as a dashed
   line, because both often have points in the same place. Two points move by dragging, with the arrow keys (Shift
-  for steps of 5) or as numbers. The red area is not allowed; a point stops at its edge. Rings show both fans now.
+  for steps of 5) or as numbers, with guide lines to both scales. The red area is not allowed; a point stops at its edge. Rings show both fans now.
 - Nothing is sent until "Apply", which also turns Custom on. "Undo" goes back, "Reset" puts in the laptop's own curve.
 
 ## Lighting
-- Now: colours Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour and Custom (one colour for each of the
-  three zones), brightness Off and 1 to 4, breathing Off or On (neither is marked until chosen), sleep timer (Off, 30 s, 1, 5, 15 min), "Restore colours at
-  start-up". The models take the chosen colours, and are neutral white until one is chosen, because the laptop
-  does not report it. The picture does not pulse while breathing.
+- The keyboard fills the page and glows in its colour. It is neutral white until one is chosen, because the laptop does not report it.
+- Colours as slanted swatches: Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour, and Custom with one colour for each of the
+  three zones. Brightness Off and 1 to 4 in the page title.
+- Breathing Off or On (neither is marked until chosen; the light on the page breathes too), "Restore at start-up", and the sleep timer
+  (Off, 30 s, 1, 5, 15 min).
 
 ## Battery
-- Now: level, model, stored energy, voltage, power, charge limit, 100 cells with the stop line, health against
-  the original capacity.
-- Charging limits: Full charge, Recommended (70 to 80%), Custom with the allowed values. Values where the start is
-  not below the stop are disabled. The choice and the values shown are read from the
-  laptop. Choosing Custom only opens its values; nothing is sent until one of them is chosen.
+- Level, model, stored energy, voltage, power. A slanted meter shows the level with the start and stop of charging; light runs
+  through it while charging. Low is amber.
+- Charging limits: Full charge, Recommended (70 to 80%), Custom with the allowed values. Values where the start is not below the stop are
+  disabled. The choice and the values shown are read from the laptop. Choosing Custom only opens its values; nothing is sent
+  until one of them is chosen.
+- Health against the capacity when new.
 
 ## Devices
 - Now: models and facts of the Ant Esports GM320 mouse and MK1200 Mini keyboard. The app does not check yet if they are
@@ -79,21 +75,24 @@ Quick controls: Touchpad, Camera, Fn lock, Windows key lock and Airplane mode.
 - Later (6): sensitivity, polling rate and lights of the mouse where proven safe; pointer speed and key repeat.
 
 ## System
-- Now: model, Windows and BIOS; processor, graphics, memory, display, both drives with temperature and wear, battery.
-  "Copy details" copies them as text without serial numbers. "Inside view" goes to the model on Home.
+- Both chips with temperature, load and clock. Then memory, both drives with temperature and wear, display, battery, Windows and BIOS, one
+  line each. "Copy details" copies them as text without serial numbers.
 
 ## Settings
-- Now: dark and light theme, follow Windows, the four mode colours; start with Windows, keep running in the tray,
-  restore after sleep or a charger change, old Control Center off; Fn lock, Windows key lock, swap; notifications and the warning above
-  90 °C; export, import, logs folder and about.
+- Dark, Light or Windows theme, and the four mode colours.
+- Startup: start with Windows, keep running in the tray, restore settings, old Control Center off.
+- Keys: Fn lock, Windows key lock, swap. Notifications, and the warning above 90 °C.
+- Export, import (asks first), logs folder, version.
 
-## Tray flyout (phase 4, 390 px wide)
-Name and battery, four modes in two rows, CPU and GPU temperature, fan mode, keyboard brightness, "Open Control Center".
-The Tray page of the reference file shows it.
+## Tray panel (390 px wide)
+Battery, both temperatures with fan speed, the four modes, fans, keyboard light, profile, and a button to open the app.
 
-## Popups (phase 4)
-Icon, name and one line: mode change, keyboard light, Caps Lock, Num Lock, touchpad, camera, airplane mode.
+## Popups
+Icon in its light, name and one line; slanted pieces for the keyboard light level. Mode, keyboard light, Caps Lock, Num Lock, touchpad, camera,
+airplane mode, profile, and a failure in red.
 
-## First run (phase 4)
-One screen: what was detected, whether the old app is running, and that nothing changes until you
-change it.
+## First run
+The laptop opens up. What was found, whether the old app is running, and that nothing changes until you change it.
+
+## Search
+Ctrl K. Pages and laptop parts; arrows and Enter.

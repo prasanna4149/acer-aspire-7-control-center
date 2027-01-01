@@ -1,15 +1,19 @@
 <script lang="ts">
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import BatteryMedium from '@lucide/svelte/icons/battery-medium';
+  import Dial from '../lib/art/Dial.svelte';
+  import Logo from '../lib/art/Logo.svelte';
   import ConfirmGpuOff from '../lib/components/ConfirmGpuOff.svelte';
+  import Segment from '../lib/components/Segment.svelte';
+  import { gpuRest } from '../lib/format';
   import * as ipc from '../lib/ipc';
-  import type { FanMode } from '../lib/ipc';
   import { MODES } from '../lib/modes';
   import { controls } from '../lib/stores/controls.svelte';
   import { light } from '../lib/stores/light.svelte';
   import { live } from '../lib/stores/live.svelte';
   import { settings } from '../lib/stores/settings.svelte';
   import { theme } from '../lib/stores/theme.svelte';
+  import { view } from '../lib/stores/view.svelte';
   import { strings } from '../lib/strings';
 
   theme.start();
@@ -19,35 +23,33 @@
   const now = $derived(live.now);
   const profiles = $derived(settings.config?.profiles ?? []);
   const inUse = $derived(profiles.find((p) => settings.inUse(p))?.name ?? '');
-  const fans: FanMode[] = ['automatic', 'maximum', 'custom'];
-  const temp = (t: number | undefined) => (t === undefined ? strings.noData : `${t} °C`);
+  const at = $derived(MODES.findIndex((mode) => mode.id === controls.powerMode));
+  const FANS = (['automatic', 'maximum', 'custom'] as const).map((id) => ({ id, name: strings.fanModes[id] }));
+  const LEVELS = [0, 1, 2, 3, 4].map((id) => ({ id, name: id ? String(id) : strings.off }));
+  const rpm = (n: number | undefined) => (n === undefined ? '' : strings.rpm(n));
 </script>
 
+<svelte:window onfocus={() => (view.focused = true)} onblur={() => (view.focused = false)} />
 <main>
   <header>
-    <h2>{strings.appName}</h2>
+    <Logo /><h2>{strings.appName}</h2>
     {#if now?.battery}<span><BatteryMedium size={18} strokeWidth={1.75} />{now.battery.level_pct}%</span>{/if}
+    <button class="icon-btn" aria-label={strings.openApp} title={strings.openApp} onclick={() => ipc.showMain()}><ArrowUpRight size={18} strokeWidth={1.75} /></button>
   </header>
+  <div class="dials">
+    <Dial kind="cpu" temp={now?.fans?.cpu.temp_c ?? null} note={rpm(now?.fans?.cpu.fan_rpm)} />
+    <Dial kind="gpu" temp={now?.fans?.gpu.temp_c ?? null} rest={gpuRest(now?.gpu)} note={rpm(now?.fans?.gpu.fan_rpm)} />
+  </div>
   <div class="modes" role="group" aria-label={strings.powerMode}>
+    {#if at >= 0}<i class={{ first: at === 0, last: at === 3 }} style:--at={at}></i>{/if}
     {#each MODES as { id, name, Icon } (id)}
-      <button aria-pressed={controls.powerMode === id} onclick={() => controls.setPowerMode(id)}><Icon size={17} strokeWidth={1.75} />{name}</button>
+      <button aria-pressed={controls.powerMode === id} onclick={() => controls.setPowerMode(id)}><Icon size={20} strokeWidth={1.75} />{name}</button>
     {/each}
   </div>
-  <dl>
-    <div><dt><i class="cpu"></i>CPU</dt><dd>{temp(now?.fans?.cpu.temp_c)}</dd></div>
-    <div><dt><i class="gpu"></i>GPU</dt><dd>{now?.gpu?.state === 'awake' ? temp(now.fans?.gpu.temp_c) : now?.gpu?.state === 'off' ? strings.gpuIsOff : strings.asleep}</dd></div>
-  </dl>
-  <div class="segment" role="group" aria-label={strings.fanMode}>
-    {#each fans as id (id)}<button aria-pressed={controls.fanMode === id} onclick={() => controls.setFanMode(id)}>{strings.fanModes[id]}</button>{/each}
-  </div>
-  <div class="light">
-    <span>{strings.keyboardLight}</span>
-    <div class="segment" role="group" aria-label={strings.keyboardLight}>
-      {#each [0, 1, 2, 3, 4] as level (level)}<button aria-pressed={light.now.brightness === level} onclick={() => light.setBrightness(level)}>{level}</button>{/each}
-    </div>
-  </div>
+  <div class="row"><span>{strings.fans}</span><Segment wide label={strings.fanMode} options={FANS} value={controls.fanMode} choose={(id) => controls.setFanMode(id)} /></div>
+  <div class="row"><span>{strings.keyboardShort}</span><Segment wide label={strings.keyboardLight} options={LEVELS} value={light.now.brightness} choose={(level) => light.setBrightness(level)} /></div>
   {#if profiles.length}
-    <div class="light">
+    <div class="row">
       <span>{strings.profile}</span>
       <select aria-label={strings.profile} value={inUse} onchange={(e) => {
         const profile = profiles.find((p) => p.name === e.currentTarget.value);
@@ -62,29 +64,28 @@
   {/if}
   {#if controls.error}<p role="status">{strings.writeFailed} {controls.error}</p>{/if}
   {#if now?.old_app_running}<p class="warn">{strings.oldAppChanges}</p>{/if}
-  <button class="btn open" onclick={() => ipc.showMain()}>{strings.openApp}<ArrowUpRight size={16} /></button>
 </main>
 <ConfirmGpuOff />
 
 <style>
-  main { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 16px; background: var(--panel); overflow: auto; }
-  header { display: flex; align-items: center; justify-content: space-between; }
-  header span { display: flex; align-items: center; gap: 6px; font-weight: 700; }
-  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .modes button { min-height: 44px; border-radius: 10px; background: var(--raised); color: var(--sub); font-size: 12px; }
-  .modes button[aria-pressed='true'] { background: var(--accent); color: var(--on); font-weight: 700; }
-  dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  dl div { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; }
-  dt { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--sub); }
-  dd { margin-top: 2px; font: 700 19px var(--font-title); font-variant-numeric: tabular-nums; }
-  i { width: 7px; height: 7px; border-radius: 50%; }
-  .cpu { background: var(--cpu); }
-  .gpu { background: var(--gpu); }
-  .segment button { flex: 1; padding: 0 8px; }
-  .light { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--sub); }
-  .light .segment, select { width: 60%; }
-  select { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--well); color: var(--text); font: inherit; }
+  main { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; height: 100%; padding: 12px 16px 16px; overflow: auto; background: radial-gradient(ellipse 90% 60% at 50% 0, color-mix(in srgb, var(--accent) 22%, transparent), transparent), var(--panel); }
+  header { display: flex; align-items: center; gap: 10px; }
+  header h2 { margin-right: auto; font-size: 14px; }
+  header span { display: flex; align-items: center; gap: 6px; font: 600 17px/1 var(--font-num); }
+  header span :global(svg) { color: var(--sub); }
+  header button { margin-right: -8px; }
+  .dials { --dial: 150px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modes { position: relative; flex: none; margin: 0 -8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; border-radius: 12px; background: var(--well); }
+  .modes i { position: absolute; inset: 0 auto 0 0; width: 25%; transform: translateX(calc(var(--at) * 100%)); transition: transform var(--t-entry) var(--ease); }
+  .modes i::before { content: ''; position: absolute; inset: 0 -4px; background: var(--accent); transform: skewX(-12deg); }
+  .modes .first::before { left: -16px; }
+  .modes .last::before { right: -16px; }
+  .modes button { position: relative; flex-direction: column; gap: 5px; height: 62px; color: var(--sub); font-size: 12px; letter-spacing: -0.02em; white-space: nowrap; }
+  .modes button:hover { color: var(--text); }
+  .modes button:focus-visible { outline-offset: -4px; border-radius: 12px; }
+  .modes button[aria-pressed='true'] { color: var(--on); font-weight: 700; letter-spacing: -0.035em; }
+  .row { flex: none; display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; font-size: 13px; color: var(--sub); }
+  .row :global(button) { padding: 0 4px; }
   p { font-size: 12px; color: var(--crit); }
   .warn { color: var(--warn); }
-  .open { margin-top: auto; min-height: 40px; }
 </style>

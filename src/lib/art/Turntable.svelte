@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Area } from './models/scene';
-  import type { Pose } from './pose.svelte';
-  import { steps } from './spin.svelte';
+  import type { Angles, Pose } from './pose.svelte';
+  import { idleSteps, steps } from './spin.svelte';
 
   type Draw = (ctx: CanvasRenderingContext2D) => void;
   interface Props {
@@ -17,8 +17,10 @@
     onpick?: (x: number, y: number) => void;
     /** True when a click at this place does something. */
     pickable?: (x: number, y: number) => boolean;
+    /** Lean a little towards the pointer. */
+    leans?: boolean;
   }
-  let { label, pose, draw, motion, onpick, pickable }: Props = $props();
+  let { label, pose, draw, motion, onpick, pickable, leans = false }: Props = $props();
 
   let canvas = $state<HTMLCanvasElement>();
   let start = $state.raw<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
@@ -49,6 +51,24 @@
     if (motion) return steps(motion.tick);
   });
 
+  const MOST = 0.07; // 4 degrees
+  let goal = $state.raw<Angles>([0, 0]);
+  $effect(() => {
+    const [yaw, pitch] = goal;
+    if (!leans && !yaw && !pitch) return;
+    const stop = idleSteps(() => {
+      const [y, p] = pose.lean;
+      const far = Math.hypot(yaw - y, pitch - p) > 0.003;
+      pose.lean = far ? [y + (yaw - y) * 0.3, p + (pitch - p) * 0.3] : goal;
+      if (!far) stop?.();
+    });
+    if (!stop) pose.lean = [0, 0];
+    return stop;
+  });
+  const leanTo = (x: number, y: number) => {
+    if (leans) goal = [-x * MOST, y * MOST];
+  };
+
   function down(e: PointerEvent) {
     if (e.button !== 0) return;
     start = { x: e.clientX, y: e.clientY, yaw: pose.yaw, pitch: pose.pitch };
@@ -56,7 +76,10 @@
   }
   function move(e: PointerEvent) {
     if (start) pose.turn(start.yaw - (e.clientX - start.x) * 0.006, start.pitch + (e.clientY - start.y) * 0.005);
-    else pointing = pickable?.(e.offsetX, e.offsetY) ?? false;
+    else {
+      pointing = pickable?.(e.offsetX, e.offsetY) ?? false;
+      leanTo((e.offsetX / pose.width) * 2 - 1, (e.offsetY / pose.height) * 2 - 1);
+    }
   }
   function up(e: PointerEvent) {
     if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 5) onpick?.(e.offsetX, e.offsetY);
@@ -73,7 +96,7 @@
 <div bind:clientWidth={pose.width} bind:clientHeight={pose.height}>
   <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role, a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <canvas bind:this={canvas} tabindex="0" role="img" aria-label={label} class={{ turning: start !== null, pointing }}
-    onpointerdown={down} onpointermove={move} onpointerup={up} onlostpointercapture={() => (start = null)}
+    onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => leanTo(0, 0)} onlostpointercapture={() => (start = null)}
     ondblclick={() => pose.reset()} onkeydown={key}></canvas>
   {#if motion}
     <canvas class="layer" aria-hidden="true" style={place(motion.area)}

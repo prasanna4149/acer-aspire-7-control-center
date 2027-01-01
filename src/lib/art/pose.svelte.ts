@@ -10,6 +10,8 @@ export class Pose {
   zoom = $state(1);
   width = $state(0);
   height = $state(0);
+  /** A small extra turn towards the pointer. */
+  lean = $state.raw<Angles>([0, 0]);
   #home: Angles;
   #maxYaw: number;
 
@@ -20,7 +22,7 @@ export class Pose {
   }
 
   get shot(): Shot {
-    return { width: this.width, height: this.height, yaw: this.yaw, pitch: this.pitch, zoom: this.zoom };
+    return { width: this.width, height: this.height, yaw: this.yaw + this.lean[0], pitch: this.pitch + this.lean[1], zoom: this.zoom };
   }
   turn(yaw: number, pitch: number): void {
     this.yaw = Math.max(-this.#maxYaw, Math.min(this.#maxYaw, yaw));

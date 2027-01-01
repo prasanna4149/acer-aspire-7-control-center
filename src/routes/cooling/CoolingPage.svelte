@@ -1,39 +1,64 @@
 <script lang="ts">
-  import Fan from '@lucide/svelte/icons/fan';
-  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import CoolingModel from '../../lib/art/CoolingModel.svelte';
+  import Dial from '../../lib/art/Dial.svelte';
   import Rotor from '../../lib/art/Rotor.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import Meter from '../../lib/components/Meter.svelte';
   import Notice from '../../lib/components/Notice.svelte';
+  import PageHead from '../../lib/components/PageHead.svelte';
+  import Segment from '../../lib/components/Segment.svelte';
   import TempCard from '../../lib/components/TempCard.svelte';
+  import { ghz, gpuRest } from '../../lib/format';
   import { controls } from '../../lib/stores/controls.svelte';
   import { live } from '../../lib/stores/live.svelte';
   import { strings } from '../../lib/strings';
   import CurveEditor from './CurveEditor.svelte';
 
-  const fans = $derived(live.now?.fans ?? null);
+  const MODES = (['automatic', 'maximum', 'custom'] as const).map((id) => ({ id, name: strings.fanModes[id] }));
+
+  const now = $derived(live.now);
+  const gpu = $derived(now?.gpu?.state === 'awake' ? now.gpu : null);
+  const rest = $derived(gpuRest(now?.gpu));
+  const parts = $derived([
+    { id: 'cpu', name: strings.processor, fan: now?.fans?.cpu, temp: now?.fans?.cpu.temp_c ?? null, rest: null, load: now?.cpu },
+    { id: 'gpu', name: strings.graphics, fan: now?.fans?.gpu, temp: now?.fans?.gpu.temp_c ?? null, rest, load: gpu },
+  ] as const);
 </script>
 
-<div class="grid">
-  <TempCard wide />
-  <Card title={strings.fans} Icon={Fan}>
-    <div class="model"><CoolingModel /></div>
-    <div class="fans"><Rotor kind="cpu" fan={fans?.cpu ?? null} /><Rotor kind="gpu" fan={fans?.gpu ?? null} /></div>
-  </Card>
-</div>
+<PageHead title={strings.titles.cooling} state={controls.fanMode ? strings.fansAre[controls.fanMode] : strings.fansUnknown}>
+  <Segment label={strings.fanMode} options={MODES} value={controls.fanMode} choose={(mode) => controls.setFanMode(mode)} />
+</PageHead>
 <Notice />
-<Card title={strings.fanMode} Icon={SlidersHorizontal}>
-  <div class="segment" role="group" aria-label={strings.fanMode}>
-    {#each ['automatic', 'maximum', 'custom'] as const as mode (mode)}
-      <button aria-pressed={controls.fanMode === mode} onclick={() => controls.setFanMode(mode)}>{strings.fanModes[mode]}</button>
+<div class="grid">
+  <CurveEditor />
+  <div class="now">
+    {#each parts as { id, name, fan, temp, rest, load } (id)}
+      <Card title={name} dot={id} aside={load ? `${load.load_pct}% · ${ghz(load.clock_mhz)}` : undefined}>
+        <div class="part">
+          <Dial kind={id} {temp} {rest} note="" />
+          <Rotor kind={id} fan={fan ?? null} />
+        </div>
+        <div class="fan">
+          <span><b>{fan ? fan.fan_rpm.toLocaleString('en-US') : strings.noData}</b>{#if fan}<small>rpm</small>{/if}</span><em>{fan ? strings.dutyOf(fan.duty_pct) : ''}</em>
+          <Meter value={fan?.duty_pct} tone="var(--{id})" />
+        </div>
+      </Card>
     {/each}
   </div>
-  <CurveEditor />
-</Card>
+  <div class="history"><TempCard wide /></div>
+  <Card title={strings.fansAndPipes}><div class="model"><CoolingModel /></div></Card>
+</div>
 
 <style>
-  .grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr); gap: var(--gap); height: clamp(420px, 66vh, 720px); }
-  .model { position: relative; flex: 1; min-height: 120px; margin: 8px 0; }
-  .fans { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
-  .segment { align-self: flex-start; margin-top: 12px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: var(--gap); }
+  .now { display: grid; gap: var(--gap); }
+  .part { --dial: 164px; --wheel: 104px; flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-items: center; gap: 12px; margin-top: 4px; }
+  .part > :global(.dial) { width: 100%; margin-bottom: -20px; }
+  .fan { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px; margin-top: 8px; }
+  .fan > :global(div) { grid-column: span 2; }
+  b { font: 600 20px/1 var(--font-num); font-variant-numeric: tabular-nums; }
+  small { margin-left: 4px; font-size: 13px; color: var(--muted); }
+  em { font-style: normal; font-size: 12px; color: var(--muted); }
+  .history { display: flex; min-width: 0; height: clamp(240px, 34vh, 340px); }
+  .model { position: relative; flex: 1; min-height: 180px; }
 </style>

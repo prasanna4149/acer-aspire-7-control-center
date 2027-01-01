@@ -1,5 +1,6 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import type { Live } from '../ipc';
+import { live } from '../stores/live.svelte';
 import { view } from '../stores/view.svelte';
 
 const STEP_MS = 66;
@@ -37,6 +38,9 @@ export function steps(tick: (ms: number) => void): (() => void) | undefined {
     timer = undefined;
   };
 }
+
+/** Like `steps`, for what is only there to look good: on battery it stands still. */
+export const idleSteps = (tick: (ms: number) => void) => (live.now?.battery?.plugged_in === false ? undefined : steps(tick));
 
 /** Turn of the two fans in a picture. It follows the real speed, slowed down so the eye can follow. */
 export class Spin {

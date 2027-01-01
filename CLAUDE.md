@@ -8,7 +8,7 @@ vendor Control Center. Stack: Tauri 2 (Rust) + Svelte 5 (TypeScript). Progress i
 |---|---|
 | What to build, in which order | `docs/product/features.md`, `docs/product/roadmap.md`, `docs/product/phases.md` |
 | Stack, structure, style | `docs/engineering/` |
-| Anything visual | `docs/design/DESIGN.md`, `docs/design/screens.md`. The owner's own design, `docs/design/Aspire-7-Control-Center.html`, is the reference: do not change that file |
+| Anything visual | `docs/design/DESIGN.md`, `docs/design/screens.md`. `DESIGN.md` is the rule. The owner's first design, `docs/design/Aspire-7-Control-Center.html`, is where it started: do not change that file |
 | Anything that talks to hardware | `docs/hardware/README.md`, `docs/engineering/testing-and-safety.md` |
 
 ## Working with the owner
@@ -32,6 +32,7 @@ vendor Control Center. Stack: Tauri 2 (Rust) + Svelte 5 (TypeScript). Progress i
 - The keyboard has 3 zones; colour byte order is B, R, G, at half value.
 - The laptop does not report its power mode or keyboard colour. Do not show a guess.
 - Sensor reads need no admin rights.
+- WebView2 runs here without a graphics process: no CSS blur and no endless CSS animation. Use `steps()` in `src/lib/art/spin.svelte.ts`.
 - The old `FnKey.exe` overwrites settings while it runs.
 
 ## Commands

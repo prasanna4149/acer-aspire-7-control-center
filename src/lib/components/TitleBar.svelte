@@ -24,12 +24,11 @@
   <div class="right" data-tauri-drag-region>
     {#if live.now?.old_app_running}<span class="tag" role="status" title={strings.oldAppWhy}><i></i>{strings.oldApp}</span>{/if}
     {#if live.now?.sample}<span class="tag" title={strings.sampleWhy}><i></i>{strings.sample}</span>{/if}
-    {#if battery}
+    {#if battery && view.page !== 'home'}
       <button class="battery" onclick={() => view.open('battery')}>
         <BatteryMedium size={20} strokeWidth={1.75} /><b>{battery.level_pct}%</b><span>{batteryState(battery)}</span>
       </button>
     {/if}
-    <hr />
     <button class="icon-btn" aria-label={theme.shown === 'dark' ? strings.toLight : strings.toDark} title={theme.shown === 'dark' ? strings.toLight : strings.toDark}
       onclick={() => theme.set(theme.shown === 'dark' ? 'light' : 'dark')}>
       {#if theme.shown === 'dark'}<Sun size={17} strokeWidth={1.75} />{:else}<Moon size={17} strokeWidth={1.75} />{/if}
@@ -43,24 +42,23 @@
 </header>
 
 <style>
-  header { height: var(--cap); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: var(--side); border-bottom: 1px solid var(--line); }
-  .brand { display: flex; align-items: center; gap: 10px; padding-left: 23px; font: 700 14px var(--font-title); letter-spacing: -0.02em; white-space: nowrap; }
+  header { height: var(--cap); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 10px; padding-left: 24px; font: 700 14px var(--font-title); white-space: nowrap; }
   .brand :global(svg) { pointer-events: none; }
-  .find { width: clamp(186px, 20vw, 340px); height: 29px; padding: 0 8px 0 11px; justify-content: flex-start; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line), 0 1px var(--shine); color: var(--muted); font-size: 12px; }
-  .find:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
-  .find kbd { margin-left: auto; padding: 1px 5px; font-size: 10px; background: none; color: inherit; }
-  .right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; height: 100%; font-size: 12px; white-space: nowrap; }
-  .tag { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--sub); }
+  .find { width: clamp(200px, 22vw, 340px); height: 32px; padding: 0 8px 0 12px; justify-content: flex-start; border-radius: var(--radius); background: var(--panel); color: var(--muted); font-size: 13px; }
+  .find:hover { color: var(--text); background: var(--raised); }
+  .find kbd { margin-left: auto; background: none; box-shadow: none; color: inherit; }
+  .right { display: flex; align-items: center; justify-content: flex-end; gap: 12px; height: 100%; font-size: 13px; white-space: nowrap; }
+  .tag { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sub); }
   .tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
-  .battery { padding: 4px 6px; border-radius: 6px; }
-  .battery :global(svg) { color: var(--ok); }
-  .battery b { font-weight: 400; }
+  .battery { padding: 4px 8px; border-radius: var(--small); }
+  .battery :global(svg) { color: var(--sub); }
+  .battery b { font: 600 16px/1 var(--font-num); }
   .battery span { color: var(--muted); }
-  .battery:hover span { color: var(--text); }
-  hr { width: 1px; height: 16px; border: 0; background: var(--edge); }
+  .battery:hover { background: var(--panel); }
   .window { display: flex; height: 100%; }
   .window button { width: 46px; height: 100%; color: var(--sub); }
   .window button:hover { background: var(--raised); color: var(--text); }
   .window .close:hover { background: #c42b1c; color: #fff; }
-  @media (max-width: 1160px) { .battery span { display: none; } }
+  @media (max-width: 1160px) { .find { width: 180px; } .battery span { display: none; } }
 </style>

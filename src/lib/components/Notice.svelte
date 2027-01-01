@@ -15,8 +15,9 @@
 
 <style>
   div { display: flex; flex-direction: column; gap: 6px; }
-  div:empty { display: none; }
-  p { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--warn); }
+  div:not(:has(*)) { display: none; }
+  p { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--warn); }
   .bad { color: var(--crit); }
+  .btn { background: var(--panel); }
   .off { gap: 12px; color: var(--sub); }
 </style>

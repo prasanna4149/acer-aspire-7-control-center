@@ -3,7 +3,7 @@
 A light Windows control app for the **Acer Aspire A715-79G** (Clevo platform). It replaces the vendor Control Center.
 Built with Tauri 2 (Rust) and Svelte 5 (TypeScript).
 
-**State:** phases 0 to 5 are built and merged. Phase 4 is in its week of trial, phase 6 (external mouse and keyboard) has
+**State:** phases 0 to 5 are built and merged, and the interface has a new look. Phase 4 is in its week of trial, phase 6 (external mouse and keyboard) has
 not started. See [phases](docs/product/phases.md) and the [changelog](CHANGELOG.md).
 
 > Made for this one laptop. It writes to the firmware, so do not run it on another model.
@@ -11,7 +11,7 @@ not started. See [phases](docs/product/phases.md) and the [changelog](CHANGELOG.
 ## What it does
 | Page | |
 |---|---|
-| Home | 3D laptop, temperatures, fan speed, power modes, quick switches |
+| Home | 3D laptop with live heat and fans, temperatures and load over time, power modes, quick switches |
 | Modes | Quiet, Power saving, Entertainment, Performance; refresh rate; own profiles and rules for charger and battery |
 | Cooling | Fans on Automatic, Maximum or Custom, with a fan curve editor that keeps safe limits |
 | Lighting | Keyboard colours in three zones, brightness, breathing, sleep timer |

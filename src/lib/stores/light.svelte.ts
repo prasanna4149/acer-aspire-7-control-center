@@ -1,5 +1,6 @@
 import * as ipc from '../ipc';
 import { NEUTRAL_LOOK } from '../art/models/look';
+import { MODES } from '../modes';
 import type { Look } from '../art/models/textures';
 import { strings } from '../strings';
 import { controls } from './controls.svelte';
@@ -33,6 +34,7 @@ class LightStore {
     const { zones, brightness } = this.now;
     return {
       ...NEUTRAL_LOOK,
+      accent: MODES.find((mode) => mode.id === controls.powerMode)?.colour ?? NEUTRAL_LOOK.accent,
       zones: zones ? hexes(zones) : NEUTRAL_LOOK.zones,
       brightness: brightness === null ? NEUTRAL_LOOK.brightness : [0, 0.31, 0.57, 0.86, 1][brightness]!,
     };

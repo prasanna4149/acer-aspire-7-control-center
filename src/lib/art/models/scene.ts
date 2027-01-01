@@ -1,6 +1,6 @@
 /** Draws the laptop, its cooling or its keyboard as a turnable 3D model on a 2D canvas. */
-import { c, circle, grad, light, paint, path, usePen } from './pen';
-import { DEPTH as D, SCREEN, WIDTH as W, surfaces, type Look } from './textures';
+import { RATIO, c, circle, grad, light, paint, path, usePen } from './pen';
+import { DEPTH as D, RIM, WIDTH as W, surfaces, type Look } from './textures';
 
 export type Kind = 'laptop' | 'cooling' | 'keyboard';
 /** Parts of the picture, from back to front. Only `moving` has to be drawn again while the fans turn. */
@@ -20,35 +20,57 @@ export interface Scene {
   look: Look;
   /** 0 is closed up, 1 is pulled apart. Only for the laptop. */
   spread: number;
-  /** Heat view: chips glow with their temperature. `null` means no reading, or asleep. */
-  heat: { cpu: number | null; gpu: number | null } | null;
+  /** The chips glow with their temperature. `null` means no reading, or asleep. */
+  heat: { cpu: number | null; gpu: number | null };
   /** Turn of each fan, in radians. */
   spin: { cpu: number; gpu: number };
-  /** Milliseconds, moves the air in the heat view. */
+  /** Milliseconds, moves the warm air. */
   time: number;
+  /** How hard each fan blows, 0 to 1. */
+  blow: { cpu: number; gpu: number };
   lightTheme: boolean;
 }
+export const COLD = { heat: { cpu: null, gpu: null }, spin: { cpu: 0, gpu: 0 }, blow: { cpu: 0, gpu: 0 }, time: 0 } as const;
 
 export const FANS = { cpu: 56, gpu: 304, y: 91 } as const;
+/** Thickness of the base and of the keyboard part, and how deep the board lies in the base. */
+const BASE = 16;
+const DECK = 6.5;
+const DEEP = 7;
+/** Heights of the keyboard and of the cooling above the base, closed and pulled apart. */
+const HEIGHTS = { top: [DECK, 205], middle: [0, 78] } as const;
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
+const between = ([from, to]: readonly [number, number], share: number) => from + (to - from) * share;
 
-/** Heights of the keyboard and the cooling above the board, and how to place a point on the canvas. */
-export function camera(shot: Shot, { kind, spread, heat }: Pick<Scene, 'kind' | 'spread' | 'heat'>, room = 0.96) {
+/** Rounded outline of the laptop: points, each with the direction its side looks to. */
+const OUTLINE = (() => {
+  const r = 7;
+  const points: { x: number; y: number }[] = [];
+  for (const [cx, cy, from] of [[W - r, D - r, 0], [r, D - r, 1], [r, r, 2], [W - r, r, 3]] as const)
+    for (let i = 0; i <= 4; i++) {
+      const a = ((from + i / 4) * Math.PI) / 2;
+      points.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+    }
+  return points.map((p, i) => {
+    const q = points[(i + 1) % points.length]!;
+    const long = Math.hypot(q.x - p.x, q.y - p.y);
+    return { a: p, b: q, nx: (q.y - p.y) / long, ny: (p.x - q.x) / long, long };
+  });
+})();
+
+/** Places a point of the laptop on the canvas. The size does not change while the laptop opens up. */
+export function camera(shot: Shot, { kind, spread }: Pick<Scene, 'kind' | 'spread'>, room = 0.96) {
   const { width: w, height: h, yaw, pitch, zoom } = shot;
   const [u, v, sn, cs] = [Math.cos(yaw), Math.sin(yaw), Math.sin(pitch), Math.cos(pitch)];
-  const laptop = kind === 'laptop';
   const cooling = kind === 'cooling';
-  const top = 8 + (heat ? 136 : 207) * (laptop ? spread : 0);
-  const middle = 2 + (heat ? 111 : 77) * (laptop ? spread : 0);
-  const centre = cooling ? 85 : 116;
+  const top = kind === 'laptop' ? between(HEIGHTS.top, spread) : DECK;
+  const middle = kind === 'laptop' ? between(HEIGHTS.middle, spread) : 2;
+  const centre = cooling ? 85 : D / 2;
   const project = (x: number, y: number, z: number) =>
     [u * (x - 180) - v * (y - centre), (v * (x - 180) + u * (y - centre)) * sn - z * cs] as const;
 
-  const corners: Point[] = [];
-  for (const x of [0, W]) {
-    for (const y of cooling ? [31, 140] : [0, D]) for (const z of cooling ? [0, 9] : [-16, top]) corners.push(project(x, y, z));
-    if (laptop && spread < 1) corners.push(project(x, -74 * (1 - spread), top + (212 - top) * (1 - spread)));
-  }
+  const highest = cooling ? 9 : kind === 'laptop' ? HEIGHTS.top[1] : DECK;
+  const corners = [0, W].flatMap((x) => (cooling ? [31, 140] : [0, D]).flatMap((y) => [cooling ? 0 : -BASE, highest].map((z) => project(x, y, z))));
   const [xs, ys] = [corners.map((p) => p[0]), corners.map((p) => p[1])];
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const scale = Math.min((w * room) / (x1 - x0), (h * 0.92) / (y1 - y0)) * zoom;
@@ -58,13 +80,13 @@ export function camera(shot: Shot, { kind, spread, heat }: Pick<Scene, 'kind' | 
     const p = project(x, y, z);
     return [left + p[0] * scale, upper + p[1] * scale];
   };
-  return { u, v, sn, scale, top, middle, point };
+  return { u, v, sn, scale, top, middle, point, floor: point(180, centre, -BASE) };
 }
 export type Camera = ReturnType<typeof camera>;
 
 /** The place on the canvas that holds everything in the `moving` layer, in whole pixels. */
-export function movingArea({ point, middle }: Camera, heat: boolean) {
-  const corners = [-4, W + 4].flatMap((x) => [heat ? -32 : 24, 146].flatMap((y) => [middle, middle + 4].map((z) => point(x, y, z))));
+export function movingArea({ point, middle }: Camera) {
+  const corners = [-4, W + 4].flatMap((x) => [-14, 146].flatMap((y) => [middle, middle + 4].map((z) => point(x, y, z))));
   const [xs, ys] = [corners.map((p) => p[0]), corners.map((p) => p[1])];
   const [x, y] = [Math.floor(Math.min(...xs)), Math.floor(Math.min(...ys))];
   return { x, y, width: Math.ceil(Math.max(...xs)) - x, height: Math.ceil(Math.max(...ys)) - y };
@@ -74,8 +96,8 @@ export type Area = ReturnType<typeof movingArea>;
 /** Draws one layer, or the whole picture. */
 export function drawScene(ctx: CanvasRenderingContext2D, view: Camera, scene: Scene, only?: Layer): void {
   const { u, v, sn, scale, top, middle, point } = view;
-  const { kind, spread, heat, spin, time, lightTheme } = scene;
-  const art = surfaces(scene.look);
+  const { kind, spread, heat, spin, time, blow, look, lightTheme } = scene;
+  const art = surfaces(look);
   const laptop = kind === 'laptop';
   const cooling = kind === 'cooling';
 
@@ -88,7 +110,9 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: Camera, scene: Sc
     draw();
     ctx.restore();
   };
-  const layer = (surface: HTMLCanvasElement, z: number) => flat(z, () => ctx.drawImage(surface, 0, 0, W, D));
+  /** `from` and `to` leave out the empty part of a surface, which costs as much to draw as the rest. */
+  const layer = (surface: HTMLCanvasElement, z: number, from = 0, to: number = D) =>
+    flat(z, () => ctx.drawImage(surface, 0, from * RATIO, surface.width, (to - from) * RATIO, 0, from, W, to - from));
   /** Stretches a surface between three corners. */
   const pin = (surface: HTMLCanvasElement, [x, y]: Point, right: Point, down: Point, wide: number, tall: number) => {
     ctx.save();
@@ -96,7 +120,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: Camera, scene: Sc
     ctx.drawImage(surface, 0, 0, wide, tall);
     ctx.restore();
   };
-  const outline = (points: Point[]) => {
+  const shape = (points: Point[]) => {
     usePen(ctx);
     c.beginPath();
     for (const p of points) c.lineTo(...p);
@@ -112,71 +136,96 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: Camera, scene: Sc
       g.addColorStop(1, 'rgba(0,0,0,0)');
       circle(0, 0, 1, g);
     });
-  /** The metal edges of a slab, only the sides that face the viewer. */
-  const edges = (z: number, thick: number, ports: boolean) => {
-    const sides = [
-      [0, D, W, D, u],
-      [W, D, W, 0, v],
-      [W, 0, 0, 0, -u],
-      [0, 0, 0, D, -v],
-    ] as const;
-    sides.forEach(([ax, ay, bx, by, facing], i) => {
-      if (facing <= 0) return;
-      const [a, b, d, e] = [point(ax, ay, z), point(bx, by, z), point(ax, ay, z - thick), point(bx, by, z - thick)];
-      outline([a, b, e, d]);
-      paint(grad(...a, ...b, '#686d76', '#272931', '#494e56', '#16171b', '#686d77'), '#08090b', 0.65);
-      if (i % 2 && ports) pin(art.side, point(ax, 0, z), point(ax, D, z), point(ax, 0, z - thick), D, thick);
-      path([...a, ...b], '#b7bac3', 0.9);
-      path([...d, ...e], '#15171d', 1.7);
-    });
+  const facing = OUTLINE.filter(({ nx, ny }) => v * nx + u * ny > 0.02);
+
+  /** The metal sides of a slab, as far as they face the viewer. `glow` is light from below. */
+  const sides = (z: number, thick: number, glow: number) => {
+    for (const { a, b, nx, ny } of facing) {
+      const [p, q, r, s] = [point(a.x, a.y, z), point(b.x, b.y, z), point(a.x, a.y, z - thick), point(b.x, b.y, z - thick)];
+      const turn = clamp(v * nx + u * ny, 0, 1);
+      shape([p, q, s, r]);
+      const bright = lightTheme ? 58 : 34;
+      const tone = (n: number) => `hsl(222 9% ${Math.round(n)}%)`;
+      const face = grad(...p, ...r, tone(bright + 30 * (1 - turn)), tone(bright * 0.55 + 12 * (1 - turn)), tone(bright * 0.34), tone(bright * 0.24));
+      paint(face, face, 0.7);
+      if (glow) {
+        ctx.globalAlpha = glow;
+        paint(grad(...p, ...r, `${look.accent}00`, `${look.accent}00`, `${look.accent}8c`));
+        ctx.globalAlpha = 1;
+      }
+    }
+  };
+  /** Bright line where the top of a slab meets its sides, and the lit line below. */
+  const lines = (z: number, thick: number, glow: number) => {
+    const run = (at: number, ink: string, line: number) => {
+      for (const { a, b } of facing) path([...point(a.x, a.y, at), ...point(b.x, b.y, at)], ink, line);
+    };
+    usePen(ctx);
+    run(z, lightTheme ? '#ffffffc0' : '#c9ceda', 0.9);
+    if (glow) {
+      ctx.globalAlpha = glow;
+      run(z - thick, look.accent, 1.3);
+      ctx.globalAlpha = 1;
+    }
+  };
+  /** The sides seen again in the shiny floor. */
+  const mirror = () => {
+    for (const { a, b } of facing) {
+      const [p, q, r, s] = [point(a.x, a.y, -BASE), point(b.x, b.y, -BASE), point(a.x, a.y, -BASE * 2.1), point(b.x, b.y, -BASE * 2.1)];
+      shape([p, q, s, r]);
+      paint(grad(...p, ...r, lightTheme ? '#3a405030' : `${look.accent}1f`, `${look.accent}00`));
+    }
+  };
+  const ports = (z: number, thick: number) => {
+    for (const [x, seen] of [[W, v], [0, -v]] as const) if (seen > 0.05) pin(art.side, point(x, 15, z), point(x, D - 15, z), point(x, 15, z - thick), D - 30, 12);
+  };
+  /** The inside of the far walls of the open base. */
+  const walls = () => {
+    const [x0, x1, y0, y1] = [RIM, W - RIM, RIM, D - RIM];
+    for (const [ax, ay, bx, by, seen] of [[x0, y0, x1, y0, u], [x0, y1, x1, y1, -u], [x0, y0, x0, y1, v], [x1, y0, x1, y1, -v]] as const) {
+      if (seen <= 0) continue;
+      const [p, q, r, s] = [point(ax, ay, 0), point(bx, by, 0), point(ax, ay, -DEEP), point(bx, by, -DEEP)];
+      shape([p, q, s, r]);
+      paint(grad(...p, ...r, '#3a3e47', '#131519'));
+    }
   };
 
   if (!only || only === 'still') {
     if (cooling) shadow(-19, 208, 68, 94, 0.56);
-    else shadow(-29, 244, 142, 115, lightTheme ? 0.43 : 0.94);
-
-    const screen = laptop ? clamp(1 - spread * 2.1, 0, 1) : 0;
-    if (screen > 0) {
-      ctx.save();
-      ctx.globalAlpha = screen;
-      const [a, b, d] = [point(0, -73, 209), point(W, -73, 209), point(0, 3, 7)];
-      if (u > 0) pin(art.screen, a, b, d, W, SCREEN);
-      else {
-        outline([a, b, point(W, 3, 7), d]);
-        paint(grad(...a, ...b, '#191c20', '#51565e', '#1b1d22'), '#7a7e86', 1);
-      }
-      ctx.restore();
-    }
+    else shadow(-BASE, 232, 156, D / 2 + 6, lightTheme ? 0.36 : 0.9);
 
     if (laptop) {
-      edges(0, 14, true);
-      layer(art.board, 0);
-      if (heat) {
-        flat(1, () => {
-          glow(126, 79, heat.cpu, ['#fffe89dc', '#ff942dc5', '#fa422894', '#c025843e', '#69057400']);
-          glow(225, 63, heat.gpu, ['#9de7ffdc', '#3bbdffb7', '#1159de88', '#4c1b9833', '#15000000']);
-        });
-      }
-      if (spread > 0) {
+      mirror();
+      sides(0, BASE, 1);
+      ports(0, BASE);
+      layer(art.board, -DEEP);
+      walls();
+      for (const z of [-DEEP + 1, -DEEP + 2.2]) layer(art.moduleSide, z, 36, 228);
+      layer(art.modules, -DEEP + 3.4, 36, 228);
+      flat(-DEEP + 3.6, () => {
+        glow(127, 74, heat.cpu, ['#fff3c9', '#ff9a3c', '#fa4a28', '#c02a84']);
+        glow(225, 64, heat.gpu, ['#d9f4ff', '#45bfff', '#1d62de', '#4c1b98']);
+      });
+      layer(art.rim, 0);
+      lines(0, BASE, 1);
+      if (spread > 0.02) {
         ctx.save();
         ctx.globalAlpha = spread;
-        ctx.setLineDash([3, 5]);
-        for (const x of [8, 352]) {
-          for (const y of [8, 222]) {
-            const start = point(x, y, 1);
+        ctx.setLineDash([2, 5]);
+        for (const x of [11, 349])
+          for (const y of [11, 227]) {
+            const start = point(x, y, -DEEP);
             usePen(ctx);
-            path([...start, ...point(x, y, top)], lightTheme ? '#171a2052' : '#bbc6d854', 0.95);
-            circle(...start, 2.1, '#8d96a3');
+            path([...start, ...point(x, y, top - DECK)], lightTheme ? '#171a2052' : '#bbc6d854', 0.95);
           }
-        }
         ctx.restore();
       }
+      shadow(-DEEP + 4, 184, 86, 78, 0.9 - spread * 0.55);
     }
 
     if (laptop || cooling) {
-      if (laptop) shadow(2, 184, 86, 78, 1 - spread * 0.57);
-      for (let i = 8; i > 0; i -= 2) layer(art.shadow, middle - i);
-      layer(art.cool, middle);
+      for (let i = 7; i > 0; i -= 2.5) layer(art.coolSide, middle - i * (laptop ? spread : 1), 33, 136);
+      layer(art.cool, middle, 33, 136);
     }
   }
 
@@ -193,44 +242,48 @@ export function drawScene(ctx: CanvasRenderingContext2D, view: Camera, scene: Sc
         ctx.restore();
       }
     });
-    layer(art.pipes, middle + 3);
-    if (heat && laptop) flat(middle + 4, () => air(time));
+    layer(art.pipes, middle + 3, 30, 114);
+    if (laptop && spread > 0.9)
+      flat(middle + 4, () => {
+        air(FANS.cpu, time, blow.cpu, heat.cpu);
+        air(FANS.gpu, time, blow.gpu, heat.gpu);
+      });
   }
 
-  if ((!only || only === 'over') && !cooling && !(laptop && heat)) {
-    const z = laptop ? top : 7;
-    edges(z, 6, false);
-    layer(art.deck, z);
+  if ((!only || only === 'over') && !cooling) {
+    sides(top, DECK, laptop ? 0.5 : 0.8);
+    lines(top, DECK, laptop ? 0.6 * spread : 0.8);
+    layer(art.deck, top);
+    layer(art.keySide, top + 0.7, 28, 142);
+    layer(art.keys, top + 1.5, 28, 142);
   }
 }
 
 /** Heat over a chip. It is stronger and wider when the chip is hotter. */
-function glow(x: number, radius: number, temp: number | null, colours: string[]): void {
+function glow(x: number, radius: number, temp: number | null, [core, near, mid, far]: [string, string, string, string]): void {
   if (temp === null) return;
   const share = clamp((temp - 35) / 55, 0, 1);
-  const r = radius * (0.72 + 0.5 * share);
+  const r = radius * (0.6 + 0.5 * share);
   const g = c.createRadialGradient(x, 71, 0, x, 71, r);
-  colours.forEach((colour, i) => g.addColorStop(i / 4, colour));
+  for (const [at, colour] of [[0, `${core}d0`], [0.22, `${near}b4`], [0.52, `${mid}70`], [0.78, `${far}30`], [1, `${far}00`]] as const) g.addColorStop(at, colour);
   c.save();
-  c.globalAlpha = 0.45 + 0.55 * share;
+  c.globalAlpha = 0.3 + 0.7 * share;
+  c.globalCompositeOperation = 'lighter';
   circle(x, 71, r, g);
-  for (let i = 0; i < 4; i++) circle(x, 71, 24 + 10 * i, null, '#ffffff4a', 0.5);
   c.restore();
 }
 
-/** Warm air leaving the vents behind each fan. */
-function air(time: number): void {
-  for (const x of [FANS.cpu, FANS.gpu]) {
-    light(x, 83, 55, '#34d2ff', 0.3);
-    circle(x, FANS.y, 40, null, '#6beaff', 1.65);
-    for (let i = 0; i < 7; i++) {
-      const from = x - 29 + i * 9.5;
-      const lift = (time * 0.031 + i * 4) % 40;
-      path(
-        [from, 37 - lift, from + (from - x) * 0.49, 13 - lift],
-        grad(from, 37 - lift, from, 13 - lift, '#44d7ff00', '#7ffbffcb', '#46d2ff00'),
-        1.65,
-      );
-    }
+/** Warm air leaving the vent behind a fan: faster air is stronger, hotter air is redder. */
+function air(x: number, time: number, blow: number, temp: number | null): void {
+  if (blow <= 0) return;
+  const colour = temp === null ? '#8fd8ff' : temp >= 75 ? '#ff7a4a' : temp >= 55 ? '#ffb27a' : '#ffd9b8';
+  c.save();
+  c.globalAlpha = 0.25 + 0.75 * blow;
+  light(x, 34, 46, colour, 0.35);
+  for (let i = 0; i < 9; i++) {
+    const from = x - 34 + i * 8.5;
+    const lift = (time * (0.012 + 0.03 * blow) + i * 11) % 30;
+    path([from, 34 - lift, from + (from - x) * 0.3, 16 - lift], grad(from, 34 - lift, from, 16 - lift, `${colour}00`, `${colour}d0`, `${colour}00`), 1.5);
   }
+  c.restore();
 }

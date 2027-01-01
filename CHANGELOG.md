@@ -1,10 +1,11 @@
 # Changelog
 
-One file per build phase. Phases 0 to 5 were merged into `main` on 1 January 2027; the fixes from the review of all
+One file per build phase, and one for the redesign after phase 5. Phases 0 to 5 were merged into `main` on 1 January 2027; the fixes from the review of all
 of them are in section 12 of the phase 5 file. Plan and progress: [docs/product/phases.md](docs/product/phases.md).
 
 | Phase | Date | Changes |
 |---|---|---|
+| New look | 1 January 2027 | [new-look.md](docs/changelog/new-look.md) |
 | 5 Fan curve and profiles | 1 January 2027 | [phase-5-curve-profiles.md](docs/changelog/phase-5-curve-profiles.md) |
 | 4 Everyday (in trial) | 1 January 2027 | [phase-4-everyday.md](docs/changelog/phase-4-everyday.md) |
 | 3 Light and battery | 1 January 2027 | [phase-3-light-battery.md](docs/changelog/phase-3-light-battery.md) |

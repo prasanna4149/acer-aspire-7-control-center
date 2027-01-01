@@ -2,7 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 5 is done, phase 4 is in its week of trial. Phases 0 to 5 are merged into `main`.**
+**Now: the new look is built and in review, phase 4 is in its week of trial. Phases 0 to 5 are merged into `main`.**
 
 | Phase | State |
 |---|---|
@@ -12,6 +12,7 @@ Progress of the build. The order and the goal of each phase are in [roadmap.md](
 | 3 Light and battery | done, 1 Jan 2027 |
 | 4 Everyday | in progress |
 | 5 Fan curve and profiles | done, 1 Jan 2027 |
+| New look | done, 1 Jan 2027 |
 | 6 Devices | not started |
 
 How to keep this file true: tick a box only after the thing was run and checked. Change the state in
@@ -118,6 +119,20 @@ Built on branch `phase-5-curve-profiles`. Details: [changelog](../changelog/phas
 - [x] Named profiles (1 Jan 2027: two profiles applied in turn; mode, fans, curve, light and 60 / 144 Hz all changed)
 - [x] Rules for charger and battery (1 Jan 2027: the charger rule applied its profile on the laptop, at a start that looked
       like the charger had been plugged in meanwhile. Battery, low battery and pulling the plug: sample data only)
+
+## New look
+Done when: every screen has the new design, nothing the app can do has changed, and it stays within the budgets.
+
+Built on branch `new-look`, interface only. Details: [changelog](../changelog/new-look.md).
+
+- [x] Colours, number font, sizes and shared parts
+- [x] Home: one laptop with live heat and air, mode name, slanted mode bar, gauges, chart for temperature and load
+- [x] Modes, Cooling, Lighting, Battery, Devices, System and Settings, each with its own hero
+- [x] Tray panel, popups, search, first run and questions
+- [x] Movement: start, mode change, page change; stops behind another window and with "reduce motion"
+- [x] Processor and memory measured against the old look and within the limits
+- [x] Checks in the built app, keyboard, contrast, and pictures in both themes and five sizes
+- [x] Design rule and screens written again
 
 ## Phase 6: Devices
 Done when: reading is solid; writing only after a checked backup.
