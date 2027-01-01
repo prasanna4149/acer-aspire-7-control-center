@@ -18,8 +18,12 @@ pub enum Error {
     Library(String),
     /// The firmware did not accept the command.
     Rejected { command: i32, code: i32 },
-    /// No answer in time.
+    /// No answer in time, and the command was not sent.
     Timeout,
+    /// No answer in time, but the command had already gone out.
+    Unfinished,
+    /// Another laptop model: this app only watches it.
+    OtherLaptop,
 }
 
 impl fmt::Display for Error {
@@ -27,7 +31,9 @@ impl fmt::Display for Error {
         match self {
             Self::Library(reason) => write!(f, "vendor library: {reason}"),
             Self::Rejected { command, code } => write!(f, "command {command} returned {code}"),
-            Self::Timeout => write!(f, "no answer in time"),
+            Self::Timeout => write!(f, "no answer in time, so nothing was sent"),
+            Self::Unfinished => write!(f, "no answer in time. It may still finish"),
+            Self::OtherLaptop => write!(f, "this is another laptop model, so nothing was sent"),
         }
     }
 }

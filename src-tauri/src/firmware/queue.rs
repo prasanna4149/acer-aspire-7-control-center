@@ -1,11 +1,16 @@
 //! One thread owns the firmware and answers one request at a time, with a time limit.
+//! It is also the one place that keeps commands away from other laptop models.
 
 use super::{
     Block, Error, Firmware,
     commands::{Query, Read, Write},
 };
 use std::{
-    sync::mpsc::{Sender, channel},
+    sync::{
+        Arc,
+        atomic::{AtomicU8, Ordering::SeqCst},
+        mpsc::{Sender, channel},
+    },
     thread,
     time::Duration,
 };
@@ -20,19 +25,59 @@ enum Request {
     ReportKeys,
 }
 
+impl Request {
+    /// The only things asked of a laptop this app does not know: temperatures, and what it supports.
+    fn is_harmless(&self) -> bool {
+        matches!(self, Self::Read(Read::Sensors) | Self::Query(Query::Capabilities))
+    }
+}
+
+// Where a request is. It is either started or given up, never both.
+const WAITING: u8 = 0;
+const STARTED: u8 = 1;
+const GIVEN_UP: u8 = 2;
+
+fn moves(state: &AtomicU8, to: u8) -> bool {
+    state.compare_exchange(WAITING, to, SeqCst, SeqCst).is_ok()
+}
+
+struct Job {
+    request: Request,
+    state: Arc<AtomicU8>,
+    reply: Sender<Result<Block, Error>>,
+}
+
 pub struct Queue {
-    jobs: Sender<(Request, Sender<Result<Block, Error>>)>,
+    jobs: Sender<Job>,
     time_limit: Duration,
 }
 
 impl Queue {
     /// `open` runs on the firmware thread. If it fails, every request returns that error.
     pub fn start<F: Firmware>(open: impl FnOnce() -> Result<F, Error> + Send + 'static) -> Self {
-        let (jobs, inbox) = channel::<(Request, Sender<Result<Block, Error>>)>();
+        Self::run(open, false)
+    }
+
+    /// For another laptop model: nothing is changed, whatever the rest of the app asks for.
+    pub fn watch_only<F: Firmware>(
+        open: impl FnOnce() -> Result<F, Error> + Send + 'static,
+    ) -> Self {
+        Self::run(open, true)
+    }
+
+    fn run<F: Firmware>(
+        open: impl FnOnce() -> Result<F, Error> + Send + 'static,
+        watch_only: bool,
+    ) -> Self {
+        let (jobs, inbox) = channel::<Job>();
         thread::spawn(move || {
             let firmware = open();
-            for (request, reply) in inbox {
+            for Job { request, state, reply } in inbox {
+                if !moves(&state, STARTED) {
+                    continue;
+                }
                 let result = match (&firmware, request) {
+                    (_, request) if watch_only && !request.is_harmless() => Err(Error::OtherLaptop),
                     (Ok(f), Request::Read(command)) => f.read(command),
                     (Ok(f), Request::Query(function)) => f.query(function),
                     (Ok(f), Request::Write(command)) => f.write(command).map(|()| [0; 256]),
@@ -61,8 +106,10 @@ impl Queue {
     /// Tried a few times, because right after a start the firmware may not be ready.
     pub fn report_keys(&self, pause: Duration) -> Result<(), Error> {
         for _ in 1..KEY_TRIES {
-            if self.ask(Request::ReportKeys).is_ok() {
-                return Ok(());
+            match self.ask(Request::ReportKeys) {
+                Ok(_) => return Ok(()),
+                Err(Error::OtherLaptop) => return Err(Error::OtherLaptop),
+                Err(_) => {}
             }
             thread::sleep(pause);
         }
@@ -71,8 +118,16 @@ impl Queue {
 
     fn ask(&self, request: Request) -> Result<Block, Error> {
         let (reply, answer) = channel();
-        self.jobs.send((request, reply)).map_err(|_| Error::Timeout)?;
-        answer.recv_timeout(self.time_limit).map_err(|_| Error::Timeout)?
+        let state = Arc::new(AtomicU8::new(WAITING));
+        let job = Job { request, state: state.clone(), reply };
+        self.jobs.send(job).map_err(|_| Error::Timeout)?;
+        answer.recv_timeout(self.time_limit).unwrap_or_else(|_| {
+            if moves(&state, GIVEN_UP) {
+                return Err(Error::Timeout);
+            }
+            // The answer may have come in this very moment.
+            answer.try_recv().unwrap_or(Err(Error::Unfinished))
+        })
     }
 }
 
@@ -102,9 +157,55 @@ mod tests {
     fn a_slow_call_times_out_and_the_next_one_still_works() {
         let mut queue = Queue::start(|| Ok(Slow));
         queue.time_limit = Duration::from_millis(20);
-        assert_eq!(queue.read(Read::Sensors), Err(Error::Timeout));
+        assert_eq!(queue.read(Read::Sensors), Err(Error::Unfinished));
         queue.time_limit = Duration::from_secs(5);
         assert_eq!(queue.query(Query::Capabilities), Ok([7; 256]));
+    }
+
+    #[test]
+    fn a_given_up_write_is_never_sent() {
+        struct Busy(Mock);
+        impl Firmware for Busy {
+            fn read(&self, command: Read) -> Result<Block, Error> {
+                thread::sleep(Duration::from_millis(200));
+                self.0.read(command)
+            }
+            fn query(&self, function: Query) -> Result<Block, Error> {
+                self.0.query(function)
+            }
+            fn write(&self, command: Write) -> Result<(), Error> {
+                self.0.write(command)
+            }
+            fn report_keys(&self) -> Result<(), Error> {
+                self.0.report_keys()
+            }
+        }
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let mut queue = Queue::start(|| Ok(Busy(mock)));
+        queue.time_limit = Duration::from_millis(20);
+        assert_eq!(queue.read(Read::Sensors), Err(Error::Unfinished));
+        assert_eq!(queue.write(Write::Fan(FanMode::Maximum)), Err(Error::Timeout));
+        queue.time_limit = Duration::from_secs(5);
+        queue.write(Write::Fan(FanMode::Automatic)).unwrap();
+        assert_eq!(*written.lock().unwrap(), [Write::Fan(FanMode::Automatic)]);
+    }
+
+    #[test]
+    fn another_laptop_is_only_watched() {
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let queue = Queue::watch_only(|| Ok(mock));
+        assert!(queue.read(Read::Sensors).is_ok());
+        assert!(queue.query(Query::Capabilities).is_ok());
+        let refused = Error::OtherLaptop;
+        assert_eq!(queue.read(Read::FanCurve), Err(refused.clone()));
+        for query in [Query::KeyLocks, Query::ChargeLimit] {
+            assert_eq!(queue.query(query), Err(refused.clone()));
+        }
+        assert_eq!(queue.report_keys(Duration::ZERO), Err(refused.clone()));
+        assert_eq!(queue.write(Write::Fan(FanMode::Automatic)), Err(refused));
+        assert!(written.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -65,6 +65,8 @@ export interface Live {
   charge_limit: ChargeLimit | null;
   capabilities: { nvidia_off: boolean; gpu_switch: boolean; breathing: boolean } | null;
   old_app_running: boolean;
+  /** False on another laptop model: the app only watches it. */
+  known_laptop: boolean;
   refresh_hz: number | null;
   /** The modes sent since the app started. */
   power_mode: PowerMode | null;

@@ -15,6 +15,9 @@ const INTERVAL: Duration = Duration::from_secs(1);
 pub fn start(app: AppHandle) {
     thread::spawn(move || {
         let control = app.state::<Control>();
+        if !control.known {
+            return;
+        }
         let config = control.config.get();
         let mut watch = Watch::new(config.rules, config.source);
         loop {

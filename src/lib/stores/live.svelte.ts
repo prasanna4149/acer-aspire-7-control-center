@@ -6,6 +6,9 @@ class LiveStore {
   now = $state.raw<Live | null>(null);
   history = $state.raw<Sample[]>([]);
 
+  /** Another laptop model: nothing that goes to its firmware can be used. */
+  watchOnly = $derived(this.now?.known_laptop === false);
+
   async start(): Promise<void> {
     await listen<Live>('live:changed', ({ payload }) => this.#add(payload));
     const latest = await getLive();

@@ -67,7 +67,7 @@
       <Toggle label={strings.startWithWindows} on={now?.autostart} set={(on) => write(() => ipc.setAutostart(on))} />
       <Toggle label={strings.keepInTray} hint={strings.keepInTrayWhy} on={config?.keep_in_tray} set={(on) => write(() => ipc.setOption('keep_in_tray', on))} />
       <Toggle label={strings.restoreAfterSleep} hint={strings.restoreAfterSleepWhy} on={config?.restore_after_sleep} set={(on) => write(() => ipc.setOption('restore_after_sleep', on))} />
-      <Toggle label={strings.oldAppOff} hint={strings.oldAppOffWhy} on={now?.old_app_blocked} set={(off) => write(() => ipc.setOldApp(off))} />
+      <Toggle label={strings.oldAppOff} hint={strings.oldAppOffWhy} on={live.watchOnly && !now?.old_app_blocked ? null : now?.old_app_blocked} set={(off) => write(() => ipc.setOldApp(off))} />
     </Card>
     <Card title={strings.backup}>
       <p>{strings.backupWhy}</p>

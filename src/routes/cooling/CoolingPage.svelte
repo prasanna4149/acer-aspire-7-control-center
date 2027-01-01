@@ -26,11 +26,11 @@
 </script>
 
 <PageHead title={strings.titles.cooling} state={controls.fanMode ? strings.fansAre[controls.fanMode] : strings.fansUnknown}>
-  <Segment label={strings.fanMode} options={MODES} value={controls.fanMode} choose={(mode) => controls.setFanMode(mode)} />
+  <fieldset disabled={live.watchOnly}><Segment label={strings.fanMode} options={MODES} value={controls.fanMode} choose={(mode) => controls.setFanMode(mode)} /></fieldset>
 </PageHead>
 <Notice />
 <div class="grid">
-  <CurveEditor />
+  <fieldset disabled={live.watchOnly}><CurveEditor /></fieldset>
   <div class="now">
     {#each parts as { id, name, fan, temp, rest, load } (id)}
       <Card title={name} dot={id} aside={load ? `${load.load_pct}% · ${ghz(load.clock_mhz)}` : undefined}>

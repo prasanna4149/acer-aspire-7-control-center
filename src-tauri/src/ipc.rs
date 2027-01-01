@@ -9,6 +9,7 @@ use crate::{
     config::{self, ChargeChoice, ColourName, Config, Light, Theme, Zones},
     curve::{self, Curve, SafeCurve},
     firmware::{
+        Error,
         commands::{Brightness, FanMode, PowerMode, Query, Read, Write, Zone},
         decode,
         queue::Queue,
@@ -75,6 +76,8 @@ pub struct Control {
     pub config: crate::config::Store,
     /// True with `CC_MOCK=1`.
     pub sample: bool,
+    /// False on another laptop model: readings only.
+    pub known: bool,
     /// Set while the GPU is switched, so the live loop lets go of the NVIDIA driver.
     pub gpu_busy: AtomicBool,
     /// Set after a change, so the live loop reads the slow values again at once.
@@ -89,11 +92,12 @@ pub struct Control {
 }
 
 impl Control {
-    pub fn new(firmware: Queue, config: config::Store, sample: bool) -> Self {
+    pub fn new(firmware: Queue, config: config::Store, sample: bool, known: bool) -> Self {
         Self {
             firmware,
             config,
             sample,
+            known,
             gpu_busy: Default::default(),
             changed: Default::default(),
             sent: Default::default(),
@@ -234,7 +238,8 @@ impl Control {
                 result = step;
             }
         };
-        for write in actions::reapply_writes(&config, why) {
+        let writes = if self.known { actions::reapply_writes(&config, why) } else { Vec::new() };
+        for write in writes {
             let sent = match write {
                 Write::Fan(mode) => self.send_fans(mode, config.curve),
                 _ => self.send(write),
@@ -296,6 +301,9 @@ impl Control {
 
     /// Does nothing when the GPU already is as wanted. Windows asks for permission otherwise.
     fn switch_gpu(&self, on: bool) -> Result<(), String> {
+        if !self.known {
+            return Err(Error::OtherLaptop.to_string());
+        }
         let as_wanted = || self.sample || nvidia_power::is_off() != on;
         // Before the wait, so that a key never waits for the answer to someone else's question.
         if as_wanted() {
@@ -825,6 +833,9 @@ pub fn set_autostart(control: State<'_, Control>, on: bool) -> Result<(), String
 #[tauri::command(async)]
 pub fn set_old_app(control: State<'_, Control>, off: bool) -> Result<(), String> {
     control.mark_changed();
+    if off && !control.known {
+        return Err("this app cannot replace the old one on another laptop model".into());
+    }
     if !control.sample {
         old_app::set_blocked(off)?;
     }
@@ -918,7 +929,7 @@ mod tests {
         let mock = Mock::default();
         let written = mock.written.clone();
         // No folder: nothing is saved, which the light commands report.
-        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true);
+        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true, true);
         (control, written)
     }
 
@@ -945,6 +956,23 @@ mod tests {
     }
 
     #[test]
+    fn another_laptop_gets_nothing_by_itself() {
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let firmware = Queue::watch_only(|| Ok(mock));
+        let control = Control::new(firmware, config::Store::at(None), true, false);
+        let _ = control.config.update(|c| {
+            c.power_mode = Some(PowerMode::Quiet);
+            c.keys.fn_lock = Some(true);
+            c.charge = Some(ChargeChoice { on: true, start: 60, stop: 80 });
+        });
+        assert_eq!(control.reapply(Why::Start), Ok(()));
+        assert!(control.power_mode(PowerMode::Quiet).is_err());
+        assert!(control.fan_mode(FanMode::Maximum).is_err());
+        assert!(written.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn an_unsafe_curve_is_never_sent() {
         let (control, written) = control();
         let slow = Curve { gpu: [point(60, 30), point(80, 40)], ..curve::DEFAULT };
@@ -962,7 +990,7 @@ mod tests {
         let mut mock = Mock::default();
         mock.drops_curve = true;
         let written = mock.written.clone();
-        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true);
+        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true, true);
         assert!(control.fan_curve(STRONG).is_err());
         assert_eq!(written.lock().unwrap().last(), Some(&Write::Fan(FanMode::Automatic)));
         let config = control.config.get();
@@ -974,7 +1002,7 @@ mod tests {
         let mut mock = Mock::default();
         mock.drops_curve = true;
         // No folder for settings, and the curve is not kept.
-        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true);
+        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true, true);
         let _ = control.config.update(|c| c.curve = Some(STRONG));
         control.remember(|s| s.1 = Some(FanMode::Custom));
         let text = control.power_mode(PowerMode::Quiet).unwrap().unwrap();

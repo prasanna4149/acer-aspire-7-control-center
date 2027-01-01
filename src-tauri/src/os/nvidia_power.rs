@@ -4,7 +4,7 @@
 //! The disable is not kept after a restart, so restarting the laptop always brings the GPU back.
 
 use super::{devices, elevate};
-use crate::firmware::{Firmware, commands::Write, real::Real};
+use crate::firmware::{Error, Firmware, commands::Write, real::Real};
 use std::{fs, path::PathBuf, thread, time::Duration};
 use windows::{
     Win32::Devices::DeviceAndDriverInstallation::{
@@ -38,7 +38,8 @@ pub fn request(on: bool) -> Result<(), String> {
 
 /// The elevated side. Returns the exit code and leaves the outcome in `nvidia.log`.
 pub fn helper(on: bool) -> i32 {
-    let result = Real::load()
+    let known = super::system::is_this_laptop();
+    let result = if known { Real::load() } else { Err(Error::OtherLaptop) }
         .map_err(|e| e.to_string())
         .and_then(|firmware| if on { turn_on(&firmware) } else { turn_off(&firmware) });
     if let Some(path) = log_path() {

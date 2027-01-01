@@ -4,6 +4,19 @@
 !define VENDOR_DLL "InsydeDCHU.dll"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
+; The same two names as in `os/system.rs`. The app itself also sends nothing to another model.
+!define BIOS_KEY "HARDWARE\DESCRIPTION\System\BIOS"
+!define LAPTOP "Aspire A715-79G"
+
+!macro NSIS_HOOK_PREINSTALL
+  ReadRegStr $R8 HKLM "${BIOS_KEY}" "SystemProductName"
+  ReadRegStr $R9 HKLM "${BIOS_KEY}" "BaseBoardProduct"
+  ${If} $R8 != "${LAPTOP}"
+  ${AndIf} $R9 != "${LAPTOP}"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "This app is made for the Acer ${LAPTOP}. This computer says it is: $R8$\n$\nHere the app only shows readings. It does not change fans, power modes or the keyboard light." /SD IDOK
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ${If} ${FileExists} "$PROGRAMFILES32\ControlCenter\DCHU\${VENDOR_DLL}"
     CopyFiles /SILENT "$PROGRAMFILES32\ControlCenter\DCHU\${VENDOR_DLL}" "$INSTDIR\${VENDOR_DLL}"

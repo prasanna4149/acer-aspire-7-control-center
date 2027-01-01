@@ -119,6 +119,9 @@ impl Actions {
     /// Without this the laptop reports no Fn or lock key after it was switched on.
     fn report_keys(&self) {
         let control = self.app.state::<Control>();
+        if !control.known {
+            return;
+        }
         if let Err(error) = control.firmware.report_keys(KEYS_PAUSE) {
             panes::popup(&self.app, Popup::Failed { text: format!("Fn keys: {error}") });
         }

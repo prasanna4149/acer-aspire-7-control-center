@@ -1,6 +1,7 @@
 <script lang="ts">
   import { MODES } from '../modes';
   import { controls } from '../stores/controls.svelte';
+  import { live } from '../stores/live.svelte';
   import { strings } from '../strings';
 
   /** The four power modes in one bar. `facts` adds what each mode means for speed, noise and the NVIDIA GPU. */
@@ -11,7 +12,7 @@
 <div class={['bar', { facts }]} role="group" aria-label={strings.powerMode}>
   {#if at >= 0}<span class={{ first: at === 0, last: at === MODES.length - 1 }} style:--at={at}></span>{/if}
   {#each MODES as { id, name, Icon, speed, noise, nvidia }, i (id)}
-    <button class={{ line: i && i !== at && i - 1 !== at }} aria-pressed={controls.powerMode === id} onclick={() => controls.setPowerMode(id)}>
+    <button class={{ line: i && i !== at && i - 1 !== at }} aria-pressed={controls.powerMode === id} disabled={live.watchOnly} onclick={() => controls.setPowerMode(id)}>
       <em><Icon size={22} strokeWidth={1.75} /><b>{name}</b></em>
       {#if facts}<small>{strings.speed} <strong>{speed}</strong></small><small>{strings.noise} <strong>{noise}</strong></small><small>{strings.nvidia} <strong>{nvidia ? strings.on : strings.off}</strong></small>{/if}
     </button>
@@ -29,7 +30,8 @@
   button { position: relative; height: clamp(52px, 7.6vh, 68px); padding: 0 8px; color: var(--sub); }
   button:active { transform: none !important; }
   button:focus-visible { outline-offset: -5px; border-radius: var(--round); }
-  button:hover { color: var(--text); }
+  button:hover:not(:disabled) { color: var(--text); }
+  button:disabled { opacity: 0.45; }
   .line::before { content: ''; position: absolute; inset: 22% auto 22% 0; width: 1px; background: var(--edge); transform: skewX(-18deg); }
   em { display: flex; align-items: center; gap: 14px; font-style: normal; }
   b { font: 700 15px/1.3 var(--font-title); word-spacing: 0.1em; white-space: nowrap; }

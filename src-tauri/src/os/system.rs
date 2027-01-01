@@ -19,9 +19,27 @@ pub struct System {
     display: Option<display::Display>,
 }
 
+/// What the maker wrote into the laptop. `installer.nsh` looks at the same names.
+fn bios_text(name: &str) -> String {
+    registry_text(&HSTRING::from("HARDWARE\\DESCRIPTION\\System\\BIOS"), name).unwrap_or_default()
+}
+
+/// Every command was worked out on this model. Any other gets none.
+pub fn is_this_laptop() -> bool {
+    is_model(
+        &bios_text("SystemManufacturer"),
+        [&bios_text("SystemProductName"), &bios_text("BaseBoardProduct")],
+    )
+}
+
+/// The product or the board name is enough, as one of them can be empty after a repair.
+fn is_model(maker: &str, names: [&str; 2]) -> bool {
+    let same = |text: &str, wanted| text.trim().eq_ignore_ascii_case(wanted);
+    same(maker, "Acer") && names.into_iter().any(|name| same(name, "Aspire A715-79G"))
+}
+
 pub fn read() -> System {
-    let bios = HSTRING::from("HARDWARE\\DESCRIPTION\\System\\BIOS");
-    let text = |name| registry_text(&bios, name).unwrap_or_default();
+    let text = bios_text;
     System {
         maker: text("SystemManufacturer"),
         model: text("SystemProductName"),
@@ -69,5 +87,20 @@ fn windows_name() -> Option<String> {
         let format = library.get::<Format>(b"BrandingFormatString\0").ok()?;
         let text = format(PCWSTR(HSTRING::from("%WINDOWS_LONG%").as_ptr()));
         if text.is_null() { None } else { PCWSTR(text).to_string().ok() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_model;
+
+    #[test]
+    fn only_this_model_gets_commands() {
+        assert!(is_model("Acer", ["Aspire A715-79G", "Aspire A715-79G"]));
+        assert!(is_model("ACER ", ["", "aspire a715-79g "]));
+        assert!(!is_model("Acer", ["Aspire A715-76G", "Aspire A715-76G"]));
+        assert!(!is_model("Acer", ["Aspire A715-79", ""]));
+        assert!(!is_model("Other", ["Aspire A715-79G", ""]));
+        assert!(!is_model("", ["", ""]));
     }
 }

@@ -4,7 +4,7 @@
   import { live } from '../../lib/stores/live.svelte';
   import { strings } from '../../lib/strings';
 
-  const status = $derived(controls.error ? `${strings.writeFailed} ${controls.error}` : controls.powerMode ? '' : strings.modeUnknown);
+  const status = $derived(controls.error ? `${strings.writeFailed} ${controls.error}` : controls.powerMode ? '' : live.watchOnly ? strings.watchOnly : strings.modeUnknown);
   const off = $derived(live.now?.gpu?.state === 'off');
 </script>
 

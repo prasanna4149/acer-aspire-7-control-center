@@ -39,6 +39,8 @@ pub struct Live {
     charge_limit: Option<decode::ChargeLimit>,
     capabilities: Option<decode::Capabilities>,
     old_app_running: bool,
+    /// False on another laptop model: this app only watches it.
+    known_laptop: bool,
     refresh_hz: Option<u32>,
     /// The modes sent since the app started.
     power_mode: Option<crate::firmware::commands::PowerMode>,
@@ -67,7 +69,8 @@ pub fn start(app: AppHandle, keys_ok: bool) {
         let mut cpu = cpu::Monitor::new();
         let mut gpu = gpu::Monitor::new();
         let mut heat = heat::Watch::default();
-        let mut live = Live { sample, keys_ok, ..Default::default() };
+        let known_laptop = control.known;
+        let mut live = Live { sample, keys_ok, known_laptop, ..Default::default() };
         let mut skipped = 0u32;
         let mut round = 0u32;
         // Slow values are due when the window is next looked at.
@@ -148,7 +151,8 @@ pub fn start(app: AppHandle, keys_ok: bool) {
                 live.charge_limit = limit.and_then(|block| decode::charge_limit(&block));
                 live.key_locks = control.key_locks().ok();
                 let switches = control.sample_switches();
-                live.camera = Some(if sample { switches.camera } else { camera::is_on() });
+                live.camera =
+                    known_laptop.then(|| if sample { switches.camera } else { camera::is_on() });
                 live.airplane = if sample { Some(switches.airplane) } else { radios::airplane() };
                 live.autostart = !sample && autostart::is_on();
                 live.old_app_blocked =

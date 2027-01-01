@@ -39,7 +39,7 @@
 </script>
 
 <PageHead title={strings.titles.lighting} state={light.summary}>
-  <div class="level">{strings.brightness}<Segment label={strings.brightness} options={LEVELS} value={light.now.brightness} choose={(level) => light.setBrightness(level)} /></div>
+  <fieldset disabled={live.watchOnly}><div class="level">{strings.brightness}<Segment label={strings.brightness} options={LEVELS} value={light.now.brightness} choose={(level) => light.setBrightness(level)} /></div></fieldset>
 </PageHead>
 <div class="stage desk" title={strings.lightUnknown}>
   <div class="shine" style:opacity={shine} style:background="radial-gradient(ellipse 34% 62% at 24% 52%, {light.look.zones[0]}a0, transparent), radial-gradient(ellipse 34% 62% at 50% 56%, {light.look.zones[1]}a0, transparent), radial-gradient(ellipse 34% 62% at 76% 52%, {light.look.zones[2]}a0, transparent)"></div>
@@ -48,6 +48,7 @@
 </div>
 <Notice />
 <Card title={strings.colour} aside={strings.threeZones}>
+  <fieldset disabled={live.watchOnly}>
   <div class="colours" role="group" aria-label={strings.colour}>
     {#each names as name (name)}
       <button aria-pressed={light.now.colour === name} onclick={() => light.setColour(name)}><i style:background={paint(name)}></i>{strings.colourNames[name]}</button>
@@ -60,12 +61,13 @@
       {/each}
     </div>
   {/if}
+  </fieldset>
 </Card>
-<div class="more">
+<fieldset disabled={live.watchOnly}><div class="more">
   {#if live.now?.capabilities?.breathing}<div class="pick"><span>{strings.breathing}<small>{strings.breathingWhy}</small></span><Segment label={strings.breathing} options={BREATHING} value={light.now.breathing} choose={(on) => light.setBreathing(on)} /></div>{/if}
   <div><Toggle label={strings.restoreLight} hint={strings.restoreLightWhy} on={light.now.restore} set={(on) => light.setRestore(on)} /></div>
   <div class="pick sleep"><span>{strings.sleepTimer}<small>{strings.sleepTimerWhy}</small></span><Segment label={strings.sleepTimer} options={SLEEP} value={light.now.sleep_s} choose={(seconds) => light.setSleep(seconds)} /></div>
-</div>
+</div></fieldset>
 <p>{strings.lightUnknown}</p>
 
 <style>

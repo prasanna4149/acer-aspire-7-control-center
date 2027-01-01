@@ -37,9 +37,16 @@ fn main() {
         }
     }
     let in_tray = first.as_deref() == Some(os::autostart::ARGUMENT);
-    let sample = std::env::var_os("CC_MOCK").is_some();
-    let firmware =
-        if sample { Queue::start(|| Ok(Mock::default())) } else { Queue::start(Real::load) };
+    let sample = std::env::var_os("CC_MOCK");
+    // `CC_MOCK=other` shows the app as on another laptop.
+    let known = sample.as_ref().map_or_else(os::system::is_this_laptop, |kind| kind != "other");
+    let sample = sample.is_some();
+    let firmware = match (sample, known) {
+        (true, true) => Queue::start(|| Ok(Mock::default())),
+        (true, false) => Queue::watch_only(|| Ok(Mock::default())),
+        (false, true) => Queue::start(Real::load),
+        (false, false) => Queue::watch_only(Real::load),
+    };
     let (events, inbox) = actions::channel_pair();
     let app = tauri::Builder::default()
         // First, so that a second copy stops before it does anything.
@@ -50,7 +57,7 @@ fn main() {
         .manage(live::Latest::default())
         .manage(panes::Popups::default())
         .manage(events)
-        .manage(ipc::Control::new(firmware, config::Store::open(sample), sample))
+        .manage(ipc::Control::new(firmware, config::Store::open(sample), sample, known))
         .manage(ipc::devices::Desk::new(sample))
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
