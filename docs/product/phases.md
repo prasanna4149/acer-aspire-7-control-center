@@ -1,0 +1,102 @@
+# Phases
+
+Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
+
+**Now: phase 1 is done, phase 2 is next**
+
+| Phase | State |
+|---|---|
+| 0 Setup | done, 31 Dec 2026 |
+| 1 See | done, 31 Dec 2026 |
+| 2 Control | not started |
+| 3 Light and battery | not started |
+| 4 Everyday | not started |
+| 5 Fan curve and profiles | not started |
+| 6 Devices | not started |
+
+How to keep this file true: tick a box only after the thing was run and checked. Change the state in
+the table and the "Now" line in the same change. A task that turns out not to be possible is struck
+through with the reason.
+
+## Phase 0: Setup
+Done when: the empty app builds and opens with both themes.
+
+- [x] Rust (MSVC toolchain) installed
+- [x] Microsoft C++ Build Tools installed
+- [x] Tauri + Svelte project created, npm packages installed
+- [x] Design tokens for both themes and all four modes
+- [x] Window shell: title bar, page navigation, theme switch, eight pages
+- [x] UI type check, test and build pass
+- [x] Mock firmware and sensor decoding, with tests passing
+- [x] App builds and opens in both themes
+- [x] Git set up, vendor files and laptop readings kept out
+
+## Phase 1: See
+Done when: readings match the laptop and nothing is written.
+
+- [x] Load `InsydeDCHU.dll`, read only, on one firmware thread with a 5 s timeout
+- [x] Live CPU and GPU temperature, fan speed and duty
+- [x] CPU temperature the same as Windows' own thermal zone (within 1 °C, at rest and at 50% load)
+- [x] CPU temperature compared with HWiNFO, which reads the processor itself: within 1 to 3 °C, idle and at 100% load
+- [x] NVIDIA temperature, load, clock and power, same as `nvidia-smi`
+- [x] "Asleep" when the NVIDIA GPU is off, without waking it: watched for 42 s with the real GPU asleep
+- [x] CPU load and clock, battery level and state
+- [x] Capabilities read at start
+- [x] New look from the owner's design on all pages, dark and light
+- [x] Home page: 3D laptop with three views, dials, temperature chart up to 30 minutes, fans, readings
+- [x] System page: chips, memory, drives, display, battery, "Copy details"
+- [x] "Old app is running" notice
+- [x] New program icon, checked in the built program and its window
+- [x] Memory with the window open under the 200 MB target (163 MB), CPU use halved in front and lower still behind
+- [x] Modes, Cooling, Lighting, Battery and Devices pages show what can be read; controls that come later are off
+
+## Phase 2: Control
+Done when: each write is tested and read back. Ask before the first write of each kind.
+
+- [ ] Power mode, with a warning before Power Saving closes NVIDIA apps
+- [ ] Accent colour follows the power mode
+- [ ] Fan mode: Automatic, Maximum, and Custom with the stored curve
+- [ ] Extra fan speed in Automatic
+- [ ] Refresh rate 60 / 144 Hz, and matching the charger
+- [ ] Settings saved in `config.json`
+- [ ] Controls on the Modes page and Cooling page
+
+## Phase 3: Light and battery
+Done when: colours, brightness, sleep and charge limit work.
+
+- [ ] Three zone colours, ready-made colours and "Custom"
+- [ ] Brightness, breathing, sleep timer, start-up colour
+- [ ] Charge limit: Full, Recommended, Custom
+- [x] Battery health (done in phase 1)
+- [ ] Controls on the Lighting page and Battery page
+
+## Phase 4: Everyday
+Done when: the old app can stay closed for a week.
+
+- [ ] Tray icon and flyout
+- [ ] Popups for mode, light, Caps Lock, Num Lock, touchpad, camera, airplane mode
+- [ ] Fn key events
+- [ ] Fn lock, Windows key lock, Win and Fn swap
+- [ ] Touchpad and camera switches, with the small admin helper
+- [ ] Start with Windows
+- [ ] Settings applied again after start, sleep and charger change
+- [ ] Rest of the Settings page (theme is done), import and export
+- [ ] Quick controls on Home
+- [ ] Memory and CPU use measured against the budgets
+
+## Phase 5: Fan curve and profiles
+Done when: the safety limits are tested.
+
+- [ ] Curve editor with drag, keyboard and number input
+- [ ] Safety limits enforced in the backend, with tests
+- [ ] Named profiles
+- [ ] Rules for charger and battery
+
+## Phase 6: Devices
+Done when: reading is solid; writing only after a checked backup.
+
+- [ ] Pointer speed, key repeat, double-click time
+- [ ] Mouse: read DPI, polling and lighting
+- [ ] Mouse memory backup, checked
+- [ ] Mouse: change settings
+- [ ] Keyboard lighting, if a way is found
