@@ -102,6 +102,8 @@ pub struct Config {
     pub charge: Option<ChargeChoice>,
     /// Closing the window leaves the app in the tray.
     pub keep_in_tray: bool,
+    /// "Start with Windows", once the user has chosen. See `wants_autostart`.
+    pub autostart: Option<bool>,
     pub restore_after_sleep: bool,
     pub notify_mode: bool,
     pub notify_locks: bool,
@@ -132,6 +134,7 @@ impl Default for Config {
             keys: KeyChoice::default(),
             charge: None,
             keep_in_tray: true,
+            autostart: None,
             restore_after_sleep: true,
             notify_mode: true,
             notify_locks: true,
@@ -144,6 +147,13 @@ impl Default for Config {
             source: None,
             radios_off: Vec::new(),
         }
+    }
+}
+
+impl Config {
+    /// Without a choice: on when the old app is off, because then only this app answers the Fn keys.
+    pub fn wants_autostart(&self) -> bool {
+        self.autostart.unwrap_or(self.old_app_off)
     }
 }
 
@@ -239,6 +249,15 @@ mod tests {
         let text = serde_json::to_string_pretty(&config).unwrap();
         println!("{} bytes", text.len());
         assert_eq!(parse_backup(&text), Ok(config));
+    }
+
+    #[test]
+    fn starts_with_windows_when_nothing_else_answers_the_keys() {
+        let wants = |autostart, old_app_off| {
+            Config { autostart, old_app_off, ..Config::default() }.wants_autostart()
+        };
+        assert!(wants(None, true) && !wants(None, false));
+        assert!(wants(Some(true), false) && !wants(Some(false), true));
     }
 
     #[test]

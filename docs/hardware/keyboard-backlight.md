@@ -23,17 +23,17 @@ After breathing is switched off, send the colours again. After setting the timer
 
 **Built-in effects:** send one 32-bit value to command `103`. Old mode number → value [code]:
 
-| Mode | Value |
-|---|---|
-| 0 | `0x70000000` |
-| 3 | `0x33000000` |
-| 4 | `0xB0000000` |
-| 5 | `0x80000000` |
-| 6 | `0x90000000` |
-| 7 | `0xA0000000` |
-| breathing | `0x1002A000` (tested, works; the app uses function 63 instead) |
+| Mode | Value | Name in A7 Control Studio, not tried here |
+|---|---|---|
+| 0 | `0x70000000` | Random |
+| 3 | `0x33000000` | Cycle (it sends `0x33010000`) |
+| 4 | `0xB0000000` | Wave |
+| 5 | `0x80000000` | Dance |
+| 6 | `0x90000000` | Tempo. N-Glow7 calls it a colour cycle |
+| 7 | `0xA0000000` | Flash |
+| breathing | `0x1002A000` | Breathing (tested, works; the app uses function 63 instead) |
 
-Only breathing has been matched to a name. Try the others and label what you see.
+Only breathing has been seen on this keyboard. Try the others one at a time and write down what they do.
 
 ## Keyboard page in the old app, and the write test
 

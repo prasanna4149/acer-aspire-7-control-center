@@ -2,7 +2,7 @@
 
 | Folder | What is in it |
 |---|---|
-| [product/](product/) | [What to build](product/features.md), [roadmap](product/roadmap.md), [phases and progress](product/phases.md), [old app checklist](product/old-app-checklist.md) |
+| [product/](product/) | [What to build](product/features.md), [roadmap](product/roadmap.md), [phases and progress](product/phases.md), [what comes next](product/next.md), [old app checklist](product/old-app-checklist.md) |
 | engineering/ | [Tech stack](engineering/tech-stack.md), [architecture](engineering/architecture.md), [conventions](engineering/conventions.md), [testing and safety](engineering/testing-and-safety.md), [releasing](engineering/releasing.md) |
 | releases/ | What is new, one file per version, and the [install steps](releases/install.md) |
 | design/ | [The owner's design](design/Aspire-7-Control-Center.html) (reference, open in a browser), [design system](design/DESIGN.md), [screens](design/screens.md) |

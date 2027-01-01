@@ -25,11 +25,20 @@ fn radios() -> windows::core::Result<Vec<(Kind, Radio)>> {
         .collect())
 }
 
-/// True when every radio is off.
+/// True when every radio is off. `None` while one is not ready, as shortly after a start.
 pub fn airplane() -> Option<bool> {
-    let radios = radios().ok()?;
-    (!radios.is_empty())
-        .then(|| radios.iter().all(|(_, radio)| radio.State().is_ok_and(|s| s != RadioState::On)))
+    let states: Vec<_> = radios()
+        .ok()?
+        .into_iter()
+        .map(|(kind, radio)| (kind, radio.State().unwrap_or(RadioState::Unknown)))
+        .collect();
+    all_off(&states)
+}
+
+fn all_off(states: &[(Kind, RadioState)]) -> Option<bool> {
+    let wifi = states.iter().any(|(kind, _)| *kind == Kind::WiFi);
+    let known = states.iter().all(|(_, state)| *state != RadioState::Unknown);
+    (wifi && known).then(|| states.iter().all(|(_, state)| *state != RadioState::On))
 }
 
 /// Turns the radios off and answers with the ones that were on, or turns `restore` on again.
@@ -54,4 +63,20 @@ pub fn set_airplane(on: bool, restore: &[Kind]) -> Result<Vec<Kind>, String> {
         }
     }
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn airplane_is_only_shown_when_all_radios_are_known_to_be_off() {
+        use Kind::{Bluetooth, WiFi};
+        let (on, off, unknown) = (RadioState::On, RadioState::Off, RadioState::Unknown);
+        assert_eq!(all_off(&[(WiFi, off), (Bluetooth, off)]), Some(true));
+        assert_eq!(all_off(&[(WiFi, on), (Bluetooth, off)]), Some(false));
+        assert_eq!(all_off(&[(WiFi, unknown), (Bluetooth, off)]), None);
+        assert_eq!(all_off(&[(Bluetooth, off)]), None);
+        assert_eq!(all_off(&[]), None);
+    }
 }

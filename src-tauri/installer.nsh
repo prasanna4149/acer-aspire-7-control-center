@@ -18,9 +18,12 @@
   ${EndIf}
 !macroend
 
+; An installer that replaces this version runs the uninstaller in its own folder. Started by the user, it runs from a
+; temporary copy. Only then is the app really going away; an update keeps the choices made on this laptop.
 !macro NSIS_HOOK_PREUNINSTALL
   ; The old app works again after this one is gone.
   ${If} $UpdateMode <> 1
+  ${AndIf} $EXEDIR != $INSTDIR
   ${AndIf} ${FileExists} "$PROGRAMFILES32\ControlCenter\DCHU\AddFn.exe"
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --old-app on'
   ${EndIf}
@@ -28,6 +31,7 @@
 
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
+  ${AndIf} $EXEDIR != $INSTDIR
     Delete "$INSTDIR\${VENDOR_DLL}"
     RMDir "$INSTDIR"
     DeleteRegValue HKCU "${RUN_KEY}" "ControlCenter"

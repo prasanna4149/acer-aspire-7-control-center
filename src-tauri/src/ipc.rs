@@ -197,6 +197,16 @@ impl Control {
         Err("the camera did not change".into())
     }
 
+    /// Puts a lost start-up entry back: removing the app, or an update from 0.2.0 or older, deletes it.
+    /// A development build never registers itself.
+    pub fn keep_autostart(&self) -> Result<(), String> {
+        let wanted = self.config.get().wants_autostart();
+        if self.sample || cfg!(debug_assertions) || !wanted || autostart::is_on() {
+            return Ok(());
+        }
+        autostart::set(true)
+    }
+
     fn set_airplane(&self, on: bool) -> Result<(), String> {
         self.changed.store(true, Ordering::Relaxed);
         if self.sample {
@@ -805,7 +815,10 @@ pub fn set_option(control: State<'_, Control>, option: Setting, on: bool) -> Res
 #[tauri::command(async)]
 pub fn set_autostart(control: State<'_, Control>, on: bool) -> Result<(), String> {
     control.mark_changed();
-    if control.sample { Ok(()) } else { autostart::set(on) }
+    if !control.sample {
+        autostart::set(on)?;
+    }
+    control.config.update(|c| c.autostart = Some(on))
 }
 
 /// Windows asks for admin permission.
@@ -815,7 +828,8 @@ pub fn set_old_app(control: State<'_, Control>, off: bool) -> Result<(), String>
     if !control.sample {
         old_app::set_blocked(off)?;
     }
-    control.config.update(|c| c.old_app_off = off)
+    control.config.update(|c| c.old_app_off = off)?;
+    control.keep_autostart()
 }
 
 /// Saves the settings to the Downloads folder and answers with the file.
@@ -837,10 +851,11 @@ pub fn import_settings(
 ) -> Result<(), String> {
     let backup = config::parse_backup(&text)?;
     control.config.update(|c| {
-        let (seen, old_app_off, radios_off) =
-            (c.welcome_seen, c.old_app_off, std::mem::take(&mut c.radios_off));
+        let (seen, autostart, old_app_off, radios_off) =
+            (c.welcome_seen, c.autostart, c.old_app_off, std::mem::take(&mut c.radios_off));
         *c = backup;
         c.welcome_seen = seen;
+        c.autostart = autostart;
         c.old_app_off = old_app_off;
         c.radios_off = radios_off;
         // The rules look at this computer again.
