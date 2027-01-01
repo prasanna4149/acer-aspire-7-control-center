@@ -14,6 +14,7 @@ use crate::{
         decode,
         queue::Queue,
     },
+    history::{History, Sample},
     live::{Latest, Live},
     os::{
         autostart, battery, camera, display, log, nvidia_power, old_app, power, radios,
@@ -625,6 +626,11 @@ fn tell(app: &AppHandle, result: Result<(), String>) -> Result<(), String> {
 #[tauri::command]
 pub fn get_live(latest: State<'_, Latest>) -> Live {
     latest.0.lock().map(|live| live.clone()).unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn get_history(history: State<'_, History>) -> Vec<Sample> {
+    history.all()
 }
 
 /// Off the main thread: asking the drives can take a moment.

@@ -7,6 +7,7 @@ mod curve;
 mod firmware;
 mod gpu;
 mod heat;
+mod history;
 mod ipc;
 mod live;
 mod mouse;
@@ -55,12 +56,14 @@ fn main() {
             std::thread::spawn(move || panes::open_main(&app));
         }))
         .manage(live::Latest::default())
+        .manage(history::History::default())
         .manage(panes::Popups::default())
         .manage(events)
         .manage(ipc::Control::new(firmware, config::Store::open(sample), sample, known))
         .manage(ipc::devices::Desk::new(sample))
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
+            ipc::get_history,
             ipc::get_system,
             ipc::get_config,
             ipc::get_popup,

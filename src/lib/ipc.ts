@@ -1,5 +1,6 @@
 /** Mirrors the types in src-tauri/src. Keep both sides in step. */
 import { invoke } from '@tauri-apps/api/core';
+import type { Sample } from './stores/history';
 
 export interface FanReading {
   temp_c: number;
@@ -234,6 +235,7 @@ export const previewMouseLight = (light: MouseLight | null, stages: MouseStage[]
 export const setMouseProfiles = (profiles: MouseProfile[]) => invoke<void>('set_mouse_profiles', { profiles });
 export const getInput = () => invoke<Input>('get_input');
 export const setInput = (input: Input) => invoke<Input>('set_input', { input });
+export const getHistory = () => invoke<Sample[]>('get_history');
 export const getLive = () => invoke<Live>('get_live');
 export const getSystem = () => invoke<System>('get_system');
 export const getConfig = () => invoke<Config>('get_config');

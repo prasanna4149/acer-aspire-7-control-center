@@ -7,6 +7,7 @@ use crate::{
         decode,
     },
     gpu, heat,
+    history::{History, Sample},
     ipc::Control,
     os::{autostart, battery, camera, cpu, display, log, memory, old_app, process, radios},
     panes::{self, Popup},
@@ -24,8 +25,10 @@ const INTERVAL: Duration = Duration::from_secs(1);
 const SLOW_ROUNDS: u32 = 10;
 /// Behind other windows only every third round reads: one sensor read keeps a core busy for about 55 ms.
 const BEHIND_ROUNDS: u32 = 3;
-/// In the tray, temperatures are read this often, and only for the warning.
+/// In the tray, temperatures are read this often when a warning may be due, and otherwise only for
+/// the charts.
 const TRAY_ROUNDS: u32 = 5;
+const CHART_ROUNDS: u32 = 10;
 
 #[derive(Clone, Default, Serialize)]
 pub struct Live {
@@ -119,9 +122,14 @@ pub fn start(app: AppHandle, keys_ok: bool) {
                 // Nobody is looking: let go of the NVIDIA driver and read almost nothing.
                 gpu.release();
                 stale = true;
-                if watch_heat && round.is_multiple_of(TRAY_ROUNDS) {
+                let pause = if watch_heat { TRAY_ROUNDS } else { CHART_ROUNDS };
+                if round.is_multiple_of(pause) {
                     let fans = read_fans().1;
-                    warn(&app, &mut heat, fans.as_ref());
+                    if watch_heat {
+                        warn(&app, &mut heat, fans.as_ref());
+                    }
+                    let cpu = cpu.as_mut().and_then(cpu::Monitor::poll);
+                    remember(&app, fans.as_ref(), gpu::Gpu::is_resting(), cpu, None);
                     if blind.check(fans.is_some(), control.is_settled()) {
                         say_blind(&app);
                     }
@@ -149,6 +157,9 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             }
             live.cpu = cpu.as_mut().and_then(cpu::Monitor::poll);
             live.gpu = Some(if gpu_busy { gpu::Gpu::Unknown } else { gpu.poll() });
+            let resting = matches!(live.gpu, Some(gpu::Gpu::Asleep | gpu::Gpu::Off));
+            let gpu_load = live.gpu.as_ref().and_then(gpu::Gpu::load_pct);
+            remember(&app, live.fans.as_ref(), resting, live.cpu.clone(), gpu_load);
             live.memory = memory::usage();
             live.battery = battery::read();
             live.refresh_hz = display::refresh_hz();
@@ -179,6 +190,23 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             let _ = app.emit("live:changed", &live);
             thread::sleep(INTERVAL.saturating_sub(started.elapsed()));
         }
+    });
+}
+
+/// Keeps a reading for the charts.
+fn remember(
+    app: &AppHandle,
+    fans: Option<&decode::Readings>,
+    gpu_rests: bool,
+    cpu: Option<cpu::CpuLoad>,
+    gpu_load: Option<u32>,
+) {
+    app.state::<History>().add(Sample {
+        cpu_temp: fans.map(|f| f.cpu.temp_c),
+        gpu_temp: fans.filter(|_| !gpu_rests).map(|f| f.gpu.temp_c),
+        cpu_load: cpu.map(|c| c.load_pct),
+        gpu_load,
+        ..Sample::default()
     });
 }
 

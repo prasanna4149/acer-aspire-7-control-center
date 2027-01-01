@@ -25,6 +25,17 @@ pub enum Gpu {
     Unknown,
 }
 
+impl Gpu {
+    /// Without asking the driver, which would wake the GPU up.
+    pub fn is_resting() -> bool {
+        nvidia_power::is_off() || !devices::nvidia_is_awake()
+    }
+
+    pub fn load_pct(&self) -> Option<u32> {
+        if let Self::Awake(now) = self { Some(now.load_pct) } else { None }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Readings {
     temp_c: u32,
