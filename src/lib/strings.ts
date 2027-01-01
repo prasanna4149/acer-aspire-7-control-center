@@ -173,7 +173,7 @@ export const strings = {
   macroFor: (name: string) => `Macro for the ${name.toLowerCase()} button`,
   record: 'Record',
   stopRecording: 'Stop',
-  recording: 'Recording. Press keys now.',
+  recording: 'Recording. Press keys now. Hold Esc to stop.',
   macroEmpty: 'Press Record and type. The pauses are kept too.',
   macroSafe: 'A macro is kept in the mouse and can be read on any computer. Never record a password.',
   macroLength: (used: number, most: number) => `${used} of ${most} steps used`,

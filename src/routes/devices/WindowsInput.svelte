@@ -19,7 +19,7 @@
     {#if now}
       <Slider label={strings.pointerSpeed} min={1} max={20} value={now.speed} text="{now.speed} / 20" set={(speed) => input.show({ speed })} done={() => input.set()} />
       <Toggle label={strings.precision} hint={strings.precisionWhy} on={now.precision} set={(precision) => input.set({ precision })} />
-      <Slider label={strings.scrollLines} min={1} max={20} value={Math.min(20, now.scroll_lines)} text={now.scroll_lines > 100 ? strings.onePage : String(now.scroll_lines)} set={(scroll_lines) => input.show({ scroll_lines })} done={() => input.set()} />
+      <Slider label={strings.scrollLines} min={1} max={100} value={Math.min(100, now.scroll_lines)} text={now.scroll_lines > 100 ? strings.onePage : String(now.scroll_lines)} set={(scroll_lines) => input.show({ scroll_lines })} done={() => input.set()} />
       <Slider label={strings.doubleClick} min={200} max={900} step={10} value={now.double_click_ms} text={strings.ms(now.double_click_ms)} set={(double_click_ms) => input.show({ double_click_ms })} done={() => input.set()} />
       <button class="btn" ondblclick={() => (tried = true)} onmousedown={(e) => e.detail === 1 && (tried = false)}>{tried ? strings.doubleClickGood : strings.doubleClickTry}</button>
       <Toggle label={strings.swapButtons} hint={strings.swapButtonsWhy} on={now.swapped} set={(swapped) => input.set({ swapped })} />

@@ -34,6 +34,7 @@
     void button;
     chosen = null;
     listening = false;
+    held = { ctrl: false, shift: false, alt: false, win: false };
   });
   $effect(() => {
     if (action.kind === 'shortcut') held = { ctrl: action.ctrl, shift: action.shift, alt: action.alt, win: action.win };
@@ -56,7 +57,8 @@
     e.preventDefault();
     e.stopPropagation();
     const key = usbCode(e.code);
-    if (key === undefined || isModifier(key)) return;
+    // Enter may still be held from choosing this button.
+    if (e.repeat || key === undefined || isModifier(key)) return;
     listening = false;
     choose({ kind: 'shortcut', ...held, key });
   }

@@ -148,7 +148,7 @@ impl Default for Config {
 }
 
 /// A settings backup is small; anything bigger is not one.
-const BACKUP_LIMIT: usize = 500_000;
+const BACKUP_LIMIT: usize = 1_000_000;
 
 /// Reads a backup made with Export. Anything unexpected refuses the whole file.
 pub fn parse_backup(text: &str) -> Result<Config, String> {
@@ -219,6 +219,27 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_largest_mouse_profiles_fit_in_a_backup() {
+        use crate::mouse::{
+            macros::{Action, Step},
+            memory,
+            mock::SAMPLE,
+        };
+        let mut settings = memory::decode(SAMPLE);
+        // As many steps as fit in the mouse: 3 long macros and a short one, each different.
+        for (button, pairs) in [(3, 63), (4, 63), (5, 63), (6, 38)] {
+            let press = |down| Step { key: 0xa0 + button as u8, down, wait_ms: 126 };
+            let steps = [press(true), press(false)].repeat(pairs);
+            settings.buttons[button] = Action::Macro { held: false, times: 255, steps };
+        }
+        let profile = |i| MouseProfile { name: format!("{i:0>24}"), settings: settings.clone() };
+        let config = Config { mouse_profiles: (0..10).map(profile).collect(), ..Config::default() };
+        let text = serde_json::to_string_pretty(&config).unwrap();
+        println!("{} bytes", text.len());
+        assert_eq!(parse_backup(&text), Ok(config));
+    }
 
     #[test]
     fn only_a_real_backup_is_imported() {

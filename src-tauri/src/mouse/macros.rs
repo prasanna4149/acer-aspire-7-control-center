@@ -212,6 +212,11 @@ fn check_macro(times: u8, steps: &[Step]) -> Result<(), String> {
     if down.is_empty() { Ok(()) } else { Err("the macro leaves a key pressed".into()) }
 }
 
+/// The function code of a macro or shortcut.
+pub fn has_keys(code: u8) -> bool {
+    matches!(code & 0x1f, TIMES | HELD)
+}
+
 /// What a button does. `bytes` is the memory of the mouse.
 pub fn decode(code: u8, entry: &[u8], bytes: &[u8]) -> Action {
     let code = code & 0x1f;

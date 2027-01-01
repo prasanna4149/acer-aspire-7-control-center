@@ -12,7 +12,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The external mouse: what is in it, and the changes that wait to be saved. */
 class MouseStore {
-  plugged = $state.raw<{ mouse: boolean; keyboard: boolean } | null>(null);
+  plugged = $state.raw<ipc.Plugged | null>(null);
   status = $state.raw<MouseStatus | null>(null);
   /** What the page shows. Changed freely, sent only with `save`. */
   draft = $state.raw<MouseSettings | null>(null);
@@ -40,6 +40,8 @@ class MouseStore {
       const before = this.plugged?.mouse ?? false;
       this.plugged = await ipc.getPlugged().catch(() => null);
       const now = this.plugged?.mouse ?? false;
+      const other_program = this.plugged?.other_program ?? false;
+      if (this.status && this.status.other_program !== other_program) this.status = { ...this.status, other_program };
       if (now && !before) void this.read();
       if (!now && before) [this.status, this.draft, this.error, this.#previewing] = [null, null, null, false];
     };
@@ -55,9 +57,8 @@ class MouseStore {
   /** Waiting changes stay. */
   async read(): Promise<void> {
     await this.#work(strings.readingMouse, async () => {
-      const waiting = this.changes > 0;
       const status = await ipc.readMouse();
-      this.#take(status, waiting);
+      this.#take(status, this.changes > 0);
     });
     if (this.status && !this.status.backup && !this.error) {
       await this.#work(strings.backingUp, async () => {
@@ -111,8 +112,16 @@ class MouseStore {
 
   #store(words: string, action: () => Promise<MouseStatus>): Promise<void> {
     clearTimeout(this.#timer);
-    this.#previewing = false;
-    return this.#work(words, async () => this.#take(await action(), false));
+    const before = this.draft;
+    return this.#work(words, async () => {
+      const status = await action();
+      // What was changed while the mouse was busy still waits to be saved.
+      const more = this.draft !== before;
+      this.#take(status, more);
+      this.#previewing = false;
+      const [now, draft] = [status.settings, this.draft];
+      if (more && !(same(now.light, draft?.light) && same(now.stages, draft?.stages))) this.#preview();
+    });
   }
 
   #take(status: MouseStatus, keepDraft: boolean): void {

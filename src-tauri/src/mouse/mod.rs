@@ -138,6 +138,7 @@ pub fn check_profiles(profiles: &[MouseProfile]) -> Result<(), String> {
             return Err(format!("there is already a mouse profile \"{}\"", p.name));
         }
         p.settings.check()?;
+        macros::pack(&p.settings.buttons)?;
     }
     Ok(())
 }

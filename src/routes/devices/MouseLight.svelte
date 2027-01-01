@@ -62,5 +62,5 @@
   input::-webkit-color-swatch-wrapper { padding: 0; }
   input::-webkit-color-swatch { border: 0; }
   .off input { opacity: 0.25; }
-  .colours button { width: 24px; height: 24px; border-radius: var(--small); background: var(--raised); }
+  .colours button { width: 32px; height: 32px; border-radius: var(--small); background: var(--raised); }
 </style>

@@ -42,6 +42,12 @@
     if (!recorder) return;
     e.preventDefault();
     e.stopPropagation();
+    // The way out without a mouse. This Esc is not part of the macro.
+    if (down && e.repeat && e.code === 'Escape' && recorder.heldFor(e.timeStamp) > 800) {
+      stop();
+      steps = without(steps, steps.findLastIndex((step) => step.down));
+      return;
+    }
     const code = usbCode(e.code);
     if (code !== undefined && recorder.press(code, down, e.timeStamp)) steps = [...recorder.steps];
   }
@@ -91,8 +97,8 @@
   li.up { background: none; }
   li b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text); }
   li .field { width: 66px; height: 30px; padding: 0 6px; background: var(--panel); text-align: right; }
-  li .icon-btn { width: 28px; height: 28px; }
-  li.up::after { content: ''; width: 28px; }
+  li .icon-btn { width: 32px; height: 32px; }
+  li.up::after { content: ''; width: 32px; }
   .length { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .play { display: flex; align-items: center; gap: 12px; min-height: 40px; margin-top: 16px; }
   .play .field { width: 76px; }

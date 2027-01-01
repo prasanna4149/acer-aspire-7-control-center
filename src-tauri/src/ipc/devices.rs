@@ -32,6 +32,8 @@ struct Sample {
 pub struct Plugged {
     mouse: bool,
     keyboard: bool,
+    /// The mouse maker's program is running.
+    other_program: bool,
 }
 
 impl Desk {
@@ -48,7 +50,7 @@ impl Desk {
         let _ = std::fs::remove_dir_all(&folder);
         let mock = Mock::default();
         let copy = mock.clone();
-        let mouse = Link::new(Box::new(move || Ok(Box::new(copy.clone()))), folder, || false);
+        let mouse = Link::new(Box::new(move || Ok(Box::new(copy.open()))), folder, || false);
         let input = Input {
             speed: 10,
             precision: false,
@@ -61,6 +63,11 @@ impl Desk {
         Self { mouse, sample: Some(Mutex::new(Sample { input, mock })) }
     }
 
+    /// Ends a light preview that the page did not end itself.
+    pub fn leave(&self) {
+        self.mouse.leave();
+    }
+
     fn sample<T>(&self, work: impl FnOnce(&mut Sample) -> T) -> Option<T> {
         Some(work(&mut *self.sample.as_ref()?.lock().ok()?))
     }
@@ -71,7 +78,8 @@ impl Desk {
 pub fn get_plugged(desk: State<'_, Desk>) -> Plugged {
     let (mouse, keyboard) =
         desk.sample(|s| (s.mock.plugged_in(), true)).unwrap_or_else(real::plugged_in);
-    Plugged { mouse, keyboard }
+    let other_program = desk.sample(|_| false).unwrap_or_else(process::mouse_app_is_running);
+    Plugged { mouse, keyboard, other_program }
 }
 
 #[tauri::command(async)]

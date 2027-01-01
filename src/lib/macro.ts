@@ -23,6 +23,11 @@ export class Recorder {
     return true;
   }
 
+  /** How long nothing but the last key has happened. */
+  heldFor(time: number): number {
+    return time - this.#last;
+  }
+
   finish(): MacroStep[] {
     const held = [...new Set(this.steps.map((step) => step.key))].filter((key) => this.#isDown(key));
     for (const key of held) this.steps.push({ key, down: false, wait_ms: 20 });

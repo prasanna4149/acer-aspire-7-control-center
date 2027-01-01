@@ -41,6 +41,8 @@ struct Inner {
     open: Open,
     wire: Option<Box<dyn Wire>>,
     folder: PathBuf,
+    /// The mouse shows a light that is not kept.
+    previewing: bool,
     /// Another program that talks to the mouse is running.
     busy: fn() -> bool,
 }
@@ -73,7 +75,7 @@ pub struct Status {
 
 impl Link {
     pub fn new(open: Open, folder: PathBuf, busy: fn() -> bool) -> Self {
-        Self(Mutex::new(Inner { open, wire: None, folder, busy }))
+        Self(Mutex::new(Inner { open, wire: None, folder, previewing: false, busy }))
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -111,7 +113,8 @@ impl Link {
             let old = read_all(wire)?;
             let now = memory::decode(&old);
             let mut wanted = settings.clone();
-            if wanted.stage == shown.stage && wanted.stages[usize::from(now.stage) % 6].on {
+            let in_use = wanted.stages.get(usize::from(now.stage));
+            if wanted.stage == shown.stage && in_use.is_some_and(|stage| stage.on) {
                 wanted.stage = now.stage;
             }
             if wanted.light == shown.light {
@@ -159,6 +162,7 @@ impl Link {
         self.lock().with(|inner, wire| {
             inner.free()?;
             check_mouse(wire)?;
+            inner.previewing = true;
             for (i, stage) in stages.iter().enumerate() {
                 send_colour(wire, (i as u8) << 5, stage.colour)?;
             }
@@ -179,8 +183,18 @@ impl Link {
     pub fn end_preview(&self) -> Result<(), String> {
         self.lock().with(|inner, wire| {
             inner.free()?;
-            apply(wire)
+            apply(wire)?;
+            inner.previewing = false;
+            Ok(())
         })
+    }
+
+    /// For when the page is gone without a word: the window was closed or the app ends.
+    pub fn leave(&self) {
+        let previewing = self.lock().previewing;
+        if previewing {
+            let _ = self.end_preview();
+        }
     }
 }
 
@@ -190,7 +204,9 @@ impl Inner {
         &mut self,
         work: impl FnOnce(&mut Self, &mut dyn Wire) -> Result<T, String>,
     ) -> Result<T, String> {
-        let mut wire = match self.wire.take() {
+        // What was opened before the mouse was unplugged is of no use any more.
+        let kept = self.wire.take().and_then(|mut wire| wire.receive().is_ok().then_some(wire));
+        let mut wire = match kept {
             Some(wire) => wire,
             None => (self.open)()?,
         };
@@ -417,7 +433,7 @@ mod tests {
             let _ = fs::remove_dir_all(&folder);
             let mock = Mock::default();
             let copy = mock.clone();
-            let open = Box::new(move || Ok(Box::new(copy.clone()) as Box<dyn Wire>));
+            let open = Box::new(move || Ok(Box::new(copy.open()) as Box<dyn Wire>));
             Self { link: Link::new(open, folder.clone(), || false), mock, folder }
         }
         fn memory(&self) -> Vec<u8> {
@@ -498,6 +514,15 @@ mod tests {
     }
 
     #[test]
+    fn works_at_once_after_a_replug() {
+        let desk = Desk::new("replug");
+        desk.link.read().unwrap();
+        desk.mock.pull_after(Some(0));
+        desk.mock.pull_after(None);
+        assert!(desk.link.read().is_ok());
+    }
+
+    #[test]
     fn a_wrong_answer_is_noticed() {
         let desk = Desk::new("broken");
         desk.link.back_up().unwrap();
@@ -531,12 +556,26 @@ mod tests {
         desk.link.preview(&Light { mode: 9, speed: 4, ..light }, &stages).unwrap();
         desk.link.preview(&Light { mode: LIGHT_OFF, ..light }, &stages).unwrap();
         desk.link.end_preview().unwrap();
+        desk.link.leave();
         let inside = desk.mock.inside.lock().unwrap();
         assert!(inside.stored == 0 && inside.memory == SAMPLE);
+        assert_eq!(inside.sent.len(), 29, "nothing more to end");
         assert_eq!(inside.sent[0], [7, 0x14, 0, 0x0f, 0, 0, 0, 0]);
         assert_eq!(inside.sent[13], [7, 0x13, 0xff, 0x94, 0x0b, 0, 0x80, 2]);
         assert_eq!(inside.sent[27][..4], [7, 0x13, 0, 0x87]);
         assert_eq!(inside.sent[28], [7, 0x18, 0x10, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_closed_window_ends_the_preview() {
+        let desk = Desk::new("leave");
+        let Settings { light, stages, .. } = desk.link.read().unwrap().settings;
+        desk.link.leave();
+        assert!(desk.mock.inside.lock().unwrap().sent.is_empty());
+        desk.link.preview(&light, &stages).unwrap();
+        desk.link.leave();
+        let last = desk.mock.inside.lock().unwrap().sent.last().copied();
+        assert_eq!(last, Some([7, 0x18, 0x10, 0, 0, 0, 0, 0]));
     }
 
     /// Reads the plugged-in mouse: `cargo test real_mouse -- --ignored --nocapture`.
@@ -550,6 +589,11 @@ mod tests {
         let differ: Vec<_> = (0..0x100).filter(|&i| memory[i] != SAMPLE[i]).collect();
         println!("differs from the recording at {differ:x?}");
         assert!(memory::is_known(&memory));
+        // The same opening is used again.
+        drop(usb);
+        let link = hands_link();
+        let first = link.read().unwrap();
+        assert_eq!(link.read().unwrap(), first);
     }
 
     /// Shows lights that are not kept: `cargo test real_mouse_light -- --ignored`.

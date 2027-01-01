@@ -167,6 +167,17 @@ fn encode_buttons(m: &mut Memory, was: &[Action; 8], new: &[Action; 8]) -> Resul
     if (0..8).any(|i| unknown(&new[i]) && new[i] != was[i]) {
         return Err("this button function is not known, so it cannot be set".into());
     }
+    // Its keys are in the area that is written again below.
+    let hidden = |i: usize| {
+        let at = entry_at(i) + 4;
+        macros::has_keys(m[BUTTONS[i]])
+            && KEYS.contains(&u16::from_le_bytes([m[at], m[at + 1]]).into())
+    };
+    if (0..8).any(|i| unknown(&new[i]) && hidden(i)) {
+        return Err(
+            "a button has a macro this app cannot read, so give it another function first".into()
+        );
+    }
     let (entries, keys) = macros::pack(new)?;
     for (i, (code, entry)) in entries.into_iter().enumerate() {
         if !unknown(&new[i]) {
@@ -199,6 +210,21 @@ pub fn changes(old: &Memory, new: &Memory) -> Vec<(u16, Block)> {
 mod tests {
     use super::*;
     use crate::mouse::{macros::Function, mock::SAMPLE};
+
+    #[test]
+    fn a_macro_that_cannot_be_read_is_not_overwritten() {
+        let mut m = *SAMPLE;
+        // The back button plays keys in our area, but they have no end.
+        m[BUTTONS[3]] = 0x0d;
+        m[entry_at(3)..entry_at(3) + 6].copy_from_slice(&[9, 0xff, 0, 0, 0x60, 0x04]);
+        m[0x460..0x464].copy_from_slice(&[1, 0, 0x81, 4]);
+        let mut new = decode(&m);
+        assert!(matches!(new.buttons[3], Action::Other { .. }));
+        new.buttons[4] = Action::Plain { function: Function::Off };
+        assert!(encode(&m, &new).is_err());
+        new.buttons[3] = Action::Plain { function: Function::Back };
+        assert!(encode(&m, &new).is_ok());
+    }
 
     /// The addresses that differ.
     fn touched(change: impl FnOnce(&mut Settings)) -> Vec<usize> {

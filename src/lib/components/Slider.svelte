@@ -2,12 +2,13 @@
   /** A value on a line. `text` says it in words, next to the line and for screen readers. */
   interface Props { label: string; hint?: string; min: number; max: number; step?: number; value: number; text: string; set: (value: number) => void; /** Called once the handle is let go. */ done?: () => void; disabled?: boolean; bare?: boolean }
   let { label, hint, min, max, step = 1, value, text, set, done, disabled = false, bare = false }: Props = $props();
+  const id = $props.id();
   const share = $derived(((value - min) / (max - min)) * 100);
 </script>
 
 <label class={{ bare }}>
-  <span class={{ sr: bare }}>{label}{#if hint}<small>{hint}</small>{/if}</span>
-  <input type="range" {min} {max} {step} {value} {disabled} aria-label={label} aria-valuetext={text} style:--share="{share}%" oninput={(e) => set(e.currentTarget.valueAsNumber)} onchange={done} />
+  <span class={{ sr: bare }}>{label}{#if hint}<small id="{id}-hint">{hint}</small>{/if}</span>
+  <input type="range" {min} {max} {step} {value} {disabled} aria-label={label} aria-describedby={hint ? `${id}-hint` : undefined} aria-valuetext={text} style:--share="{share}%" oninput={(e) => set(e.currentTarget.valueAsNumber)} onchange={done} />
   {#if !bare}<b class="num">{text}</b>{/if}
 </label>
 

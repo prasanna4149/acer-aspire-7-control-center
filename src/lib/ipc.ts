@@ -216,7 +216,9 @@ export interface Input {
   repeat_rate: number;
 }
 
-export const getPlugged = () => invoke<{ mouse: boolean; keyboard: boolean }>('get_plugged');
+/** `other_program`: the mouse maker's program is running. */
+export interface Plugged { mouse: boolean; keyboard: boolean; other_program: boolean }
+export const getPlugged = () => invoke<Plugged>('get_plugged');
 export const readMouse = () => invoke<MouseStatus>('read_mouse');
 export const backUpMouse = () => invoke<void>('back_up_mouse');
 /** `shown` is what was read before, so that a press on the DPI button in between is kept. */

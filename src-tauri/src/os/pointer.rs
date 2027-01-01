@@ -49,12 +49,15 @@ pub fn read() -> Result<Input, String> {
 
 /// Sets what differs from now, and answers with what Windows then reports.
 pub fn set(new: Input) -> Result<Input, String> {
-    let good = (1..=20).contains(&new.speed)
-        && (200..=900).contains(&new.double_click_ms)
-        && new.repeat_delay <= 3
-        && new.repeat_rate <= 31;
     let now = read()?;
-    if !good || (new.scroll_lines != now.scroll_lines && !(1..=100).contains(&new.scroll_lines)) {
+    // What another program has set to something unusual may stay.
+    let good = (1..=20).contains(&new.speed)
+        && new.repeat_delay <= 3
+        && new.repeat_rate <= 31
+        && (new.double_click_ms == now.double_click_ms
+            || (200..=900).contains(&new.double_click_ms))
+        && (new.scroll_lines == now.scroll_lines || (1..=100).contains(&new.scroll_lines));
+    if !good {
         return Err("Windows does not have this value".into());
     }
     if new.speed != now.speed {

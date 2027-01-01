@@ -132,10 +132,13 @@ fn main() {
                     let app = app.clone();
                     std::thread::spawn(move || panes::close_left_flyout(&app));
                 }
-                ("main", WindowEvent::Destroyed)
-                    if !app.state::<ipc::Control>().config.get().keep_in_tray =>
-                {
-                    app.exit(0);
+                ("main", WindowEvent::Destroyed) => {
+                    if app.state::<ipc::Control>().config.get().keep_in_tray {
+                        let app = app.clone();
+                        std::thread::spawn(move || app.state::<ipc::devices::Desk>().leave());
+                    } else {
+                        app.exit(0);
+                    }
                 }
                 _ => {}
             }
@@ -143,10 +146,11 @@ fn main() {
         .build(tauri::generate_context!());
     match app {
         // Without a code the last window closed; the app stays in the tray. "Exit" has one.
-        Ok(app) => app.run(|_, event| {
-            if let RunEvent::ExitRequested { code: None, api, .. } = event {
-                api.prevent_exit();
-            }
+        Ok(app) => app.run(|app, event| match event {
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            // Also waits for a save that is under way.
+            RunEvent::Exit => app.state::<ipc::devices::Desk>().leave(),
+            _ => {}
         }),
         Err(error) => {
             eprintln!("Control Center could not start: {error}");
