@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2024"
 description = "Open-source Control Center for the Acer Aspire A715-79G on Windows 11"
 license = "GPL-3.0-only"
-repository = "https://github.com/prasanna4149/control-center"
+repository = "https://github.com/prasanna4149/acer-aspire-7-control-center"
 publish = false
 
 [build-dependencies]

@@ -7,13 +7,13 @@
 **A free, open-source replacement for the Acer / Clevo Control Center on Windows 11.**<br>
 Fan control with a custom fan curve, power modes, RGB keyboard light, battery charge limit, Fn keys and live temperatures.
 
-[![Latest release](https://img.shields.io/github/v/release/prasanna4149/control-center?color=ff7a3c)](https://github.com/prasanna4149/control-center/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/prasanna4149/control-center/total?color=ff7a3c)](https://github.com/prasanna4149/control-center/releases)
+[![Latest release](https://img.shields.io/github/v/release/prasanna4149/acer-aspire-7-control-center?color=ff7a3c)](https://github.com/prasanna4149/acer-aspire-7-control-center/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/prasanna4149/acer-aspire-7-control-center/total?color=ff7a3c)](https://github.com/prasanna4149/acer-aspire-7-control-center/releases)
 [![Licence: GPL v3](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 ![Tauri 2, Rust and Svelte 5](https://img.shields.io/badge/Tauri_2-Rust_+_Svelte_5-24C8DB)
 
-[**Download**](https://github.com/prasanna4149/control-center/releases/latest) ·
+[**Download**](https://github.com/prasanna4149/acer-aspire-7-control-center/releases/latest) ·
 [Features](#features) · [Screenshots](#screenshots) · [Questions](#questions) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
 <img src="docs/images/home-dark.webp" width="900" alt="Control Center home page: 3D view of the Acer Aspire 7 with CPU and GPU temperature, fan speed, power modes and quick controls">
@@ -64,7 +64,7 @@ The readings in these pictures are sample data.
 ## Install
 **You need** an Acer Aspire A715-79G, Windows 11, and the old Control Center installed. It does not have to run.
 
-1. Download `ControlCenter-<version>-setup.exe` from [**Releases**](https://github.com/prasanna4149/control-center/releases/latest).
+1. Download `ControlCenter-<version>-setup.exe` from [**Releases**](https://github.com/prasanna4149/acer-aspire-7-control-center/releases/latest).
 2. Open it. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**.
 3. Follow the steps.
 
@@ -115,8 +115,8 @@ You need Windows 11, Node.js, Rust (MSVC) and the Microsoft C++ Build Tools. For
 `InsydeDCHU.dll` in `vendor/`, see [vendor/README.md](vendor/README.md).
 
 ```powershell
-git clone https://github.com/prasanna4149/control-center.git
-cd control-center
+git clone https://github.com/prasanna4149/acer-aspire-7-control-center.git
+cd acer-aspire-7-control-center
 npm install
 $env:CC_MOCK = 1        # sample data: nothing on the laptop changes
 npm run tauri dev
@@ -132,7 +132,7 @@ Good places to start: [architecture](docs/engineering/architecture.md), [how the
 [GM320 mouse protocol](docs/devices/external-mouse-and-keyboard.md) and [progress](docs/product/phases.md).
 
 ## Help out
-Found a problem or have an idea? [Open an issue](https://github.com/prasanna4149/control-center/issues/new/choose). To change the
+Found a problem or have an idea? [Open an issue](https://github.com/prasanna4149/acer-aspire-7-control-center/issues/new/choose). To change the
 code, read [CONTRIBUTING.md](CONTRIBUTING.md) first. If the app is useful to you, a star helps other owners of this laptop find it.
 
 ## Licence

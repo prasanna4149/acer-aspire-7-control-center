@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement at
-the [private report form](https://github.com/prasanna4149/control-center/security/advisories/new).
+the [private report form](https://github.com/prasanna4149/acer-aspire-7-control-center/security/advisories/new).
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

@@ -3,7 +3,7 @@
 Thank you for helping. Bug reports from other owners of the Acer Aspire A715-79G are especially useful.
 
 ## Report a problem or an idea
-[Open an issue](https://github.com/prasanna4149/control-center/issues/new/choose) and fill in the form. Remove serial numbers and your
+[Open an issue](https://github.com/prasanna4149/acer-aspire-7-control-center/issues/new/choose) and fill in the form. Remove serial numbers and your
 user name from logs and pictures first. Report security problems [privately](SECURITY.md).
 
 ## Change the code
