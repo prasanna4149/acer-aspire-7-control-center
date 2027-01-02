@@ -187,7 +187,7 @@ To be tried with version 0.4.0 installed, before the list of phase 8. Open: the 
 - [ ] F7 Charts are filled when the window opens
 - [ ] F11 Processor use with the real sensors
 - [ ] F14, F15 No false warning after sleep; a rule that failed is tried again
-- [ ] F16 The new job runs on GitHub
+- [x] F16 The new job runs on GitHub: the release of 0.4.0 passed all jobs (2 Jan 2027)
 - [ ] External screen, if there is one
 
 ## Phase 8: Power, heat and battery
@@ -214,7 +214,7 @@ To be tried with version 0.4.0 installed:
 - [x] N8 Full speed for a minute, and back to Automatic, Maximum and Custom; the app force-closed during it, and the next start put the fans back (2 Jan 2027)
 - [x] N6 Full fans with a 70 °C test build (2 Jan 2027). The load reached 98 °C, which it should not have. The way back below the lower limit was not seen: the processor idled just above it
 - [ ] N4 Boost in each mode, on the charger and on battery, and after sleep (on the charger: Quiet off, Entertainment and Performance on)
-- [ ] N4 Uninstalling puts the boost setting back
+- [x] N4 Uninstalling puts the boost setting back: from off to the old value, and the NVIDIA tasks were removed (2 Jan 2027)
 - [ ] N7 Fan speed in Quiet with boost on and off
 - [ ] N3 History after a night in the tray
 - [ ] Processor use in the tray still near 0.2%, besides the sensor reads

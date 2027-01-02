@@ -24,7 +24,7 @@ A release has the installer, `ControlCenter.cer` and `SHA256SUMS.txt`. Steps to 
 [releases/install.md](../releases/install.md), which is added to the notes of each release.
 
 ## winget
-Not submitted yet. `packaging/winget/` has the three manifests (schema 1.12.0) with `{version}` and `{sha256}` left open. After a release is
+Not submitted yet; the manifest for 0.4.0 passed `winget validate` on 2 January 2027. `packaging/winget/` has the three manifests (schema 1.12.0) with `{version}` and `{sha256}` left open. After a release is
 **published** (a draft has no public address):
 1. Download `ControlCenter-<version>-setup.exe` from the release page, and compare it with `SHA256SUMS.txt`.
 2. `powershell -ExecutionPolicy Bypass -File packaging\winget\fill.ps1 -Version <version> -Installer <the file>`. It checks the name and the
