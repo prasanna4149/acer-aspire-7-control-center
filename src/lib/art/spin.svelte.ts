@@ -3,7 +3,8 @@ import type { Live } from '../ipc';
 import { live } from '../stores/live.svelte';
 import { view } from '../stores/view.svelte';
 
-const STEP_MS = 66;
+/** Each step repaints part of the window without a graphics process, so this decides what the app costs: 66 ms took twice as much. */
+const STEP_MS = 100;
 const RADIANS_PER_RPM_MS = 2.7e-7;
 
 /** Turn of a fan in a picture, in radians. */
@@ -17,14 +18,14 @@ function run() {
   let last = performance.now();
   return setInterval(() => {
     const now = performance.now();
-    const ms = Math.min(100, now - last);
+    const ms = Math.min(200, now - last);
     last = now;
     if (!document.hidden) for (const tick of ticks) tick(ms);
   }, STEP_MS);
 }
 
 /**
- * Calls `tick` about 15 times a second while the window is in front and motion is wanted.
+ * Calls `tick` about 10 times a second while the window is in front and motion is wanted.
  * Use it inside an effect and return its result. Smooth CSS animation costs far more: it runs at the screen's rate.
  */
 export function steps(tick: (ms: number) => void): (() => void) | undefined {

@@ -77,7 +77,7 @@
   async function apply() {
     const curve = shown;
     if (!curve) return;
-    await settings.write(async () => {
+    await settings.write('fans', async () => {
       await ipc.setFanCurve(curve);
       controls.fanMode = 'custom';
       draft = null;
@@ -141,7 +141,7 @@
       <span role="status">{changed ? strings.curveChanged : ''}</span>
       <button class="btn" onclick={() => (draft = DEFAULT_CURVE)}>{strings.curveReset}</button>
       <button class="btn" disabled={!changed} onclick={() => (draft = null)}>{strings.undo}</button>
-      <button class="btn primary" disabled={controls.busy || !allowed(shown.cpu) || !allowed(shown.gpu) || (!changed && controls.fanMode === 'custom')} onclick={apply}>{strings.apply}</button>
+      <button class="btn primary" disabled={controls.isBusy('fans') || !allowed(shown.cpu) || !allowed(shown.gpu) || (!changed && controls.fanMode === 'custom')} onclick={apply}>{strings.apply}</button>
     </div>
   </div>
   <p>{strings.curveLimits}</p>

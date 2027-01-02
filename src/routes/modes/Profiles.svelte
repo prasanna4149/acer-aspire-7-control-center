@@ -9,6 +9,7 @@
   import type { Rules } from '../../lib/ipc';
   import { summary } from '../../lib/profiles';
   import { controls } from '../../lib/stores/controls.svelte';
+  import { live } from '../../lib/stores/live.svelte';
   import { settings } from '../../lib/stores/settings.svelte';
   import { strings } from '../../lib/strings';
 
@@ -26,7 +27,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    await settings.write(async () => {
+    await settings.write('profiles', async () => {
       await ipc.saveProfile(name);
       name = '';
     });
@@ -36,7 +37,7 @@
     event.preventDefault();
     const from = renaming;
     if (!from) return;
-    await settings.write(async () => {
+    await settings.write('profiles', async () => {
       await ipc.renameProfile(from, newName);
       renaming = null;
     });
@@ -46,11 +47,11 @@
     if (!asking) return;
     const { kind, name } = asking;
     asking = null;
-    void settings.write(() => (kind === 'update' ? ipc.updateProfile(name) : ipc.deleteProfile(name)));
+    void settings.write('profiles', () => (kind === 'update' ? ipc.updateProfile(name) : ipc.deleteProfile(name)));
   }
 
   function change(part: Partial<Rules>) {
-    if (rules) void settings.write(() => ipc.setRules({ ...rules, ...part }));
+    if (rules) void settings.write('profiles', () => ipc.setRules({ ...rules, ...part }));
   }
 
   function level(field: HTMLInputElement) {
@@ -85,7 +86,7 @@
                 <button class="icon-btn" title={strings.rename} aria-label="{strings.rename}: {profile.name}" onclick={() => { newName = profile.name; renaming = profile.name; }}><Pencil size={16} /></button>
                 <button class="icon-btn" title={strings.remove} aria-label="{strings.remove}: {profile.name}" onclick={() => (asking = { kind: 'delete', name: profile.name })}><Trash size={16} /></button>
               </span>
-              <button class={['btn', 'use', { on }]} aria-label={strings.applyProfile(profile.name)} aria-pressed={on} onclick={() => controls.applyProfile(profile)}>{on ? strings.selected : strings.apply}</button>
+              <button class={['btn', 'use', { on }]} aria-label={strings.applyProfile(profile.name)} aria-pressed={on} disabled={live.watchOnly} onclick={() => controls.applyProfile(profile)}>{on ? strings.selected : strings.apply}</button>
             {/if}
           </li>
         {/each}

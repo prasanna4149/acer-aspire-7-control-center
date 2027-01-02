@@ -12,6 +12,8 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder};
 
 const POPUP_SHOWN: Duration = Duration::from_millis(1500);
+/// For one that nobody expects and that has more to read.
+const WARNING_SHOWN: Duration = Duration::from_secs(6);
 const POPUP_KEPT: Duration = Duration::from_secs(60);
 /// A tray click that closed the flyout by taking its focus must not open it again.
 const FLYOUT_CLICK: Duration = Duration::from_millis(400);
@@ -61,6 +63,18 @@ pub enum Popup {
     Hot {
         temp_c: u32,
     },
+    /// The temperatures cannot be read. `automatic`: an own fan curve was switched off for it.
+    NoTemps {
+        automatic: bool,
+    },
+    /// The settings could not be read. `restored`: the ones from the last good start are used.
+    Settings {
+        restored: bool,
+    },
+    /// Windows started the app again after a crash.
+    Restarted,
+    /// Power saving was put back after a start, but the NVIDIA GPU is on again.
+    GpuOn,
     /// A rule applied this profile.
     Profile {
         name: String,
@@ -68,6 +82,20 @@ pub enum Popup {
     Failed {
         text: String,
     },
+}
+
+impl Popup {
+    fn shown(&self) -> Duration {
+        match self {
+            Self::Hot { .. }
+            | Self::NoTemps { .. }
+            | Self::Settings { .. }
+            | Self::Restarted
+            | Self::GpuOn
+            | Self::Failed { .. } => WARNING_SHOWN,
+            _ => POPUP_SHOWN,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -172,6 +200,7 @@ pub fn popup(app: &AppHandle, popup: Popup) {
         *latest = Some(popup.clone());
     }
     let number = popups.next();
+    let shown = popup.shown();
     let Some(window) = window(app, "popup") else { return };
     // Bottom centre of the screen.
     place(&window, |far, size| {
@@ -184,7 +213,7 @@ pub fn popup(app: &AppHandle, popup: Popup) {
     let _ = app.emit_to("popup", "popup:show", popup);
     let app = app.clone();
     thread::spawn(move || {
-        thread::sleep(POPUP_SHOWN);
+        thread::sleep(shown);
         let newest = || app.state::<Popups>().is_newest(number);
         let find = || app.get_webview_window("popup");
         if let (true, Some(window)) = (newest(), find()) {

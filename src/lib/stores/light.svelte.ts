@@ -85,7 +85,7 @@ class LightStore {
 
   /** Shares the one-write-at-a-time rule of the other controls. */
   #change(write: () => Promise<void>, changed: Partial<Light>): Promise<void> {
-    return controls.write(async () => {
+    return controls.write('light', async () => {
       await write();
       this.now = { ...this.now, ...changed };
     });

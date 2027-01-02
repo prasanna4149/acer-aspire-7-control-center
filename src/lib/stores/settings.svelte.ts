@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import * as ipc from '../ipc';
 import type { Config, Option, Profile } from '../ipc';
 import { inUse } from '../profiles';
-import { controls } from './controls.svelte';
+import { controls, type Group } from './controls.svelte';
 import { light } from './light.svelte';
 import { live } from './live.svelte';
 
@@ -27,11 +27,11 @@ class SettingsStore {
   }
 
   set(option: Option, on: boolean): Promise<void> {
-    return this.write(() => ipc.setOption(option, on));
+    return this.write(option, () => ipc.setOption(option, on));
   }
 
-  write(action: () => Promise<unknown>): Promise<void> {
-    return controls.write(async () => {
+  write(groups: Group | Group[], action: () => Promise<unknown>): Promise<void> {
+    return controls.write(groups, async () => {
       try {
         await action();
       } finally {

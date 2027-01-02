@@ -2,7 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: all phases and the new look are merged into `main`. Phase 4 is still in its week of trial.**
+**Now: phase 7 is built on branch `phase-7-strong-base` and waits for its test on the laptop. Phase 4 is still in its week of trial.**
 
 | Phase | State |
 |---|---|
@@ -14,6 +14,7 @@ Progress of the build. The order and the goal of each phase are in [roadmap.md](
 | 5 Fan curve and profiles | done, 1 Jan 2027 |
 | New look | done, 1 Jan 2027 |
 | 6 Devices | done, 1 Jan 2027 |
+| 7 Strong base | built, 2 Jan 2027; to be tried on the laptop |
 
 How to keep this file true: tick a box only after the thing was run and checked. Change the state in
 the table and the "Now" line in the same change. A task that turns out not to be possible is struck
@@ -156,3 +157,33 @@ Built on branch `phase-6-devices`. Details: [changelog](../changelog/phase-6-dev
 - [x] Saved settings still there after the mouse was unplugged and plugged in again
 - [x] Review of PR #11: 14 problems fixed, listed in the changelog. Release notes for 0.2.0 written
 - [x] ~~Keyboard lighting~~ dropped: no known way to control it, and nothing is sent to guess one
+
+## Phase 7: Strong base
+Done when: everything that worked before still works, and each test below passed on the laptop.
+
+Built on branch `phase-7-strong-base`, version 0.3.0. Details: [changelog](../changelog/phase-7-strong-base.md). The numbers are
+those of "Fix first" in [next.md](next.md). F8 was done before, F10 was dropped.
+
+Checked without the laptop's help:
+- [x] F1 Another model gets no command at all; "Watch only" on every page (sample data)
+- [x] F4 The built-in screen is found here, in 0.6 ms
+- [x] F5 A command nobody waits for is never sent
+- [x] F12 Heat warning on for new users
+- [x] F13 Empty, broken and newer settings files: the last good copy is used
+- [x] F16 `cargo-audit` and `npm audit` find no known problem
+- [x] A test task starts without a question and with admin rights, on the charger
+- [x] A small test program that crashed on purpose was started again by Windows after 8 s
+- [x] Review of PR #16: the problems found are fixed, listed in the changelog
+
+To be tried with version 0.3.0 installed:
+- [ ] Modes, fans, own curve, light, charge limit, profiles and rules, sleep, tray and mouse work as before
+- [ ] F6 NVIDIA GPU off and on without a question, on the charger and on battery
+- [ ] F6 Fn+3 through all four modes
+- [ ] F3 Other buttons and keys work during a GPU switch; a mode chosen meanwhile follows and stays
+- [ ] F9 After a restart in Power saving: the popup, and the button
+- [ ] F2 The log is written, and the app starts again after a crash
+- [ ] F7 Charts are filled when the window opens
+- [ ] F11 Processor use with the real sensors
+- [ ] F14, F15 No false warning after sleep; a rule that failed is tried again
+- [ ] F16 The new job runs on GitHub
+- [ ] External screen, if there is one

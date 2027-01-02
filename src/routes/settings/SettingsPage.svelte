@@ -10,6 +10,7 @@
   import Toggle from '../../lib/components/Toggle.svelte';
   import * as ipc from '../../lib/ipc';
   import { MODES } from '../../lib/modes';
+  import { BACKUP, type Group } from '../../lib/stores/controls.svelte';
   import { live } from '../../lib/stores/live.svelte';
   import { settings } from '../../lib/stores/settings.svelte';
   import { theme } from '../../lib/stores/theme.svelte';
@@ -24,11 +25,11 @@
   /** A chosen settings file, until replacing is confirmed. */
   let file = $state<string | null>(null);
 
-  const write = (action: () => Promise<unknown>) => void settings.write(action);
+  const write = (groups: Group | Group[], action: () => Promise<unknown>) => void settings.write(groups, action);
 
   function exported() {
     message = '';
-    write(async () => (message = strings.exported(await ipc.exportSettings())));
+    write('backup', async () => (message = strings.exported(await ipc.exportSettings())));
   }
 
   async function picked() {
@@ -44,7 +45,7 @@
 
   function load(text: string) {
     file = null;
-    write(async () => {
+    write(BACKUP, async () => {
       await ipc.importSettings(text);
       message = strings.importedDone;
       theme.load();
@@ -64,10 +65,10 @@
 <div class="columns">
   <div>
     <Card title={strings.startup}>
-      <Toggle label={strings.startWithWindows} on={now?.autostart} set={(on) => write(() => ipc.setAutostart(on))} />
-      <Toggle label={strings.keepInTray} hint={strings.keepInTrayWhy} on={config?.keep_in_tray} set={(on) => write(() => ipc.setOption('keep_in_tray', on))} />
-      <Toggle label={strings.restoreAfterSleep} hint={strings.restoreAfterSleepWhy} on={config?.restore_after_sleep} set={(on) => write(() => ipc.setOption('restore_after_sleep', on))} />
-      <Toggle label={strings.oldAppOff} hint={strings.oldAppOffWhy} on={now?.old_app_blocked} set={(off) => write(() => ipc.setOldApp(off))} />
+      <Toggle label={strings.startWithWindows} on={now?.autostart} set={(on) => write('autostart', () => ipc.setAutostart(on))} />
+      <Toggle label={strings.keepInTray} hint={strings.keepInTrayWhy} on={config?.keep_in_tray} set={(on) => void settings.set('keep_in_tray', on)} />
+      <Toggle label={strings.restoreAfterSleep} hint={strings.restoreAfterSleepWhy} on={config?.restore_after_sleep} set={(on) => void settings.set('restore_after_sleep', on)} />
+      <Toggle label={strings.oldAppOff} hint={strings.oldAppOffWhy} on={live.watchOnly && !now?.old_app_blocked ? null : now?.old_app_blocked} set={(off) => write('old-app', () => ipc.setOldApp(off))} />
     </Card>
     <Card title={strings.backup}>
       <p>{strings.backupWhy}</p>
@@ -75,22 +76,22 @@
         <input bind:this={picker} type="file" accept=".json,application/json" hidden onchange={picked} />
         <button class="btn" onclick={exported}><Download size={16} />{strings.exportButton}</button>
         <button class="btn" onclick={() => picker?.click()}><Upload size={16} />{strings.importButton}</button>
-        <button class="btn" onclick={() => write(() => ipc.openLogs())}>{strings.logsFolder}</button>
+        <button class="btn" onclick={() => write('backup', () => ipc.openLogs())}>{strings.logsFolder}</button>
       </div>
       <p role="status">{message}</p>
     </Card>
   </div>
   <div>
     <Card title={strings.keys}>
-      <Toggle label={strings.fnLock} on={keys?.fn_lock} set={(on) => write(() => ipc.setKeyLock('fn_lock', on))} />
-      <Toggle label={strings.winLock} on={keys?.win_lock} set={(on) => write(() => ipc.setKeyLock('win_lock', on))} />
-      <Toggle label={strings.swapKeys} on={keys?.swap} set={(on) => write(() => ipc.setKeyLock('swap', on))} />
+      <Toggle label={strings.fnLock} on={keys?.fn_lock} set={(on) => write('keys', () => ipc.setKeyLock('fn_lock', on))} />
+      <Toggle label={strings.winLock} on={keys?.win_lock} set={(on) => write('keys', () => ipc.setKeyLock('win_lock', on))} />
+      <Toggle label={strings.swapKeys} on={keys?.swap} set={(on) => write('keys', () => ipc.setKeyLock('swap', on))} />
       {#if now && !now.keys_ok}<p class="warn">{strings.keysNotWorking}</p>{/if}
     </Card>
     <Card title={strings.notifications}>
-      <Toggle label={strings.notifyMode} on={config?.notify_mode} set={(on) => write(() => ipc.setOption('notify_mode', on))} />
-      <Toggle label={strings.notifyLocks} on={config?.notify_locks} set={(on) => write(() => ipc.setOption('notify_locks', on))} />
-      <Toggle label={strings.warnHeat} on={config?.warn_heat} set={(on) => write(() => ipc.setOption('warn_heat', on))} />
+      <Toggle label={strings.notifyMode} on={config?.notify_mode} set={(on) => void settings.set('notify_mode', on)} />
+      <Toggle label={strings.notifyLocks} on={config?.notify_locks} set={(on) => void settings.set('notify_locks', on)} />
+      <Toggle label={strings.warnHeat} on={config?.warn_heat} set={(on) => void settings.set('warn_heat', on)} />
     </Card>
   </div>
 </div>

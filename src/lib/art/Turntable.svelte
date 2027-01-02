@@ -59,7 +59,7 @@
     const stop = idleSteps(() => {
       const [y, p] = pose.lean;
       const far = Math.hypot(yaw - y, pitch - p) > 0.003;
-      pose.lean = far ? [y + (yaw - y) * 0.3, p + (pitch - p) * 0.3] : goal;
+      pose.lean = far ? [y + (yaw - y) * 0.42, p + (pitch - p) * 0.42] : goal;
       if (!far) stop?.();
     });
     if (!stop) pose.lean = [0, 0];

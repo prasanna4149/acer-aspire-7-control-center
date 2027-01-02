@@ -40,6 +40,7 @@
     <Dial kind="cpu" temp={now?.fans?.cpu.temp_c ?? null} note={rpm(now?.fans?.cpu.fan_rpm)} />
     <Dial kind="gpu" temp={now?.fans?.gpu.temp_c ?? null} rest={gpuRest(now?.gpu)} note={rpm(now?.fans?.gpu.fan_rpm)} />
   </div>
+  <fieldset disabled={live.watchOnly}>
   <div class="modes" role="group" aria-label={strings.powerMode}>
     {#if at >= 0}<i class={{ first: at === 0, last: at === 3 }} style:--at={at}></i>{/if}
     {#each MODES as { id, name, Icon } (id)}
@@ -62,7 +63,10 @@
       </select>
     </div>
   {/if}
+  </fieldset>
   {#if controls.error}<p role="status">{strings.writeFailed} {controls.error}</p>{/if}
+  {#if now?.gpu_switching}<p role="status" class="wait">{strings.gpuSwitching}</p>{/if}
+  {#if live.watchOnly}<p class="warn">{strings.watchOnly}</p>{/if}
   {#if now?.old_app_running}<p class="warn">{strings.oldAppChanges}</p>{/if}
 </main>
 <ConfirmGpuOff />
@@ -81,11 +85,13 @@
   .modes .first::before { left: -16px; }
   .modes .last::before { right: -16px; }
   .modes button { position: relative; flex-direction: column; gap: 5px; height: 62px; color: var(--sub); font-size: 12px; letter-spacing: -0.02em; white-space: nowrap; }
-  .modes button:hover { color: var(--text); }
+  .modes button:hover:not(:disabled) { color: var(--text); }
+  .modes button:disabled { opacity: 0.45; }
   .modes button:focus-visible { outline-offset: -4px; border-radius: 12px; }
   .modes button[aria-pressed='true'] { color: var(--on); font-weight: 700; letter-spacing: -0.035em; }
   .row { flex: none; display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; font-size: 13px; color: var(--sub); }
   .row :global(button) { padding: 0 4px; }
   p { font-size: 12px; color: var(--crit); }
+  .wait { color: var(--sub); }
   .warn { color: var(--warn); }
 </style>

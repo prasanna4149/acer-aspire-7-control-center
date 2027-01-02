@@ -41,7 +41,7 @@
   <div class="profile">
     <span><Bookmark size={16} strokeWidth={1.75} />{strings.profile}</span>
     {#if profiles.length}
-      <select aria-label={strings.profile} value={inUse} onchange={(e) => {
+      <select aria-label={strings.profile} disabled={live.watchOnly} value={inUse} onchange={(e) => {
         const profile = profiles.find((p) => p.name === e.currentTarget.value);
         // The list follows what is in use, also after Cancel or a failure.
         e.currentTarget.value = inUse;

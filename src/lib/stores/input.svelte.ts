@@ -16,7 +16,7 @@ class InputStore {
   set(part: Partial<Input> = {}): void {
     if (!this.now) return;
     const wanted = { ...this.now, ...part };
-    void controls.write(async () => {
+    void controls.write('input', async () => {
       try {
         this.now = await ipc.setInput(wanted);
       } catch (error) {

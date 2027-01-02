@@ -7,6 +7,7 @@ mod curve;
 mod firmware;
 mod gpu;
 mod heat;
+mod history;
 mod ipc;
 mod live;
 mod mouse;
@@ -25,6 +26,7 @@ fn main() {
     let first = arguments.next();
     let helper: Option<fn(bool) -> i32> = match first.as_deref() {
         Some(os::nvidia_power::ARGUMENT) => Some(os::nvidia_power::helper),
+        Some(os::gpu_task::ARGUMENT) => Some(os::gpu_task::helper),
         // "off" blocks the old app, so the helper gets "blocked".
         Some(os::old_app::ARGUMENT) => Some(|on| os::old_app::helper(!on)),
         _ => None,
@@ -36,10 +38,18 @@ fn main() {
             _ => std::process::exit(2),
         }
     }
-    let in_tray = first.as_deref() == Some(os::autostart::ARGUMENT);
-    let sample = std::env::var_os("CC_MOCK").is_some();
-    let firmware =
-        if sample { Queue::start(|| Ok(Mock::default())) } else { Queue::start(Real::load) };
+    let crashed = first.as_deref() == Some(os::restart::ARGUMENT);
+    let in_tray = crashed || first.as_deref() == Some(os::autostart::ARGUMENT);
+    let sample = std::env::var_os("CC_MOCK");
+    // `CC_MOCK=other` shows the app as on another laptop.
+    let known = sample.as_ref().map_or_else(os::system::is_this_laptop, |kind| kind != "other");
+    let sample = sample.is_some();
+    let firmware = match (sample, known) {
+        (true, true) => Queue::start(|| Ok(Mock::default())),
+        (true, false) => Queue::watch_only(|| Ok(Mock::default())),
+        (false, true) => Queue::start(Real::load),
+        (false, false) => Queue::watch_only(Real::load),
+    };
     let (events, inbox) = actions::channel_pair();
     let app = tauri::Builder::default()
         // First, so that a second copy stops before it does anything.
@@ -48,12 +58,15 @@ fn main() {
             std::thread::spawn(move || panes::open_main(&app));
         }))
         .manage(live::Latest::default())
+        .manage(history::History::default())
         .manage(panes::Popups::default())
         .manage(events)
-        .manage(ipc::Control::new(firmware, config::Store::open(sample), sample))
+        .manage(actions::Modes::default())
+        .manage(ipc::Control::new(firmware, config::Store::open(sample), sample, known))
         .manage(ipc::devices::Desk::new(sample))
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
+            ipc::get_history,
             ipc::get_system,
             ipc::get_config,
             ipc::get_popup,
@@ -104,7 +117,37 @@ fn main() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            // Here, because a second copy of the app ends before this.
+            if let (false, Some(folder)) = (sample, config::Store::folder()) {
+                os::log::start(&folder);
+                os::log::catch_panics();
+            }
+            os::log::line(format!(
+                "started: version {}, {}{}",
+                env!("CARGO_PKG_VERSION"),
+                if known { "this laptop" } else { "another laptop, only watching" },
+                match (crashed, in_tray) {
+                    (true, _) => ", again after a crash",
+                    (_, true) => ", in the tray",
+                    _ => "",
+                },
+            ));
+            if !sample {
+                let _ =
+                    os::log::failed("asking for a start after a crash", os::restart::register());
+            }
             tray::create(app)?;
+            match handle.state::<ipc::Control>().config.settle() {
+                config::Found::Fine => {}
+                found => {
+                    os::log::line(format!("the settings could not be read, used: {found:?}"));
+                    let restored = found == config::Found::Copy;
+                    panes::popup(&handle, panes::Popup::Settings { restored });
+                }
+            }
+            if crashed {
+                panes::popup(&handle, panes::Popup::Restarted);
+            }
             if let Err(text) = handle.state::<ipc::Control>().keep_autostart() {
                 panes::popup(&handle, panes::Popup::Failed { text });
             }
@@ -114,12 +157,17 @@ fn main() {
                 let keys = handle.clone();
                 let woke = handle.clone();
                 os::resume::watch(move || {
+                    os::log::line("woke up");
+                    woke.state::<ipc::Control>().settling();
                     woke.state::<actions::Events>().send(actions::Event::Woke);
                 });
                 os::key_events::watch(move |code| {
                     keys.state::<actions::Events>().send(actions::Event::Key(code));
                 })
             };
+            if !keys_ok {
+                os::log::line("the keys cannot be watched");
+            }
             live::start(handle.clone(), keys_ok);
             rules::start(handle.clone());
             handle.state::<actions::Events>().send(actions::Event::Start);
@@ -152,7 +200,10 @@ fn main() {
         Ok(app) => app.run(|app, event| match event {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             // Also waits for a save that is under way.
-            RunEvent::Exit => app.state::<ipc::devices::Desk>().leave(),
+            RunEvent::Exit => {
+                app.state::<ipc::devices::Desk>().leave();
+                os::log::line("ended");
+            }
             _ => {}
         }),
         Err(error) => {

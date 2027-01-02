@@ -1,5 +1,6 @@
 /** Mirrors the types in src-tauri/src. Keep both sides in step. */
 import { invoke } from '@tauri-apps/api/core';
+import type { Sample } from './stores/history';
 
 export interface FanReading {
   temp_c: number;
@@ -64,7 +65,11 @@ export interface Live {
   battery: Battery | null;
   charge_limit: ChargeLimit | null;
   capabilities: { nvidia_off: boolean; gpu_switch: boolean; breathing: boolean } | null;
+  /** The NVIDIA GPU is being switched, or Windows is asking about it. */
+  gpu_switching: boolean;
   old_app_running: boolean;
+  /** False on another laptop model: the app only watches it. */
+  known_laptop: boolean;
   refresh_hz: number | null;
   /** The modes sent since the app started. */
   power_mode: PowerMode | null;
@@ -154,6 +159,9 @@ export type Popup =
   | { kind: 'caps' | 'num' | 'scroll' | 'touchpad' | 'camera' | 'fn_lock' | 'airplane' | 'charging'; on: boolean }
   | { kind: 'fan'; mode: FanMode }
   | { kind: 'hot'; temp_c: number }
+  | { kind: 'no_temps'; automatic: boolean }
+  | { kind: 'settings'; restored: boolean }
+  | { kind: 'restarted' | 'gpu_on' }
   | { kind: 'profile'; name: string }
   | { kind: 'failed'; text: string };
 
@@ -230,6 +238,7 @@ export const previewMouseLight = (light: MouseLight | null, stages: MouseStage[]
 export const setMouseProfiles = (profiles: MouseProfile[]) => invoke<void>('set_mouse_profiles', { profiles });
 export const getInput = () => invoke<Input>('get_input');
 export const setInput = (input: Input) => invoke<Input>('set_input', { input });
+export const getHistory = () => invoke<Sample[]>('get_history');
 export const getLive = () => invoke<Live>('get_live');
 export const getSystem = () => invoke<System>('get_system');
 export const getConfig = () => invoke<Config>('get_config');

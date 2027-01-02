@@ -19,6 +19,7 @@ Use the readings in `docs/data` as fixtures.
 6. No stored write to the external mouse without a checked backup, and only to the bits listed in
    `src-tauri/src/mouse/memory.rs`. Nothing is sent to the external keyboard.
 7. Do not control the user's mouse or keyboard with scripts.
+8. Commands go to the Aspire A715-79G only. Do not weaken the model check in `os/system.rs`.
 
 ## Fan limits (enforced in the backend)
 In `src-tauri/src/curve.rs`. `SafeCurve::new` is the only way to a curve that can be sent, so the limits hold for

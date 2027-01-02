@@ -3,13 +3,19 @@
 
 use crate::{
     config::Config,
-    firmware::commands::{Brightness, FanMode, PowerMode, Write},
+    firmware::{
+        Error,
+        commands::{Brightness, FanMode, PowerMode, Write},
+    },
     ipc::{self, Control},
-    os::{battery, nvidia_power, process},
+    os::{battery, gpu_task, log, nvidia_power, process},
     panes::{self, Popup},
 };
 use std::{
-    sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -69,6 +75,53 @@ impl Events {
     }
 }
 
+/// The modes chosen with Fn+3, sent one after the other on a thread of their own: switching the
+/// NVIDIA GPU takes many seconds, and the other keys have to keep working.
+#[derive(Default)]
+pub struct Modes(Mutex<Turns>);
+
+#[derive(Default)]
+struct Turns {
+    now: Option<PowerMode>,
+    next: Option<PowerMode>,
+    /// The last one that did not work, and the mode in use after that. The next press goes on from
+    /// here, and not to it again.
+    failed: Option<(PowerMode, Option<PowerMode>)>,
+}
+
+impl Modes {
+    fn turns(&self) -> MutexGuard<'_, Turns> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Where the laptop will end up, while something is still to do, or what just failed. A failure
+    /// no longer counts once another mode is in use.
+    fn heading_for(&self, in_use: Option<PowerMode>) -> Option<PowerMode> {
+        let mut turns = self.turns();
+        let failed = turns.failed.take().filter(|(_, then)| *then == in_use).map(|(mode, _)| mode);
+        turns.next.or(turns.now).or(failed)
+    }
+
+    /// True when a thread has to be started for it. Only the newest wish is kept.
+    fn wish(&self, mode: PowerMode) -> bool {
+        let mut turns = self.turns();
+        if turns.now.is_none() {
+            turns.now = Some(mode);
+            return true;
+        }
+        turns.next = Some(mode);
+        false
+    }
+
+    /// The next one to send, after one is done.
+    fn done(&self, worked: bool, in_use: Option<PowerMode>) -> Option<PowerMode> {
+        let mut turns = self.turns();
+        turns.failed = turns.now.filter(|_| !worked).map(|mode| (mode, in_use));
+        turns.now = turns.next.take();
+        turns.now
+    }
+}
+
 pub fn channel_pair() -> (Events, Receiver<Event>) {
     let (sender, inbox) = channel();
     (Events(sender), inbox)
@@ -106,6 +159,7 @@ impl Actions {
             Event::Start => {
                 self.report_keys();
                 self.reapply(Why::Start);
+                self.tell_about_gpu();
             }
             Event::Woke => {
                 thread::sleep(WAKE_PAUSE);
@@ -119,8 +173,21 @@ impl Actions {
     /// Without this the laptop reports no Fn or lock key after it was switched on.
     fn report_keys(&self) {
         let control = self.app.state::<Control>();
+        if !control.known {
+            return;
+        }
         if let Err(error) = control.firmware.report_keys(KEYS_PAUSE) {
             panes::popup(&self.app, Popup::Failed { text: format!("Fn keys: {error}") });
+        }
+    }
+
+    /// A restart always brings the NVIDIA GPU back. Switching it off closes programs, so that is left
+    /// to the user.
+    fn tell_about_gpu(&self) {
+        let control = self.app.state::<Control>();
+        let saving = control.sent().0 == Some(PowerMode::PowerSaving);
+        if saving && !control.sample && !nvidia_power::is_off() {
+            panes::popup(&self.app, Popup::GpuOn);
         }
     }
 
@@ -130,7 +197,8 @@ impl Actions {
         if !control.sample && process::old_app_is_running() {
             return;
         }
-        if let Err(error) = control.reapply(why) {
+        log::line(format!("settings put back: {why:?}"));
+        if let Err(error) = log::failed("putting settings back", control.reapply(why)) {
             panes::popup(&self.app, Popup::Failed { text: error });
         }
         control.mark_changed();
@@ -145,6 +213,10 @@ impl Actions {
         let config = control.config.get();
         let locks = |popup| config.notify_locks.then_some(popup);
         let popup = match code {
+            // Without this the popup would name a mode that is never sent.
+            key::NEXT_MODE if !control.known => {
+                Some(Popup::Failed { text: Error::OtherLaptop.to_string() })
+            }
             key::NEXT_MODE => return self.next_mode(&config),
             key::CONTROL_CENTER => return panes::open_main(&self.app),
             key::CAPS_OFF | key::CAPS_ON => locks(Popup::Caps { on: code == key::CAPS_ON }),
@@ -193,10 +265,13 @@ impl Actions {
     /// Shows the next mode at once and sends it when the presses stop.
     fn next_mode(&mut self, config: &Config) {
         let control = self.app.state::<Control>();
-        let current = self.mode.map(|(mode, _)| mode).or_else(|| control.sent().0);
-        let current = current.or(config.power_mode);
+        let current = self.mode.map(|(mode, _)| mode);
+        let in_use = control.sent().0;
+        let current = current.or_else(|| self.app.state::<Modes>().heading_for(in_use));
+        let current = current.or(in_use).or(config.power_mode);
         let gpu_off = !control.sample && nvidia_power::is_off();
-        let popup = match after(current, gpu_off) {
+        let free = control.sample || gpu_task::is_ready();
+        let popup = match after(current, gpu_off, free) {
             Some(mode) => {
                 self.mode = Some((mode, Instant::now() + MODE_PAUSE));
                 config.notify_mode.then_some(Popup::Mode { mode })
@@ -210,12 +285,25 @@ impl Actions {
 
     fn send_mode(&mut self) {
         let Some((mode, _)) = self.mode.take() else { return };
-        let control = self.app.state::<Control>();
-        match control.power_mode(mode) {
-            Ok(None) => {}
-            Ok(Some(text)) | Err(text) => panes::popup(&self.app, Popup::Failed { text }),
+        if !self.app.state::<Modes>().wish(mode) {
+            return;
         }
-        control.mark_changed();
+        let app = self.app.clone();
+        thread::spawn(move || {
+            let (control, modes) = (app.state::<Control>(), app.state::<Modes>());
+            let mut next = Some(mode);
+            while let Some(mode) = next {
+                let result = control.power_mode(mode, false);
+                let worked = result.is_ok();
+                if let Ok(Some(text)) | Err(text) = result {
+                    log::line(format!("Fn+3 failed: {text}"));
+                    panes::popup(&app, Popup::Failed { text });
+                }
+                control.mark_changed();
+                let _ = app.emit("config:changed", ());
+                next = modes.done(worked, control.sent().0);
+            }
+        });
     }
 }
 
@@ -248,14 +336,16 @@ fn popup_or_failure(result: Result<(), String>, popup: Popup) -> Popup {
 }
 
 /// The mode Fn+3 goes to, in the order of the Modes page. A key never asks for admin rights:
-/// with the NVIDIA GPU off there is none, and Power saving, which switches it off, is skipped.
-fn after(current: Option<PowerMode>, gpu_off: bool) -> Option<PowerMode> {
-    use PowerMode::{Entertainment, Performance, Quiet};
-    if gpu_off {
+/// unless the GPU can be switched without (`free`), there is none with the NVIDIA GPU off, and Power
+/// saving, which switches it off, is skipped.
+fn after(current: Option<PowerMode>, gpu_off: bool, free: bool) -> Option<PowerMode> {
+    use PowerMode::{Entertainment, Performance, PowerSaving, Quiet};
+    if gpu_off && !free {
         return None;
     }
     Some(match current {
-        Some(Quiet) | Some(PowerMode::PowerSaving) => Entertainment,
+        Some(Quiet) if free => PowerSaving,
+        Some(Quiet | PowerSaving) => Entertainment,
         Some(Entertainment) => Performance,
         Some(Performance) | None => Quiet,
     })
@@ -289,15 +379,36 @@ mod tests {
     #[test]
     fn the_mode_key_never_needs_admin_rights() {
         use PowerMode::*;
-        let mut mode = None;
-        let seen: Vec<_> = (0..4)
-            .map(|_| {
-                mode = after(mode, false);
+        let round = |free| {
+            let mut mode = None;
+            [(); 5].map(|()| {
+                mode = after(mode, false, free);
                 mode.unwrap()
             })
-            .collect();
-        assert_eq!(seen, [Quiet, Entertainment, Performance, Quiet]);
-        assert_eq!(after(Some(PowerSaving), true), None);
+        };
+        assert_eq!(round(false), [Quiet, Entertainment, Performance, Quiet, Entertainment]);
+        assert_eq!(round(true), [Quiet, PowerSaving, Entertainment, Performance, Quiet]);
+        assert_eq!(after(Some(PowerSaving), true, false), None);
+        assert_eq!(after(Some(PowerSaving), true, true), Some(Entertainment));
+    }
+
+    #[test]
+    fn only_the_newest_mode_waits_for_a_gpu_switch() {
+        use PowerMode::*;
+        let modes = Modes::default();
+        assert!(modes.wish(PowerSaving));
+        assert!(!modes.wish(Entertainment) && !modes.wish(Performance));
+        assert_eq!(modes.heading_for(Some(Quiet)), Some(Performance));
+        let done = |worked| modes.done(worked, Some(Quiet));
+        assert_eq!((done(true), done(true)), (Some(Performance), None));
+        assert!(modes.wish(PowerSaving));
+        // A program holds the GPU: the next press goes past Power saving, once.
+        assert_eq!(done(false), None);
+        let heading = || modes.heading_for(Some(Quiet));
+        assert_eq!((heading(), heading()), (Some(PowerSaving), None));
+        // Another mode was chosen in the window since: the failure is forgotten.
+        assert!(modes.wish(PowerSaving) && done(false).is_none());
+        assert_eq!(modes.heading_for(Some(Performance)), None);
     }
 
     #[test]

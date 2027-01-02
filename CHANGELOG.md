@@ -1,10 +1,11 @@
 # Changelog
 
-One file per build phase, and one for the redesign after phase 5. All of them were merged into `main` on 1 January 2027; the fixes from the review of phases 0 to 5
+One file per build phase, and one for the redesign after phase 5. Phases 0 to 6 were merged into `main` on 1 January 2027; the fixes from the review of phases 0 to 5
 are in section 12 of the phase 5 file. Plan and progress: [docs/product/phases.md](docs/product/phases.md).
 
 | Phase | Date | Changes |
 |---|---|---|
+| 7 Strong base (to be tried) | 2 January 2027 | [phase-7-strong-base.md](docs/changelog/phase-7-strong-base.md) |
 | 6 Devices | 1 January 2027 | [phase-6-devices.md](docs/changelog/phase-6-devices.md) |
 | New look | 1 January 2027 | [new-look.md](docs/changelog/new-look.md) |
 | 5 Fan curve and profiles | 1 January 2027 | [phase-5-curve-profiles.md](docs/changelog/phase-5-curve-profiles.md) |

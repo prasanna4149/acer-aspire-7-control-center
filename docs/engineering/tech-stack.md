@@ -64,8 +64,8 @@ shows. CPU is a share of one of the 12 processor threads. "-" is not measured ye
 What keeps these low, so do not undo it:
 - `--disable-gpu` in `tauri.conf.json`: the web view draws without a graphics process, which saves about 100 MB.
 - `lib/art/Turntable.svelte`: only the fans are drawn again for each step, not the whole model.
-- `lib/art/spin.svelte.ts`: one clock with 15 steps a second for everything that moves, stopped when the window is behind.
-- `live.rs`: sensors are read every second in front, every 3 seconds behind, not at all when minimized.
+- `lib/art/spin.svelte.ts`: one clock with 10 steps a second for everything that moves, stopped when the window is behind.
+- `live.rs`: sensors are read every 2 seconds in front, every 3 seconds behind, and every 5 to 10 seconds in the tray.
 
 ## To install before development
 All installed on this laptop on 31 Dec 2026. `winget` failed for the C++ tools here, so they came from

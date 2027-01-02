@@ -49,8 +49,8 @@
   $effect(() => {
     if (!part) return idleSteps((ms) => (breath += ms / 1000));
   });
-  // In steps of 2%, as each one draws the floor and all that stands on it again.
-  const glow = $derived(Math.round((0.86 + 0.14 * Math.cos(breath)) * 50) / 50);
+  // In steps of 5%, as each one draws the floor and all that stands on it again.
+  const glow = $derived(Math.round((0.86 + 0.14 * Math.cos(breath)) * 20) / 20);
   const ring = $derived.by(() => {
     const changed = light.look.accent !== lastAccent;
     lastAccent = light.look.accent;

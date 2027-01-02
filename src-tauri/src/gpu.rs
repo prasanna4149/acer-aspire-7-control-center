@@ -10,7 +10,8 @@ use nvml_wrapper::{
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
-const INTERVAL: Duration = Duration::from_secs(2);
+/// A little less than the 2 s between two looks of `live.rs`, so that none is missed.
+const INTERVAL: Duration = Duration::from_millis(1500);
 const IDLE_READS: u32 = 5;
 const REST: Duration = Duration::from_secs(30);
 
@@ -23,6 +24,17 @@ pub enum Gpu {
     Awake(Readings),
     /// The driver gave no answer.
     Unknown,
+}
+
+impl Gpu {
+    /// Without asking the driver, which would wake the GPU up.
+    pub fn is_resting() -> bool {
+        nvidia_power::is_off() || !devices::nvidia_is_awake()
+    }
+
+    pub fn load_pct(&self) -> Option<u32> {
+        if let Self::Awake(now) = self { Some(now.load_pct) } else { None }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

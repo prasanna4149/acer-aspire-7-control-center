@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Live } from '../ipc';
-import { HISTORY_MS, addSample, calm, extremes, runs, toSample, type Sample } from './history';
+import { HISTORY_MS, addSample, calm, extremes, runs, toSample, withKept, type Sample } from './history';
 
 const sample = (time: number, cpuTemp: number | null): Sample => ({
   time, cpuTemp, gpuTemp: null, cpuLoad: null, gpuLoad: null,
@@ -9,6 +9,18 @@ const sample = (time: number, cpuTemp: number | null): Sample => ({
 test('keeps only the last thirty minutes', () => {
   const history = addSample([sample(0, 50), sample(1000, 51)], sample(HISTORY_MS + 500, 52));
   expect(history.map((s) => s.cpuTemp)).toEqual([51, 52]);
+});
+
+test('a window goes on from what the backend kept', () => {
+  const kept = [sample(1000, 50), sample(2000, 51)];
+  // The last one came to the window a moment later, and is not shown twice.
+  const own = [sample(2003, 51), sample(3003, 52)];
+  expect(withKept(kept, own).map((s) => s.time)).toEqual([1000, 2000, 3003]);
+  expect(withKept([], own)).toEqual(own);
+});
+
+test('readings in the tray, 10 s apart, are one line', () => {
+  expect(runs([sample(1000, 50), sample(11_200, 51), sample(21_500, 52)], 'cpuTemp')).toHaveLength(1);
 });
 
 test('missing readings split the line', () => {

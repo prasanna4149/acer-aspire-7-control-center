@@ -63,6 +63,14 @@
         return { Icon: Camera, title: strings.camera, line: onOff(popup.on) };
       case 'hot':
         return { Icon: Thermometer, title: strings.hotTitle, line: `${popup.temp_c} °C`, colour: 'var(--crit)' };
+      case 'no_temps':
+        return { Icon: Thermometer, title: strings.noTempsTitle, line: popup.automatic ? strings.noTempsAutomatic : strings.noTempsLine, colour: 'var(--crit)' };
+      case 'settings':
+        return { Icon: TriangleAlert, title: strings.settingsBroken, line: popup.restored ? strings.settingsRestored : strings.settingsNew, colour: 'var(--crit)' };
+      case 'restarted':
+        return { Icon: TriangleAlert, title: strings.appName, line: strings.restarted };
+      case 'gpu_on':
+        return { Icon: TriangleAlert, title: strings.gpuOnTitle, line: strings.gpuOnLine };
       case 'profile':
         return { Icon: Bookmark, title: strings.profile, line: popup.name };
       case 'failed':

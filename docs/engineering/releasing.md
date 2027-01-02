@@ -7,7 +7,7 @@ The app is built on GitHub, only when someone starts it by hand, and installed f
    write it to the two lock files.
 2. Write `docs/releases/<version>.md`: what is new, for the person who installs it.
 3. Merge that into `main`.
-4. GitHub > **Actions** > **Release** > **Run workflow**. Tick "draft" to look at it before it is published.
+4. GitHub > **Actions** > **Release** > **Run workflow**. Tick "draft" to install and try it before it is published.
 
 npm packages, Rust packages and compiled Rust parts are kept between runs on `main`, also when the version changes. The
 first run, a new Rust version, or a week without a run starts without them and takes longer. Nothing is published unless every step passes:
@@ -16,6 +16,7 @@ first run, a new Rust version, or a week without a run starts without them and t
 |---|---|
 | version | both files have the same version, the notes exist, the release does not exist yet, the branch is `main` |
 | check | types, tests, formatting and lint of the interface and the backend |
+| audit | known security problems in the shipped packages (`cargo-audit`, `npm audit`). A package that is only no longer maintained gives a warning |
 | build | builds and signs; installs it on a clean Windows, starts it on sample data, removes it again |
 | publish | makes the tag `v<version>` and the release. The only job that may write |
 
@@ -30,6 +31,10 @@ it from `C:\Program Files (x86)\ControlCenter\DCHU\`, where the old app keeps it
 
 An update keeps a working copy if the old app is gone. After removing both apps, the old one has to be installed
 first, or the file copied by hand.
+
+## What the installer also does
+- Warns on another laptop model, and goes on: the app only shows readings there.
+- Makes the two tasks that switch the NVIDIA GPU without a question. Removing the app removes them.
 
 ## Signing
 Free, with an own certificate: `CN=Control Center (self-signed)`, valid until 1 January 2032, thumbprint

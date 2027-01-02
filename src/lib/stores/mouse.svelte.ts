@@ -107,7 +107,7 @@ class MouseStore {
     return this.#keep((settings.config?.mouse_profiles ?? []).filter((p) => p.name !== name));
   }
   #keep(profiles: ipc.MouseProfile[]): Promise<void> {
-    return settings.write(() => ipc.setMouseProfiles(profiles));
+    return settings.write('mouse-profiles', () => ipc.setMouseProfiles(profiles));
   }
 
   #store(words: string, action: () => Promise<MouseStatus>): Promise<void> {

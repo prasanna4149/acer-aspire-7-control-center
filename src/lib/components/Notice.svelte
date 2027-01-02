@@ -6,8 +6,14 @@
 </script>
 
 <div role="status">
-  {#if live.now?.gpu?.state === 'off'}
+  {#if live.watchOnly}<p><TriangleAlert size={15} strokeWidth={1.8} />{strings.watchOnly}</p>{/if}
+  {#if live.now?.gpu_switching}
+    <p class="off">{strings.gpuSwitching}</p>
+  {:else if controls.gpuIsOff}
     <p class="off">{strings.gpuOffNotice}<button class="btn" onclick={() => controls.turnGpuOn()}>{strings.turnGpuOn}</button></p>
+  {/if}
+  {#if controls.gpuIsLeftOn}
+    <p class="off">{strings.gpuOnNotice}<button class="btn" onclick={() => controls.setPowerMode('power-saving')}>{strings.turnGpuOff}</button></p>
   {/if}
   {#if controls.error}<p class="bad"><TriangleAlert size={15} strokeWidth={1.8} />{strings.writeFailed} {controls.error}</p>{/if}
   {#if live.now?.old_app_running}<p><TriangleAlert size={15} strokeWidth={1.8} />{strings.oldAppChanges}</p>{/if}

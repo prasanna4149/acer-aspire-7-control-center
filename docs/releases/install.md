@@ -2,7 +2,7 @@
 
 ## How to install
 **You need:** an Acer Aspire A715-79G, Windows 11, and the old Control Center installed (it does not have to run).
-**Do not use this app on another laptop model:** it writes to the firmware.
+On another laptop model the app only shows readings and changes nothing in the firmware.
 
 1. Download **`ControlCenter-{version}-setup.exe`** under *Assets* below.
 2. Open it. If Windows says **"Windows protected your PC"**, choose **More info**, then **Run anyway**. The file is signed, but
@@ -14,6 +14,7 @@ The installer also:
 - copies `InsydeDCHU.dll` from the old Control Center, because that file belongs to the vendor and may not be published here;
 - points "Start with Windows" to this version, if you had it on. Up to 0.2.0 an update switched it off; later versions
   switch it on again when they first start, if the old Control Center is off;
+- makes two Windows tasks that switch the NVIDIA GPU, so that Windows does not ask for permission each time;
 - installs WebView2 from Microsoft, if Windows does not have it.
 
 ### Update
@@ -29,6 +30,7 @@ stay in `%APPDATA%\ControlCenter`; delete that folder if you do not want them. S
 | "InsydeDCHU.dll was not found" | Install the old Control Center from Acer, then run this installer again |
 | No temperatures, or "vendor library" in an error | The same |
 | Settings jump back | The old app is running: Settings > **Old Control Center off** |
+| Something else | Settings > **Open logs folder**: `app.log` says what the app did. It has no serial numbers, names or pressed keys |
 | Fn keys show no popup | The service `CCDCHUService` of the old app has to run. See `services.msc` |
 
 ## Files in this release

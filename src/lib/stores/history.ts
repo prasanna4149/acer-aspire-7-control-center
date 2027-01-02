@@ -28,8 +28,14 @@ export function addSample(history: Sample[], sample: Sample): Sample[] {
   return [...history.filter((s) => s.time > sample.time - HISTORY_MS), sample];
 }
 
-/** Longer without a sample means nothing was read, as while the window is minimised. */
-const GAP_MS = 10_000;
+/** What the backend kept, and then only what came after it. */
+export function withKept(kept: Sample[], own: Sample[]): Sample[] {
+  const last = kept.at(-1)?.time ?? 0;
+  return [...kept, ...own.filter((s) => s.time > last + 500)];
+}
+
+/** Longer without a sample means nothing was read, as while the laptop sleeps. In the tray there is one every 10 s. */
+const GAP_MS = 15_000;
 
 export type Series = 'cpuTemp' | 'gpuTemp' | 'cpuLoad' | 'gpuLoad';
 

@@ -35,6 +35,9 @@ pub fn set_blocked(blocked: bool) -> Result<(), String> {
 
 /// The elevated side. `*S-1-1-0` is Everyone: the starter may run with system rights.
 pub fn helper(blocked: bool) -> i32 {
+    if blocked && !super::system::is_this_laptop() {
+        return 1;
+    }
     let change: [&str; 2] =
         if blocked { ["/deny", "*S-1-1-0:(X)"] } else { ["/remove:d", "*S-1-1-0"] };
     let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
