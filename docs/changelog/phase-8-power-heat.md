@@ -124,6 +124,16 @@ pickers, and moving effects send the average of their three zones. The check was
 - New and changed pages looked at with sample data, in dark and light between them, in two window sizes, and as another laptop.
 - Still to be tried with 0.4.0 installed: the lists of phases 7 and 8 in [phases.md](../product/phases.md).
 
+## Tried on the laptop with 0.4.0 installed (2 January 2027)
+- Installed over 0.2.2: settings were kept, and a "plugged in" rule was in the new list.
+- Boost on the charger: off in Quiet, on in Entertainment and Performance.
+- Full speed from Automatic, Maximum and Custom came back each time. After a forced close during it, the next start restored Automatic.
+- A test build with a 70 °C limit put both fans to full. The load took the processor to 98 °C. The way back was not seen.
+- Each software effect ran without an error; the colours on the keyboard were not watched. Wave cost 10% of one processor thread.
+- The new-version check got an answer from GitHub, and a whole problem report held no private names.
+
+Not tried: the rest of part A in [next.md](../product/next.md). The owner released 0.4.0 anyway.
+
 ## 5. Good to know
 - No new package; one more part of the `windows` package.
 - The tray panel is 52 px taller.

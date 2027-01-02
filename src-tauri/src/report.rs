@@ -76,7 +76,14 @@ fn settings(config: &Config) -> Vec<String> {
         format!("Full speed under way: {}", yes(config.fans_full)),
         format!("Full fans from 95 °C: {}", yes(config.full_when_hot)),
         format!("Warn above 90 °C: {}", yes(config.warn_heat)),
-        format!("Boost: {:?}", config.boost),
+        format!(
+            "Boost: Quiet {}, Power saving {}, Entertainment {}, Performance {}, off on battery {}",
+            yes(config.boost.quiet),
+            yes(config.boost.power_saving),
+            yes(config.boost.entertainment),
+            yes(config.boost.performance),
+            yes(config.boost.off_on_battery)
+        ),
         format!("Screen follows the charger: {}", yes(config.match_charger)),
         format!("Charge limit: {charge}, once to 100%: {}", yes(config.charge_once.is_some())),
         format!(

@@ -2,8 +2,8 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 8 is built on branch `version-0.4.0`. Version 0.3.0 was never tried on the laptop, so phases 7 and 8 are tried together
-with 0.4.0. Phase 4 is still in its week of trial.**
+**Now: version 0.4.0 (phases 7 and 8) goes out on the owner's decision of 2 January 2027 with most laptop tests not done. An empty box
+below means: not tried. Phase 4 is still in its week of trial.**
 
 | Phase | State |
 |---|---|
@@ -15,8 +15,8 @@ with 0.4.0. Phase 4 is still in its week of trial.**
 | 5 Fan curve and profiles | done, 1 Jan 2027 |
 | New look | done, 1 Jan 2027 |
 | 6 Devices | done, 1 Jan 2027 |
-| 7 Strong base | built, 2 Jan 2027; to be tried on the laptop |
-| 8 Power, heat, battery, light and automatic | built, 2 Jan 2027; to be tried on the laptop |
+| 7 Strong base | released in 0.4.0; laptop tests open |
+| 8 Power, heat, battery, light and automatic | released in 0.4.0; part tried on the laptop, the rest open |
 
 How to keep this file true: tick a box only after the thing was run and checked. Change the state in
 the table and the "Now" line in the same change. A task that turns out not to be possible is struck
@@ -177,7 +177,7 @@ Checked without the laptop's help:
 - [x] A small test program that crashed on purpose was started again by Windows after 8 s
 - [x] Review of PR #16: the problems found are fixed, listed in the changelog
 
-To be tried with version 0.4.0 installed, before the list of phase 8:
+To be tried with version 0.4.0 installed, before the list of phase 8. Open: the owner released 0.4.0 without these tries.
 - [ ] Modes, fans, own curve, light, charge limit, profiles and rules, sleep, tray and mouse work as before
 - [ ] F6 NVIDIA GPU off and on without a question, on the charger and on battery
 - [ ] F6 Fn+3 through all four modes
@@ -211,9 +211,9 @@ Checked without the app:
 To be tried with version 0.4.0 installed:
 - [ ] N1 Watts compared with a second tool
 - [ ] N2 The line for the GPU and the one for Quiet, under load
-- [ ] N8 Full speed for a minute, and back to Automatic, Maximum and Custom; exit during it
-- [ ] N6 Full fans, with a lower limit in a test build, so that the laptop is not heated to 95 °C
-- [ ] N4 Boost in each mode, on the charger and on battery, and after sleep
+- [x] N8 Full speed for a minute, and back to Automatic, Maximum and Custom; the app force-closed during it, and the next start put the fans back (2 Jan 2027)
+- [x] N6 Full fans with a 70 °C test build (2 Jan 2027). The load reached 98 °C, which it should not have. The way back below the lower limit was not seen: the processor idled just above it
+- [ ] N4 Boost in each mode, on the charger and on battery, and after sleep (on the charger: Quiet off, Entertainment and Performance on)
 - [ ] N4 Uninstalling puts the boost setting back
 - [ ] N7 Fan speed in Quiet with boost on and off
 - [ ] N3 History after a night in the tray
@@ -232,8 +232,8 @@ To be tried with version 0.4.0 installed:
 - [ ] Zone check: one or three colours on the keyboard, and the light is as before afterwards
 - [ ] N24 Each entry of the tray menu, and Cancel on Power saving
 - [ ] N25 The number in the tray on a dark and a light taskbar
-- [ ] N23 Switch on "New version", wait 3 minutes after a start, and read the log
-- [ ] N28 Read a whole problem report: no names, paths or serial numbers
+- [x] N23 "New version" switched on: GitHub answered with the newest version (2 Jan 2027)
+- [x] N28 A whole problem report read: no user name, computer name, folder or program name (2 Jan 2027)
 - [ ] N29, N31 Each link opens the right page
 - [ ] N18 A game starts and ends, also with a change by hand in between; processor use in the tray with such a rule
 - [ ] N20 A rule for a time and for an external screen

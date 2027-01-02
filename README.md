@@ -49,7 +49,7 @@ The readings in these pictures are sample data.
 
 | Fan curve | Keyboard light |
 |---|---|
-| <img src="docs/images/fan-curve.webp" alt="Custom fan curve editor for the CPU and GPU fan of the Acer Aspire 7"> | <img src="docs/images/keyboard-light.webp" alt="RGB keyboard backlight colours, brightness, breathing effect and sleep timer"> |
+| <img src="docs/images/fan-curve.webp" alt="Custom fan curve editor for the CPU and GPU fan of the Acer Aspire 7"> | <img src="docs/images/keyboard-light.webp" alt="RGB keyboard backlight colours, brightness and light effects"> |
 | **Power modes and profiles** | **Battery charge limit** |
 | <img src="docs/images/power-modes.webp" alt="Quiet, Power saving, Entertainment and Performance modes with automatic profiles"> | <img src="docs/images/battery-charge-limit.webp" alt="Battery charge limit from 70 to 80 percent and battery health"> |
 | **Mouse settings** | **System information** |

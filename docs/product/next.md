@@ -8,15 +8,13 @@ tried here. [idea] = not checked yet.
 **Size:** S, M or L.
 
 ## What is left
-State of 2 January 2027, version 0.4.0. Built does not mean tried: all of it passed the automatic tests, but the new app has **not yet run
-on the laptop**. The owner asked for this order: review and sample-screen checks, build C, decide B,
-try A together, then finish D.
+State of 2 January 2027, version 0.4.0. Built does not mean tried. The owner released 0.4.0 with most laptop tests open.
 
-The code review of the branch, the sample-screen checks and part C are done; see the
-[phase 8 changelog](../changelog/phase-8-power-heat.md). Part B is decided, apart from the result of the GPU test.
-The laptop checks of part A and part D are open. The installer built before the review is not the final installer.
+Tried on the laptop: the update over 0.2.2 with settings and old rules kept, boost on the charger, full speed, full fans when hot, the
+effects without a look at the keyboard, the processor cost of Wave, the new-version check and the problem report. See the
+[phase 8 changelog](../changelog/phase-8-power-heat.md). Everything else in part A is open, and so is the GPU speed limit (N5).
 
-### A. To try on the laptop, before a release
+### A. Still to try on the laptop
 The short boxes to tick are in [phases.md](phases.md). Here is how to try each one, and what is right.
 
 **Needs a question to the owner first, because it writes something new**
@@ -78,9 +76,7 @@ The zone check on the Lighting page, and a shortcut that shows or hides the read
 ### D. Before and after a release
 | What | What is open |
 |---|---|
-| Commit, pull request, merge | Everything is on branch `version-0.4.0` |
-| Installer | Build it, install it over the old version, uninstall it once |
-| Pictures in the README | Take new ones: Modes, Lighting and Settings changed |
+| Uninstall | Uninstall once on the laptop: boost put back, tasks gone |
 | **P2 winget** | Files and steps are ready in `packaging/winget`. Open: the name `prasanna4149.ControlCenter`, one run of `fill.ps1` with a real release, and sending it in. It may be refused: without the vendor DLL the app has no readings on their test computer, and the certificate is our own |
 | **P1 Signing that Windows accepts** | Ask SignPath first, because the installer copies the vendor DLL |
 | **P3 Other versions of this laptop** | Names and drawings have to follow what the laptop reports. Needs an owner of such a laptop |
