@@ -30,7 +30,8 @@
 </PageHead>
 <Notice />
 <div class="grid">
-  <fieldset disabled={live.watchOnly}><CurveEditor /></fieldset>
+  <!-- `inert` too: the points of the curve are not form fields. -->
+  <fieldset disabled={live.watchOnly} inert={live.watchOnly}><CurveEditor /></fieldset>
   <div class="now">
     {#each parts as { id, name, fan, temp, rest, load } (id)}
       <Card title={name} dot={id} aside={load ? `${load.load_pct}% · ${ghz(load.clock_mhz)}` : undefined}>

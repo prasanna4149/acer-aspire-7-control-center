@@ -3,7 +3,7 @@ import * as ipc from '../ipc';
 import { live } from './live.svelte';
 import type { FanMode, PowerMode, Profile } from '../ipc';
 
-/** Things that can change at the same time. Within one, the second click waits for the first. */
+/** Things that can change at the same time. Within one, a second click is ignored until the first is done. */
 export type Group =
   | 'mode' | 'fans' | 'light' | 'screen' | 'charging' | 'keys' | 'touchpad' | 'camera' | 'airplane'
   | 'profiles' | 'mouse-profiles' | 'input' | 'autostart' | 'old-app' | 'backup' | ipc.Option;
@@ -51,6 +51,9 @@ class Controls {
     this.asking = action;
     return Promise.resolve();
   }
+
+  /** Off, and this app may switch it on. */
+  readonly gpuIsOff = $derived(!live.watchOnly && live.now?.gpu?.state === 'off' && !live.now.gpu_switching);
 
   /** As after a restart, which always brings the GPU back. */
   readonly gpuIsLeftOn = $derived(

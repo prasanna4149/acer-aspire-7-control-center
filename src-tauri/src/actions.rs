@@ -3,7 +3,10 @@
 
 use crate::{
     config::Config,
-    firmware::commands::{Brightness, FanMode, PowerMode, Write},
+    firmware::{
+        Error,
+        commands::{Brightness, FanMode, PowerMode, Write},
+    },
     ipc::{self, Control},
     os::{battery, gpu_task, log, nvidia_power, process},
     panes::{self, Popup},
@@ -81,8 +84,9 @@ pub struct Modes(Mutex<Turns>);
 struct Turns {
     now: Option<PowerMode>,
     next: Option<PowerMode>,
-    /// The last one that did not work. The next press goes on from here, and not to it again.
-    failed: Option<PowerMode>,
+    /// The last one that did not work, and the mode in use after that. The next press goes on from
+    /// here, and not to it again.
+    failed: Option<(PowerMode, Option<PowerMode>)>,
 }
 
 impl Modes {
@@ -90,10 +94,11 @@ impl Modes {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Where the laptop will end up, while something is still to do, or what just failed.
-    fn heading_for(&self) -> Option<PowerMode> {
+    /// Where the laptop will end up, while something is still to do, or what just failed. A failure
+    /// no longer counts once another mode is in use.
+    fn heading_for(&self, in_use: Option<PowerMode>) -> Option<PowerMode> {
         let mut turns = self.turns();
-        let failed = turns.failed.take();
+        let failed = turns.failed.take().filter(|(_, then)| *then == in_use).map(|(mode, _)| mode);
         turns.next.or(turns.now).or(failed)
     }
 
@@ -109,9 +114,9 @@ impl Modes {
     }
 
     /// The next one to send, after one is done.
-    fn done(&self, worked: bool) -> Option<PowerMode> {
+    fn done(&self, worked: bool, in_use: Option<PowerMode>) -> Option<PowerMode> {
         let mut turns = self.turns();
-        turns.failed = turns.now.filter(|_| !worked);
+        turns.failed = turns.now.filter(|_| !worked).map(|mode| (mode, in_use));
         turns.now = turns.next.take();
         turns.now
     }
@@ -208,6 +213,10 @@ impl Actions {
         let config = control.config.get();
         let locks = |popup| config.notify_locks.then_some(popup);
         let popup = match code {
+            // Without this the popup would name a mode that is never sent.
+            key::NEXT_MODE if !control.known => {
+                Some(Popup::Failed { text: Error::OtherLaptop.to_string() })
+            }
             key::NEXT_MODE => return self.next_mode(&config),
             key::CONTROL_CENTER => return panes::open_main(&self.app),
             key::CAPS_OFF | key::CAPS_ON => locks(Popup::Caps { on: code == key::CAPS_ON }),
@@ -257,8 +266,9 @@ impl Actions {
     fn next_mode(&mut self, config: &Config) {
         let control = self.app.state::<Control>();
         let current = self.mode.map(|(mode, _)| mode);
-        let current = current.or_else(|| self.app.state::<Modes>().heading_for());
-        let current = current.or_else(|| control.sent().0).or(config.power_mode);
+        let in_use = control.sent().0;
+        let current = current.or_else(|| self.app.state::<Modes>().heading_for(in_use));
+        let current = current.or(in_use).or(config.power_mode);
         let gpu_off = !control.sample && nvidia_power::is_off();
         let free = control.sample || gpu_task::is_ready();
         let popup = match after(current, gpu_off, free) {
@@ -291,7 +301,7 @@ impl Actions {
                 }
                 control.mark_changed();
                 let _ = app.emit("config:changed", ());
-                next = modes.done(worked);
+                next = modes.done(worked, control.sent().0);
             }
         });
     }
@@ -388,12 +398,17 @@ mod tests {
         let modes = Modes::default();
         assert!(modes.wish(PowerSaving));
         assert!(!modes.wish(Entertainment) && !modes.wish(Performance));
-        assert_eq!(modes.heading_for(), Some(Performance));
-        assert_eq!((modes.done(true), modes.done(true)), (Some(Performance), None));
+        assert_eq!(modes.heading_for(Some(Quiet)), Some(Performance));
+        let done = |worked| modes.done(worked, Some(Quiet));
+        assert_eq!((done(true), done(true)), (Some(Performance), None));
         assert!(modes.wish(PowerSaving));
         // A program holds the GPU: the next press goes past Power saving, once.
-        assert_eq!(modes.done(false), None);
-        assert_eq!((modes.heading_for(), modes.heading_for()), (Some(PowerSaving), None));
+        assert_eq!(done(false), None);
+        let heading = || modes.heading_for(Some(Quiet));
+        assert_eq!((heading(), heading()), (Some(PowerSaving), None));
+        // Another mode was chosen in the window since: the failure is forgotten.
+        assert!(modes.wish(PowerSaving) && done(false).is_none());
+        assert_eq!(modes.heading_for(Some(Performance)), None);
     }
 
     #[test]

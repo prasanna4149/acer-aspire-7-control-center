@@ -48,13 +48,28 @@ steps a second instead of 15, fewer changes of the light on the floor, and readi
 | F16 | The release on GitHub also checks all shipped packages for known security problems. Publishing waits for it |
 
 ## 5. Checks
-- 82 backend tests (67 before) and 24 interface tests (20 before); formatting, lint and types clean.
+- 84 backend tests (67 before) and 24 interface tests (20 before); formatting, lint and types clean.
 - Watch only, the new notices, the question and all new popups looked at on sample data, dark and light.
 - On the laptop, before the code was written: a harmless Windows task started three times without a question and with admin rights, in about 0.4 s,
   and could not be changed without them. A small program that crashed on purpose was started again by Windows after 8 s.
 - Still to be tried with 0.3.0 installed: the list in [phases.md](../product/phases.md).
 
-## 6. Good to know
+## 6. Review of PR #16
+Found by reading the whole change again, and fixed. None was seen on the laptop.
+
+| Part | Problem | Now |
+|---|---|---|
+| F3, F6 | A mode chosen while the NVIDIA GPU was being switched off did not wait. The older choice finished last and won | Every mode change waits for a switch under way, so the last choice wins |
+| F14 | With no temperatures, the fans were put on Automatic only once. If that failed, or Custom was chosen later, the own curve stayed on | Tried again after every 15 more failed reads, as long as an own curve is on |
+| F6 | After Fn+3 failed, the next press went on from the failed mode, even if another mode was chosen in the window since | The failure is forgotten once another mode is in use |
+| F15 | The second try of a rule was lost if the old app ran at that moment, and it could undo a refresh rate just chosen by hand | It waits for the old app, and is dropped if the refresh rate was changed |
+| F6 | The app checked which program a task starts, but not if it switches off or on | Both are checked, or Windows asks as before |
+| F1 | On another laptop "Turn NVIDIA on" and the points of the fan curve could still be used, and Fn+3 named a mode that was never sent | They are off, and Fn+3 says that nothing was sent |
+
+Looked at and fine: the locks (none is taken twice), the checksum of `cargo-audit`, that `npm audit` covers Svelte too, and that the vendor DLL
+loads only parts of Windows when it runs with admin rights.
+
+## 7. Good to know
 - No new package; only more parts of the `windows` package.
 - The settings file keeps its format, so 0.2.2 can read it.
 - `nvidia.log` is no longer written. The copy with admin rights answers with a number instead.

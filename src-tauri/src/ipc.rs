@@ -315,19 +315,18 @@ impl Control {
     }
 
     /// Does nothing when the GPU already is as wanted. Without the tasks of
-    /// `gpu_task` Windows has to ask for permission, which `may_ask` allows.
-    fn switch_gpu(&self, on: bool, may_ask: bool) -> Result<(), String> {
+    /// `gpu_task` Windows has to ask for permission, which `may_ask` allows. Keep the answer until the
+    /// mode is sent, so that the next change cannot overtake this one.
+    fn switch_gpu(&self, on: bool, may_ask: bool) -> Result<MutexGuard<'_, ()>, String> {
         if !self.known {
             return Err(Error::OtherLaptop.to_string());
         }
         let as_wanted = || self.sample || nvidia_power::is_off() != on;
-        // Before the wait, so that a key never waits for the answer to someone else's question.
+        // First, also when the GPU looks right: a switch under way may be about to change that, and the
+        // mode chosen last has to win.
+        let one = self.gpu_turn.lock().unwrap_or_else(PoisonError::into_inner);
         if as_wanted() {
-            return Ok(());
-        }
-        let _one = self.gpu_turn.lock().unwrap_or_else(PoisonError::into_inner);
-        if as_wanted() {
-            return Ok(());
+            return Ok(one);
         }
         if !on {
             let reply = self.firmware.query(Query::Capabilities).map_err(|e| e.to_string())?;
@@ -347,13 +346,13 @@ impl Control {
         }
         self.gpu_busy.store(false, Ordering::Relaxed);
         self.mark_changed();
-        result
+        result.map(|()| one)
     }
 
     /// An `Ok` text is a warning: the laptop mode changed, something after it did not.
     pub fn power_mode(&self, mode: PowerMode, may_ask: bool) -> Result<Option<String>, String> {
         // First, so that a refused permission leaves the mode as it was.
-        self.switch_gpu(mode != PowerMode::PowerSaving, may_ask)?;
+        let _gpu = self.switch_gpu(mode != PowerMode::PowerSaving, may_ask)?;
         let _turn = self.turn();
         let result = self.send_mode(mode);
         // The laptop may have put its own curve back.
@@ -430,8 +429,8 @@ impl Control {
             _ => Ok(()),
         };
         let gpu = match profile.power_mode {
-            Some(mode) => self.switch_gpu(mode != PowerMode::PowerSaving, may_ask),
-            None => Ok(()),
+            Some(mode) => self.switch_gpu(mode != PowerMode::PowerSaving, may_ask).map(Some),
+            None => Ok(None),
         };
         let _turn = self.turn();
         let mode = match profile.power_mode {
@@ -660,7 +659,7 @@ pub fn set_power_mode(
 
 #[tauri::command(async)]
 pub fn turn_gpu_on(control: State<'_, Control>) -> Result<(), String> {
-    control.switch_gpu(true, true)
+    control.switch_gpu(true, true).map(drop)
 }
 
 #[tauri::command(async)]
@@ -982,6 +981,20 @@ mod tests {
         written.lock().unwrap().clear();
         control.reapply(Why::Woke).unwrap();
         assert_eq!(*written.lock().unwrap(), after);
+    }
+
+    #[test]
+    fn a_mode_waits_for_a_gpu_switch_under_way() {
+        let (control, written) = control();
+        let switching = control.gpu_turn.lock().unwrap();
+        thread::scope(|scope| {
+            let later = scope.spawn(|| control.power_mode(PowerMode::Quiet, false));
+            thread::sleep(Duration::from_millis(100));
+            assert!(written.lock().unwrap().is_empty());
+            drop(switching);
+            assert!(later.join().unwrap().is_ok());
+        });
+        assert_eq!(*written.lock().unwrap(), [Write::Power(PowerMode::Quiet)]);
     }
 
     #[test]

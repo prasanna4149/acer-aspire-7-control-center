@@ -122,32 +122,45 @@ fn create(folder: &ITaskFolder, on: bool) -> Result<(), String> {
 
 /// Windows does not start tasks on battery unless told so.
 fn definition(exe: &str, user: &str, on: bool) -> String {
-    let (command, way) = (command(exe), if on { "on" } else { "off" });
+    let (action, way) = (action(exe, on), if on { "on" } else { "off" });
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo><Description>Switches the NVIDIA GPU {way} for Control Center, without asking for permission each time.</Description></RegistrationInfo>
 <Principals><Principal id="A"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowStartOnDemand>true</AllowStartOnDemand><ExecutionTimeLimit>PT2M</ExecutionTimeLimit><Priority>5</Priority></Settings>
-<Actions Context="A"><Exec>{command}<Arguments>{} {way}</Arguments></Exec></Actions>
+<Actions Context="A"><Exec>{}{}</Exec></Actions>
 </Task>"#,
-        nvidia_power::ARGUMENT
+        action[0], action[1]
     )
 }
 
-fn command(exe: &str) -> String {
-    format!("<Command>{}</Command>", exe.replace('&', "&amp;"))
+/// What the task starts, and with which argument. Windows may put a line break between the two.
+fn action(exe: &str, on: bool) -> [String; 2] {
+    let way = if on { "on" } else { "off" };
+    [
+        format!("<Command>{}</Command>", exe.replace('&', "&amp;")),
+        format!("<Arguments>{} {way}</Arguments>", nvidia_power::ARGUMENT),
+    ]
 }
 
-/// Only a task that starts this very program.
+fn does(xml: &str, exe: &str, on: bool) -> bool {
+    let xml = xml.to_lowercase();
+    action(exe, on).iter().all(|part| xml.contains(&part.to_lowercase()))
+}
+
+/// Only a task that starts this very program, and switches the right way.
 fn find(folder: &ITaskFolder, on: bool) -> Result<IRegisteredTask, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // SAFETY: plain COM calls with values that outlive them.
     unsafe {
         let task = folder.GetTask(&name(on)).map_err(text)?;
-        let found = task.Xml().map_err(text)?.to_string().to_lowercase();
-        let wanted = command(&exe.display().to_string()).to_lowercase();
-        if found.contains(&wanted) { Ok(task) } else { Err("made for another copy".into()) }
+        let found = task.Xml().map_err(text)?.to_string();
+        if does(&found, &exe.display().to_string(), on) {
+            Ok(task)
+        } else {
+            Err("made for something else".into())
+        }
     }
 }
 
@@ -233,6 +246,10 @@ mod tests {
         assert!(xml.contains("<Arguments>--nvidia off</Arguments>"));
         assert!(xml.contains("<DisallowStartIfOnBatteries>false<"));
         assert_eq!(xml.matches("<Exec>").count(), 1);
+        let apart = xml.replace("</Command>", "</Command>\r\n      ");
+        assert!(does(&apart, r"c:\program files\a & b\APP.exe", false));
+        assert!(!does(&xml, r"C:\Program Files\A & B\app.exe", true));
+        assert!(!does(&xml, r"C:\Other\app.exe", false));
     }
 
     #[test]

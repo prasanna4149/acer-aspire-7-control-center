@@ -5,7 +5,7 @@ use crate::{
     config::Config,
     firmware::commands::{FanMode, PowerMode},
     ipc::Control,
-    os::{log, process},
+    os::{display, log, process},
     panes::{self, Popup},
     profiles::{self, Source, Watch},
 };
@@ -27,12 +27,13 @@ struct Again {
     at: Instant,
     config: Config,
     modes: Modes,
+    refresh_hz: Option<u32>,
 }
 
 impl Again {
     /// Not after any other change: that was the user, or a newer rule.
-    fn is_wanted(&self, config: &Config, modes: Modes) -> bool {
-        self.config == *config && self.modes == modes
+    fn is_wanted(&self, config: &Config, modes: Modes, refresh_hz: Option<u32>) -> bool {
+        self.config == *config && self.modes == modes && self.refresh_hz == refresh_hz
     }
 }
 
@@ -45,6 +46,7 @@ pub fn start(app: AppHandle) {
         let config = control.config.get();
         let mut watch = Watch::new(config.rules, config.source);
         let mut again: Option<Again> = None;
+        let old_app_runs = || !control.sample && process::old_app_is_running();
         loop {
             thread::sleep(INTERVAL);
             let Some((plugged_in, level_pct)) = control.power_now() else { continue };
@@ -52,7 +54,7 @@ pub fn start(app: AppHandle) {
             let before = watch.source;
             let due = watch.step(&config.rules, plugged_in, level_pct);
             // While the old app runs it would change everything back. The rule stays due until then.
-            if due && !control.sample && process::old_app_is_running() {
+            if due && old_app_runs() {
                 watch.source = before;
                 continue;
             }
@@ -60,11 +62,13 @@ pub fn start(app: AppHandle) {
                 // Not saved only means that the next start may act once more.
                 let _ = control.config.update(|c| c.source = watch.source);
             }
-            let second = again.take_if(|a| due || a.at.elapsed() >= PATIENCE);
-            let second = second.filter(|a| !due && a.is_wanted(&config, control.sent()));
-            if let Some(Again { source, .. }) = second {
-                if control.sample || !process::old_app_is_running() {
-                    try_again(&app, &config, source);
+            if due {
+                again = None;
+            }
+            // The second try waits for the old app too.
+            if let Some(failed) = again.take_if(|a| a.at.elapsed() >= PATIENCE && !old_app_runs()) {
+                if failed.is_wanted(&config, control.sent(), display::refresh_hz()) {
+                    try_again(&app, &config, failed.source);
                 }
                 continue;
             }
@@ -79,7 +83,8 @@ pub fn start(app: AppHandle) {
                 Err(text) => {
                     log::line(format!("rule for {source:?} failed: {text}"));
                     let (config, modes) = (control.config.get(), control.sent());
-                    again = Some(Again { source, at: Instant::now(), config, modes });
+                    let refresh_hz = display::refresh_hz();
+                    again = Some(Again { source, at: Instant::now(), config, modes, refresh_hz });
                     Popup::Failed { text: format!("{}: {text}", profile.name) }
                 }
             };
@@ -111,11 +116,17 @@ mod tests {
     fn a_failed_rule_is_not_tried_again_after_another_change() {
         let config = Config::default();
         let modes = (Some(PowerMode::Quiet), None);
-        let again =
-            Again { source: Source::Battery, at: Instant::now(), config: config.clone(), modes };
-        assert!(again.is_wanted(&config, modes));
-        assert!(!again.is_wanted(&config, (Some(PowerMode::Performance), None)));
+        let again = Again {
+            source: Source::Battery,
+            at: Instant::now(),
+            config: config.clone(),
+            modes,
+            refresh_hz: Some(60),
+        };
+        assert!(again.is_wanted(&config, modes, Some(60)));
+        assert!(!again.is_wanted(&config, modes, Some(144)));
+        assert!(!again.is_wanted(&config, (Some(PowerMode::Performance), None), Some(60)));
         let brighter = Config { warn_heat: false, ..config };
-        assert!(!again.is_wanted(&brighter, modes));
+        assert!(!again.is_wanted(&brighter, modes, Some(60)));
     }
 }

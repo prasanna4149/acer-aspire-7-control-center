@@ -173,12 +173,13 @@ Checked without the laptop's help:
 - [x] F16 `cargo-audit` and `npm audit` find no known problem
 - [x] A test task starts without a question and with admin rights, on the charger
 - [x] A small test program that crashed on purpose was started again by Windows after 8 s
+- [x] Review of PR #16: the problems found are fixed, listed in the changelog
 
 To be tried with version 0.3.0 installed:
 - [ ] Modes, fans, own curve, light, charge limit, profiles and rules, sleep, tray and mouse work as before
 - [ ] F6 NVIDIA GPU off and on without a question, on the charger and on battery
 - [ ] F6 Fn+3 through all four modes
-- [ ] F3 Other buttons and keys work during a GPU switch
+- [ ] F3 Other buttons and keys work during a GPU switch; a mode chosen meanwhile follows and stays
 - [ ] F9 After a restart in Power saving: the popup, and the button
 - [ ] F2 The log is written, and the app starts again after a crash
 - [ ] F7 Charts are filled when the window opens

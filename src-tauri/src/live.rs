@@ -89,7 +89,8 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             let started = Instant::now();
             let config = control.config.get();
             // A curve of the user's own is always watched, whatever the setting says.
-            let watch_heat = config.warn_heat || control.sent().1 == Some(FanMode::Custom);
+            let own_curve = control.sent().1 == Some(FanMode::Custom);
+            let watch_heat = config.warn_heat || own_curve;
             // The refresh rate and the chosen settings follow the charger even without a window.
             let charger = battery::plugged_in();
             if charger != plugged_in {
@@ -137,7 +138,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
                     }
                     let cpu = cpu.as_mut().and_then(cpu::Monitor::poll);
                     remember(&app, fans.as_ref(), gpu::Gpu::is_resting(), cpu, None);
-                    if blind.check(fans.is_some(), control.is_settled()) {
+                    if blind.check(fans.is_some(), control.is_settled(), own_curve) {
                         say_blind(&app);
                     }
                 }
@@ -158,7 +159,7 @@ pub fn start(app: AppHandle, keys_ok: bool) {
             if watch_heat {
                 warn(&app, &mut heat, live.fans.as_ref());
             }
-            if blind.check(live.fans.is_some(), control.is_settled()) {
+            if blind.check(live.fans.is_some(), control.is_settled(), own_curve) {
                 say_blind(&app);
             }
             live.cpu = cpu.as_mut().and_then(cpu::Monitor::poll);

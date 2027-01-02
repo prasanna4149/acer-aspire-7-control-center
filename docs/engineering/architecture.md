@@ -75,7 +75,7 @@ wake it.
 `history.rs` keeps the last 30 minutes in memory. A window gets them when it opens or comes back from the taskbar.
 
 Five failed sensor reads in a row give a popup, once until a read works. With an own fan curve the fans go to Automatic
-first. Reads within 30 s of a start or waking do not count.
+first; if that fails, or Custom is chosen while there are still no temperatures, it is tried again after every 15 more reads. Reads within 30 s of a start or waking do not count.
 
 ## Windows
 | Window | Life |
@@ -107,7 +107,8 @@ does not switch it off by itself, because that closes programs.
 The laptop forgets the fan curve, so Custom always means: curve first, then the mode. This happens in one place
 (`Control::send_fans`), which every button, key, profile and rule goes through, and again after every power mode
 change. Modes, curve, light, key locks and the charge limit are sent under one lock, so two changes never mix. Switching the NVIDIA GPU
-has a lock of its own, because it takes many seconds and Windows may ask first.
+has a lock of its own, because it takes many seconds and Windows may ask first. Every mode change waits for a switch under way,
+so the mode chosen last is the one that stays.
 
 ## Profiles and rules
 A profile is a copy of the choices: power mode, fan mode with its curve, light and refresh rate. What was never
@@ -118,7 +119,7 @@ Windows permission question and the keys have to keep working. A new source has 
 the source changes, also if it changed while the app was closed; editing a rule does not act. Low battery lasts
 until the charger is back. Without permission the power mode stays, and the other parts are still set. While the old
 app runs a due rule waits, and acts once the old app is closed. A rule that failed is tried once more after 30 s, never
-with a question, and not if anything was changed in between.
+with a question, and not if anything was changed in between, also the refresh rate. The second try waits for the old app too.
 
 ## Mouse
 `mouse/memory.rs` turns bytes into settings and back, and holds the list of bits the app may change. `mouse/link.rs` is the
@@ -135,7 +136,7 @@ answers with its exit code and writes no file, because a file in the user's fold
 
 Two Windows tasks start that copy without a question: "Control Center NVIDIA off" and "… on" (`os/gpu_task.rs`). The
 installer makes them (`--tasks on`), the uninstaller removes them. Each can only start the program in Program Files
-with its one argument. The user who installed the app may start them; only an admin may change them. They also run on
+with its one argument, and the app checks both before it uses a task. The user who installed the app may start them; only an admin may change them. They also run on
 battery. Another program of the same user could start them too: all it could do is switch the GPU. If a task is missing
 or does not start, Windows asks for permission as before. A build that runs from the project folder always asks.
 

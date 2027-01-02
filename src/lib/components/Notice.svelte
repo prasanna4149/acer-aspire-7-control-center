@@ -9,7 +9,7 @@
   {#if live.watchOnly}<p><TriangleAlert size={15} strokeWidth={1.8} />{strings.watchOnly}</p>{/if}
   {#if live.now?.gpu_switching}
     <p class="off">{strings.gpuSwitching}</p>
-  {:else if live.now?.gpu?.state === 'off'}
+  {:else if controls.gpuIsOff}
     <p class="off">{strings.gpuOffNotice}<button class="btn" onclick={() => controls.turnGpuOn()}>{strings.turnGpuOn}</button></p>
   {/if}
   {#if controls.gpuIsLeftOn}
