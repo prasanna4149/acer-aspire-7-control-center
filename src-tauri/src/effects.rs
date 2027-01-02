@@ -385,36 +385,37 @@ mod tests {
         let control = Control::new(Queue::start(|| Ok(mock)), Store::at(None), true, true);
         let taken = || std::mem::take(&mut *written.lock().unwrap());
         let mut painter = Painter::default();
-        painter.step(&control);
+        // Simulate an active user regardless of how long the Windows runner has been idle.
+        painter.step_at_idle(&control, Duration::ZERO);
         assert!(taken().is_empty());
 
         // Saved, but the light is not to be restored at the start.
         let _ = control.config.update(|c| c.light.effect = Some(Effect::Temperature));
         control.glow.heat(Some(45));
-        painter.step(&control);
+        painter.step_at_idle(&control, Duration::ZERO);
         assert!(taken().is_empty());
 
         control.glow.repaint();
-        painter.step(&control);
+        painter.step_at_idle(&control, Duration::ZERO);
         let blue = |zone| Write::Colour(zone, BLUE);
         let all = [blue(Zone::Left), blue(Zone::Middle), blue(Zone::Right), Write::Backlight(true)];
         assert_eq!(taken(), all);
         assert_eq!(control.glow.shown(), Some([BLUE; 3]));
         control.glow.heat(Some(46));
-        painter.step(&control);
+        painter.step_at_idle(&control, Duration::ZERO);
         assert!(taken().is_empty());
         control.glow.heat(Some(90));
-        painter.step(&control);
+        painter.step_at_idle(&control, Duration::ZERO);
         assert_eq!(taken().len(), 3);
 
         // Off, or with the old app: nothing.
         control.glow.held.store(true, Ordering::Relaxed);
         control.glow.heat(Some(45));
-        painter.step(&control);
+        painter.step_at_idle(&control, Duration::ZERO);
         assert!(taken().is_empty());
         control.glow.held.store(false, Ordering::Relaxed);
         let _ = control.config.update(|c| c.light.brightness = Some(Brightness::Off));
-        painter.step(&control);
+        painter.step_at_idle(&control, Duration::ZERO);
         assert!(taken().is_empty() && control.glow.shown().is_none());
 
         // An effect that was changed meanwhile is not painted over.
