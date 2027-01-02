@@ -157,7 +157,7 @@ The owner can check this once on the Lighting page.
 | No. | What | Why, and what is known | Size |
 |---|---|---|---|
 | P1 | **Signing that Windows accepts** | SignPath Foundation signs free for open-source projects that are public and built automatically. It allows no closed component; our installer copies the vendor DLL from the laptop, so ask them first | M |
-| P2 | **winget** (`winget install ...`) | The files and steps are ready: [releasing.md](../engineering/releasing.md). Not sent in. Without the vendor DLL the app has no readings, and the own certificate may be stopped in winget's tests | S |
+| P2 | **winget** (`winget install ...`) | 0.4.0 was sent in on 2 January 2027 and is not accepted yet: [releasing.md](../engineering/releasing.md). Without the vendor DLL the app has no readings, and the own certificate may be stopped in winget's tests | S |
 | P3 | **Other versions of this laptop** | The A715-79G is also sold with other processors and with the RTX 3050. Names and drawings must follow what the laptop reports | M |
 
 ## 3. Not possible or not wanted
