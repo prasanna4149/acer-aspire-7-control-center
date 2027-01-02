@@ -190,8 +190,12 @@ jobs:
           Test-Signed "$folder\uninstall.exe"
           $found = (Get-Item "$folder\control-center.exe").VersionInfo.ProductVersion
           if ($found -ne $env:VERSION) { throw "the app says it is version $found" }
-          # The vendor's file must never be published.
-          if (Get-ChildItem $folder -Recurse -Filter InsydeDCHU.dll) { throw 'the installer contains the vendor DLL' }
+          # Without the vendor files the build only warns, so look for them. This machine is another model: no driver is installed.
+          if (-not (Test-Path "$folder\InsydeDCHU.dll")) { throw 'the vendor DLL was not installed' }
+          $packed = (& 7z l $setup) -join "`n"
+          foreach ($file in 'AcpiBridge.sys', 'AcpiBridge.inf', 'AcpiBridge1.sys', 'AcpiBridge1.inf', 'DCHUService.exe') {
+            if (-not $packed.Contains($file)) { throw "the installer does not contain $file" }
+          }
           $app = Start-Process "$folder\control-center.exe" -PassThru
           Start-Sleep 10
           if ($app.HasExited) { throw "the app closed by itself with $($app.ExitCode)" }

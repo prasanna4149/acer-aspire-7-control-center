@@ -1,7 +1,6 @@
 # Vendor files
 
-Copies from this laptop and the old software. Not in git. The owner has permission to ship them, and an installer built
-here contains them, see [releasing](../docs/engineering/releasing.md).
+Copies from this laptop and the old software. The owner has permission to ship them. They are in git and in the installer, see [releasing](../docs/engineering/releasing.md).
 
 | Item | Use |
 |---|---|

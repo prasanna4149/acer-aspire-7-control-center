@@ -62,7 +62,8 @@ The readings in these pictures are sample data.
 </details>
 
 ## Install
-**You need** an Acer Aspire A715-79G, Windows 11, and the old Control Center installed. It does not have to run.
+**You need** an Acer Aspire A715-79G and Windows 11. From version 0.4.1 the setup file brings the vendor's DLL and drivers
+(not yet tried on a Windows without the old Control Center). Version 0.4.0 needs the old Control Center installed.
 
 1. Download `ControlCenter-<version>-setup.exe` from [**Releases**](https://github.com/prasanna4149/acer-aspire-7-control-center/releases/latest).
 2. Open it. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**.
@@ -81,8 +82,8 @@ on such a laptop yourself, the <a href="docs/hardware/README.md">hardware notes<
 <details>
 <summary><b>Can I remove the old Control Center?</b></summary>
 <br>
-Not yet. Its background service reports the Fn keys, and the installer copies one file from it that may not be published here. You can
-switch the old app itself off in Settings.
+Not tried yet. From version 0.4.1 the setup file brings the DLL and the background service that the app needs, but removing the
+old app and installing after that has not been tested. You can switch the old app itself off in Settings.
 </details>
 
 <details>
@@ -141,7 +142,8 @@ code, read [CONTRIBUTING.md](CONTRIBUTING.md) first. If the app is useful to you
 source under the same licence.
 
 Additional permission under GNU GPL version 3, section 7: you may combine this program with the vendor library `InsydeDCHU.dll` and
-share the result, without that library having to be under the GPL. The library itself is not part of this project.
+share the result, without that library having to be under the GPL. The library, and the drivers in the setup file, are the vendor's:
+they are not part of this project and not under its licence.
 
 The fonts are under the [SIL Open Font License](src/lib/fonts/OFL.txt).
 

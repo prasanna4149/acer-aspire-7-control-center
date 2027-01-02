@@ -1,7 +1,8 @@
 ---
 
 ## How to install
-**You need:** an Acer Aspire A715-79G, Windows 11, and the old Control Center installed (it does not have to run).
+**You need:** an Acer Aspire A715-79G and Windows 11. The setup file brings the vendor's DLL and drivers. This was not yet
+tried on a Windows without the old Control Center.
 On another laptop model the app only shows readings and changes nothing in the firmware.
 
 1. Download **`ControlCenter-{version}-setup.exe`** under *Assets* below.
@@ -11,7 +12,7 @@ On another laptop model the app only shows readings and changes nothing in the f
 4. Follow the steps. The app goes to `C:\Program Files\Control Center`.
 
 The installer also:
-- copies `InsydeDCHU.dll` from the old Control Center, because that file belongs to the vendor and may not be published here;
+- adds the vendor's `InsydeDCHU.dll`, and on this laptop model installs the vendor's two drivers if one is missing;
 - points "Start with Windows" to this version, if you had it on. Up to 0.2.0 an update switched it off; later versions
   switch it on again when they first start, if the old Control Center is off;
 - makes two Windows tasks that switch the NVIDIA GPU, so that Windows does not ask for permission each time;
@@ -27,11 +28,11 @@ stay in `%APPDATA%\ControlCenter`; delete that folder if you do not want them. S
 ### If it does not work
 | What you see | What to do |
 |---|---|
-| "InsydeDCHU.dll was not found" | Install the old Control Center from Acer, then run this installer again |
+| "InsydeDCHU.dll was not found", or the drivers could not be installed | Restart Windows and run this installer again. If it stays, install the old Control Center from Acer |
 | No temperatures, or "vendor library" in an error | The same |
 | Settings jump back | The old app is running: Settings > **Old Control Center off** |
 | Something else | Settings > **Open logs folder**: `app.log` says what the app did. It has no serial numbers, names or pressed keys |
-| Fn keys show no popup | The service `CCDCHUService` of the old app has to run. See `services.msc` |
+| Fn keys show no popup | Restart Windows. The service `CCDCHUService` has to run, see `services.msc` |
 
 ## Files in this release
 | File | For |

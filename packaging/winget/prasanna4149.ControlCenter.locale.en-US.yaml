@@ -24,6 +24,6 @@ Tags:
 - keyboard-light
 - laptop
 ReleaseNotesUrl: https://github.com/prasanna4149/acer-aspire-7-control-center/releases/tag/v{version}
-InstallationNotes: If the old Control Center from Acer is not installed, install it first and then install this app again.
+InstallationNotes: Restart Windows if the app shows no temperatures after installing.
 ManifestType: defaultLocale
 ManifestVersion: 1.12.0
