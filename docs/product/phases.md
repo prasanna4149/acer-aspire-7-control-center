@@ -2,7 +2,8 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 7 is built on branch `phase-7-strong-base` and waits for its test on the laptop. Phase 4 is still in its week of trial.**
+**Now: phase 8 is built on branch `phase-8-power-heat`. Version 0.3.0 was never tried on the laptop, so phases 7 and 8 are tried together
+with 0.4.0. Phase 4 is still in its week of trial.**
 
 | Phase | State |
 |---|---|
@@ -15,6 +16,7 @@ Progress of the build. The order and the goal of each phase are in [roadmap.md](
 | New look | done, 1 Jan 2027 |
 | 6 Devices | done, 1 Jan 2027 |
 | 7 Strong base | built, 2 Jan 2027; to be tried on the laptop |
+| 8 Power, heat, battery, light and automatic | built, 2 Jan 2027; to be tried on the laptop |
 
 How to keep this file true: tick a box only after the thing was run and checked. Change the state in
 the table and the "Now" line in the same change. A task that turns out not to be possible is struck
@@ -175,7 +177,7 @@ Checked without the laptop's help:
 - [x] A small test program that crashed on purpose was started again by Windows after 8 s
 - [x] Review of PR #16: the problems found are fixed, listed in the changelog
 
-To be tried with version 0.3.0 installed:
+To be tried with version 0.4.0 installed, before the list of phase 8:
 - [ ] Modes, fans, own curve, light, charge limit, profiles and rules, sleep, tray and mouse work as before
 - [ ] F6 NVIDIA GPU off and on without a question, on the charger and on battery
 - [ ] F6 Fn+3 through all four modes
@@ -187,3 +189,51 @@ To be tried with version 0.3.0 installed:
 - [ ] F14, F15 No false warning after sleep; a rule that failed is tried again
 - [ ] F16 The new job runs on GitHub
 - [ ] External screen, if there is one
+
+## Phase 8: Power, heat and battery
+Done when: each test below passed on the laptop.
+
+Built on branch `phase-8-power-heat`, version 0.4.0. Details: [changelog](../changelog/phase-8-power-heat.md). The numbers are
+those of [next.md](next.md).
+
+Checked without the app:
+- [x] N1 Windows counts the processor's watts without admin rights
+- [x] N2 Full load in Quiet and in Performance, 35 s each: Quiet ends at 15 W, Performance has no clear limit
+- [x] N4 Boost off and on again from the new code: read back, and the plan is as before
+- [x] N5 The speed limit of the GPU is accepted and can be removed. The effect is not proven
+- [x] N6, N8 Going back to the choice, a new choice, a mode change in between, and a crash (tests)
+- [x] N3 Seven days, damaged lines, gaps (tests)
+- [x] N9, N10, N12 The average, one line a day, and the limit that comes back (tests)
+- [x] N11 NVIDIA names the programs here; the Windows choice for a test program was set, read back and removed
+- [x] New and changed pages looked at with sample data, in dark and light between them, and as another laptop
+
+To be tried with version 0.4.0 installed:
+- [ ] N1 Watts compared with a second tool
+- [ ] N2 The line for the GPU and the one for Quiet, under load
+- [ ] N8 Full speed for a minute, and back to Automatic, Maximum and Custom; exit during it
+- [ ] N6 Full fans, with a lower limit in a test build, so that the laptop is not heated to 95 °C
+- [ ] N4 Boost in each mode, on the charger and on battery, and after sleep
+- [ ] N4 Uninstalling puts the boost setting back
+- [ ] N7 Fan speed in Quiet with boost on and off
+- [ ] N3 History after a night in the tray
+- [ ] Processor use in the tray still near 0.2%, besides the sensor reads
+- [ ] N9 Time left compared with the real time, on battery and while charging
+- [ ] N10 A second line on the next day
+- [ ] N11 Move a program to Intel, start it again, and see the GPU fall asleep
+- [ ] N12 Charge to 100% once, unplug, and see the limit come back; also with a restart in between
+- [x] N13, N30 Six built-in effects tried and watched: only Random works. The saved light value is no use (2 Jan 2027)
+- [ ] N13 to N16 Each effect from the page; also after sleep, after exit and start, with the sleep timer, and on battery
+- [ ] N15 Fans, keys and processor use while an effect runs for some minutes
+- [ ] N17 Save, choose and delete an own colour
+- [ ] N19 A shortcut for a mode, a fan mode, the light and a profile, and one that another program already has
+- [ ] N22 Open a file, and type a text into Notepad
+- [ ] N24 Each entry of the tray menu, and Cancel on Power saving
+- [ ] N25 The number in the tray on a dark and a light taskbar
+- [ ] N23 Switch on "New version", wait 3 minutes after a start, and read the log
+- [ ] N28 Read a whole problem report: no names, paths or serial numbers
+- [ ] N29, N31 Each link opens the right page
+- [ ] N18 A game starts and ends, also with a change by hand in between; processor use in the tray with such a rule
+- [ ] N20 A rule for a time and for an external screen
+- [ ] N21 A profile with screen brightness (first write of this kind: ask), boost, charging limit and a mouse profile
+- [ ] N26 Readings over a borderless game: on top, clicks go to the game, frame rate, after sleep, and the GPU still falls asleep
+- [ ] N5 Decide after a test under load

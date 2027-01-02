@@ -1,10 +1,12 @@
 import * as ipc from '../ipc';
 import { NEUTRAL_LOOK } from '../art/models/look';
+import { FOLLOWING, usesColours } from '../effects';
 import { MODES } from '../modes';
 import type { Look } from '../art/models/textures';
 import { strings } from '../strings';
 import { controls } from './controls.svelte';
-import type { ColourName, Light, Rgb, Zones } from '../ipc';
+import type { ColourName, Effect, Light, Rgb, Zones } from '../ipc';
+import { live } from './live.svelte';
 
 /** The ready-made colours of the owner's design, left to right. */
 export const PRESETS: Record<Exclude<ColourName, 'custom'>, [string, string, string]> = {
@@ -27,11 +29,13 @@ const hexes = (zones: Zones) => zones.map(toHex) as [string, string, string];
 /** The keyboard light as chosen here. The laptop reports none of it. */
 class LightStore {
   /** Filled by the settings store. */
-  now = $state.raw<Light>({ colour: null, zones: null, custom: null, brightness: null, breathing: null, sleep_s: null, restore: true });
+  now = $state.raw<Light>({ colour: null, zones: null, custom: null, own: [], brightness: null, breathing: null, effect: null, sleep_s: null, restore: true });
 
   /** What the models draw. */
   readonly look: Look = $derived.by(() => {
-    const { zones, brightness } = this.now;
+    const { effect, brightness } = this.now;
+    // A moving light is only drawn on its own page; elsewhere the chosen colours stand for it.
+    const zones = (effect && FOLLOWING.includes(effect) && live.now?.light_now) || this.now.zones;
     return {
       ...NEUTRAL_LOOK,
       accent: MODES.find((mode) => mode.id === controls.powerMode)?.colour ?? NEUTRAL_LOOK.accent,
@@ -42,11 +46,19 @@ class LightStore {
 
   readonly custom: [string, string, string] = $derived(this.now.custom ? hexes(this.now.custom) : FIRST_CUSTOM);
 
+  /** The effect, or else the colour. */
+  readonly name: string | null = $derived.by(() => {
+    const { colour, zones, own, effect } = this.now;
+    if (effect) return strings.effects[effect].name;
+    const mine = colour === 'custom' && own.find((one) => JSON.stringify(one.zones) === JSON.stringify(zones));
+    return mine ? mine.name : colour && strings.colourNames[colour];
+  });
+
   readonly summary: string = $derived.by(() => {
-    const { colour, brightness, breathing } = this.now;
+    const { brightness, breathing } = this.now;
     if (brightness === 0) return strings.lightOff;
     const parts = [
-      colour && strings.colourNames[colour],
+      this.name,
       brightness !== null && strings.levelOf(brightness),
       breathing && strings.breathingShort,
     ].filter(Boolean);
@@ -59,6 +71,7 @@ class LightStore {
     return this.#change(() => ipc.setColour(name, rgb), {
       colour: name,
       zones: rgb,
+      effect: this.now.effect && usesColours(this.now.effect) ? this.now.effect : null,
       ...(name === 'custom' && { custom: rgb }),
     });
   }
@@ -72,7 +85,22 @@ class LightStore {
   }
 
   setBreathing(on: boolean): Promise<void> {
-    return this.#change(() => ipc.setBreathing(on), { breathing: on });
+    return this.#change(() => ipc.setBreathing(on), { breathing: on, effect: null });
+  }
+
+  setEffect(effect: Effect | null): Promise<void> {
+    return this.#change(() => ipc.setLightEffect(effect), { effect, breathing: this.now.breathing === null ? null : false });
+  }
+
+  saveOwn(name: string): Promise<void> {
+    const zones = this.custom.map(toRgb) as Zones;
+    const own = { name: name.trim(), zones };
+    const kept = this.now.own.some((one) => one.name === own.name);
+    return this.#change(() => ipc.saveColour(own.name, zones), { own: kept ? this.now.own.map((one) => (one.name === own.name ? own : one)) : [...this.now.own, own] });
+  }
+
+  deleteOwn(name: string): Promise<void> {
+    return this.#change(() => ipc.deleteColour(name), { own: this.now.own.filter((one) => one.name !== name) });
   }
 
   setSleep(seconds: number): Promise<void> {

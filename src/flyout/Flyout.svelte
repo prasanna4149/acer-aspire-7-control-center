@@ -1,11 +1,12 @@
 <script lang="ts">
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import BatteryMedium from '@lucide/svelte/icons/battery-medium';
+  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import Dial from '../lib/art/Dial.svelte';
   import Logo from '../lib/art/Logo.svelte';
   import ConfirmGpuOff from '../lib/components/ConfirmGpuOff.svelte';
   import Segment from '../lib/components/Segment.svelte';
-  import { gpuRest } from '../lib/format';
+  import { batteryTime, gpuRest } from '../lib/format';
   import * as ipc from '../lib/ipc';
   import { MODES } from '../lib/modes';
   import { controls } from '../lib/stores/controls.svelte';
@@ -26,6 +27,7 @@
   const at = $derived(MODES.findIndex((mode) => mode.id === controls.powerMode));
   const FANS = (['automatic', 'maximum', 'custom'] as const).map((id) => ({ id, name: strings.fanModes[id] }));
   const LEVELS = [0, 1, 2, 3, 4].map((id) => ({ id, name: id ? String(id) : strings.off }));
+  const overlay = $derived(settings.config?.overlay);
   const rpm = (n: number | undefined) => (n === undefined ? '' : strings.rpm(n));
 </script>
 
@@ -33,7 +35,8 @@
 <main>
   <header>
     <Logo /><h2>{strings.appName}</h2>
-    {#if now?.battery}<span><BatteryMedium size={18} strokeWidth={1.75} />{now.battery.level_pct}%</span>{/if}
+    {#if now?.battery}<span title={batteryTime(now)}><BatteryMedium size={18} strokeWidth={1.75} />{now.battery.level_pct}%</span>{/if}
+    {#if overlay}<button class="icon-btn" aria-pressed={overlay.on} aria-label={strings.overlay} title={strings.overlay} onclick={() => settings.write('overlay', ipc.toggleOverlay)}><Gamepad2 size={18} strokeWidth={1.75} /></button>{/if}
     <button class="icon-btn" aria-label={strings.openApp} title={strings.openApp} onclick={() => ipc.showMain()}><ArrowUpRight size={18} strokeWidth={1.75} /></button>
   </header>
   <div class="dials">
@@ -48,6 +51,10 @@
     {/each}
   </div>
   <div class="row"><span>{strings.fans}</span><Segment wide label={strings.fanMode} options={FANS} value={controls.fanMode} choose={(id) => controls.setFanMode(id)} /></div>
+  <div class="row"><span>{strings.fullSpeed}</span>
+    {#if now?.full}<button class="btn" onclick={() => controls.setFullSpeed(false)}>{now.full.left_s === null ? strings.fullEnd : strings.fullLeftShort(now.full.left_s)}</button>
+    {:else}<button class="btn" disabled={controls.fanMode === 'maximum'} onclick={() => controls.setFullSpeed(true)}>{strings.fullStartShort}</button>{/if}
+  </div>
   <div class="row"><span>{strings.keyboardShort}</span><Segment wide label={strings.keyboardLight} options={LEVELS} value={light.now.brightness} choose={(level) => light.setBrightness(level)} /></div>
   {#if profiles.length}
     <div class="row">
@@ -65,6 +72,7 @@
   {/if}
   </fieldset>
   {#if controls.error}<p role="status">{strings.writeFailed} {controls.error}</p>{/if}
+  {#if now?.full?.left_s === null}<p role="status" class="warn">{strings.fullHot}</p>{/if}
   {#if now?.gpu_switching}<p role="status" class="wait">{strings.gpuSwitching}</p>{/if}
   {#if live.watchOnly}<p class="warn">{strings.watchOnly}</p>{/if}
   {#if now?.old_app_running}<p class="warn">{strings.oldAppChanges}</p>{/if}
@@ -78,6 +86,7 @@
   header span { display: flex; align-items: center; gap: 6px; font: 600 17px/1 var(--font-num); }
   header span :global(svg) { color: var(--sub); }
   header button { margin-right: -8px; }
+  header button[aria-pressed='true'] { color: var(--accent); background: var(--well); }
   .dials { --dial: 150px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .modes { position: relative; flex: none; margin: 0 -8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; border-radius: 12px; background: var(--well); }
   .modes i { position: absolute; inset: 0 auto 0 0; width: 25%; transform: translateX(calc(var(--at) * 100%)); transition: transform var(--t-entry) var(--ease); }

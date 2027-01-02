@@ -34,7 +34,7 @@
   </button>
   <button onclick={() => view.open('lighting')}>
     <span><PART_INFO.lighting.Icon size={16} strokeWidth={1.75} />{strings.titles.lighting}</span>
-    <strong class="word">{light.now.colour ? strings.colourNames[light.now.colour] : strings.lightNotSet}</strong>
+    <strong class="word">{light.name ?? strings.lightNotSet}</strong>
     <div class={{ zones: true, off: level === 0 }}>{#each light.look.zones as zone, i (i)}<i style:background={light.now.zones ? zone : 'var(--rail)'}></i>{/each}</div>
     <em>{level === null ? '' : level ? strings.levelOf(level) : strings.lightOff}</em>
   </button>

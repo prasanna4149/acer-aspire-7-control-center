@@ -15,6 +15,26 @@ export interface GpuReadings {
   power_w: number;
   memory_used_mb: number;
   memory_total_mb: number;
+  /** Why it runs slower than it could. Only under load. */
+  slow: 'heat' | 'power' | null;
+  apps: GpuApp[];
+}
+
+/** A program that runs on the NVIDIA GPU and so keeps it awake. */
+export interface GpuApp {
+  name: string;
+  /** Null when Windows has no choice for it. */
+  path: string | null;
+  /** It gets the Intel chip from its next start on. */
+  intel: boolean;
+}
+
+/** What the battery held when full, once a day. */
+export interface BatteryDay {
+  /** Seconds since 1970. */
+  time: number;
+  full_mwh: number;
+  design_mwh: number;
 }
 
 export type Gpu = { state: 'asleep' } | { state: 'off' } | { state: 'unknown' } | ({ state: 'awake' } & GpuReadings);
@@ -45,13 +65,23 @@ export type Rgb = [number, number, number];
 /** Left, middle, right. */
 export type Zones = [Rgb, Rgb, Rgb];
 
+export type Effect = 'random' | 'spectrum' | 'wave' | 'heartbeat' | 'temperature' | 'battery' | 'mode' | 'screen' | 'music';
+export interface OwnColour {
+  name: string;
+  zones: Zones;
+}
+
 /** The keyboard light as last set. The laptop cannot report it. */
 export interface Light {
   colour: ColourName | null;
   zones: Zones | null;
   custom: Zones | null;
+  /** Own colours with a name. */
+  own: OwnColour[];
   brightness: number | null;
   breathing: boolean | null;
+  /** Instead of a still light. Never together with breathing. */
+  effect: Effect | null;
   sleep_s: number | null;
   restore: boolean;
 }
@@ -59,10 +89,13 @@ export interface Light {
 export interface Live {
   fans: { cpu: FanReading; gpu: FanReading } | null;
   fans_error: string | null;
-  cpu: { load_pct: number; clock_mhz: number } | null;
+  /** `power_w` is for the whole chip, and empty where Windows does not measure it. */
+  cpu: { load_pct: number; clock_mhz: number; power_w: number | null } | null;
   gpu: Gpu | null;
   memory: { used_mb: number; total_mb: number } | null;
   battery: Battery | null;
+  /** Until it is empty, or until charging stops. */
+  battery_min: number | null;
   charge_limit: ChargeLimit | null;
   capabilities: { nvidia_off: boolean; gpu_switch: boolean; breathing: boolean } | null;
   /** The NVIDIA GPU is being switched, or Windows is asking about it. */
@@ -71,9 +104,17 @@ export interface Live {
   /** False on another laptop model: the app only watches it. */
   known_laptop: boolean;
   refresh_hz: number | null;
+  /** Only while a profile has it. */
+  screen_pct: number | null;
   /** The modes sent since the app started. */
   power_mode: PowerMode | null;
   fan_mode: FanMode | null;
+  /** What a light that follows something shows now. */
+  light_now: Zones | null;
+  /** Both fans run at full speed for a while, and `fan_mode` comes back afterwards. Without `left_s` it lasts until the laptop is cool. */
+  full: { left_s: number | null } | null;
+  /** Quiet holds the processor at about 15 W. */
+  cpu_held: boolean;
   key_locks: { fn_lock: boolean; win_lock: boolean; swap: boolean } | null;
   touchpad: boolean | null;
   camera: boolean | null;
@@ -123,15 +164,46 @@ export interface Profile {
   power_mode: PowerMode | null;
   fan_mode: FanMode | null;
   curve: Curve | null;
-  light: Pick<Light, 'colour' | 'zones' | 'brightness' | 'breathing'>;
+  light: Pick<Light, 'colour' | 'zones' | 'brightness' | 'breathing' | 'effect'>;
   refresh_hz: number | null;
+  screen_pct: number | null;
+  boost: Boost | null;
+  charge: ChargeChoice | null;
+  /** The name of a mouse profile. */
+  mouse: string | null;
 }
-/** The names of the profiles; null does nothing. */
-export interface Rules {
-  charger: string | null;
-  battery: string | null;
-  low: string | null;
-  low_pct: number;
+/** `on: false` charges to 100%. */
+export interface ChargeChoice { on: boolean; start: number; stop: number }
+/** What can be added to a profile, besides the mouse. */
+export type Extra = 'screen' | 'boost' | 'charge';
+/** Times are minutes since midnight. */
+export type When =
+  | { kind: 'charger' | 'battery' | 'screen' }
+  | { kind: 'low'; pct: number }
+  | { kind: 'program'; path: string }
+  | { kind: 'time'; from: number; to: number }
+  | { kind: 'hot'; temp_c: number; minutes: number };
+/** The first one in the list that holds decides. */
+export interface Rule { id: number; when: When; profile: string }
+export interface Program { path: string; title: string }
+/** In which power modes the processor may run above its base speed. */
+export interface Boost {
+  quiet: boolean;
+  power_saving: boolean;
+  entertainment: boolean;
+  performance: boolean;
+  /** Never on battery, whatever the mode says. */
+  off_on_battery: boolean;
+}
+/** The small readings above other windows. At least one reading has to stay on. */
+export interface Overlay {
+  on: boolean;
+  corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  size: 'small' | 'medium' | 'large';
+  temp: boolean;
+  load: boolean;
+  watts: boolean;
+  fans: boolean;
 }
 export interface Config {
   theme: 'dark' | 'light' | 'windows' | null;
@@ -142,26 +214,52 @@ export interface Config {
   notify_mode: boolean;
   notify_locks: boolean;
   warn_heat: boolean;
+  full_when_hot: boolean;
+  /** The limit that comes back after charging to 100% once. */
+  charge_once: { start: number; stop: number } | null;
+  boost: Boost;
+  overlay: Overlay;
   welcome_seen: boolean;
   curve: Curve | null;
   profiles: Profile[];
   mouse_profiles: MouseProfile[];
-  rules: Rules;
+  shortcuts: Shortcut[];
+  /** The icon next to the clock shows the temperature. */
+  tray_temp: boolean;
+  /** The question to GitHub about new versions. Off until chosen. */
+  news: { on: boolean; asked: number | null };
+  rules: Rule[];
+  ruled: { winner: number | null } | null;
+  charge: ChargeChoice | null;
 }
 
+/** `key` is a Windows virtual key code. */
+export interface ShortcutKeys { ctrl: boolean; alt: boolean; shift: boolean; win: boolean; key: number }
+export type ShortcutAction =
+  | { kind: 'mode'; mode: PowerMode }
+  | { kind: 'fan'; mode: FanMode }
+  | { kind: 'next-mode' | 'full-speed' | 'light-up' | 'light-down' | 'light-switch' | 'window' }
+  | { kind: 'profile'; name: string }
+  | { kind: 'open'; target: string }
+  | { kind: 'type'; text: string };
+/** One that opens or types something is off after an import. */
+export interface Shortcut { keys: ShortcutKeys; action: ShortcutAction; on: boolean }
+/** Why a shortcut is not taken. */
+export type ShortcutRefusal = 'alone' | 'key' | 'windows' | 'programs' | 'listed' | 'taken' | 'many' | 'target' | 'missing' | 'text';
+
 export type KeyLock = 'fn_lock' | 'win_lock' | 'swap';
-export type Option = 'keep_in_tray' | 'restore_after_sleep' | 'notify_mode' | 'notify_locks' | 'warn_heat' | 'welcome_seen';
+export type Option = 'keep_in_tray' | 'restore_after_sleep' | 'notify_mode' | 'notify_locks' | 'warn_heat' | 'full_when_hot' | 'welcome_seen' | 'ask_version' | 'tray_temp';
 
 export type Popup =
   | { kind: 'mode'; mode: PowerMode }
   | { kind: 'open_app' }
   | { kind: 'light'; level: number }
-  | { kind: 'caps' | 'num' | 'scroll' | 'touchpad' | 'camera' | 'fn_lock' | 'airplane' | 'charging'; on: boolean }
+  | { kind: 'caps' | 'num' | 'scroll' | 'touchpad' | 'camera' | 'fn_lock' | 'airplane' | 'charging' | 'full_speed'; on: boolean }
   | { kind: 'fan'; mode: FanMode }
-  | { kind: 'hot'; temp_c: number }
+  | { kind: 'hot' | 'fans_full'; temp_c: number }
   | { kind: 'no_temps'; automatic: boolean }
   | { kind: 'settings'; restored: boolean }
-  | { kind: 'restarted' | 'gpu_on' }
+  | { kind: 'restarted' | 'gpu_on' | 'back' }
   | { kind: 'profile'; name: string }
   | { kind: 'failed'; text: string };
 
@@ -239,6 +337,8 @@ export const setMouseProfiles = (profiles: MouseProfile[]) => invoke<void>('set_
 export const getInput = () => invoke<Input>('get_input');
 export const setInput = (input: Input) => invoke<Input>('set_input', { input });
 export const getHistory = () => invoke<Sample[]>('get_history');
+/** The last day, or up to 7. */
+export const getDays = (days: number) => invoke<Sample[]>('get_days', { days });
 export const getLive = () => invoke<Live>('get_live');
 export const getSystem = () => invoke<System>('get_system');
 export const getConfig = () => invoke<Config>('get_config');
@@ -247,6 +347,9 @@ export const setTheme = (theme: NonNullable<Config['theme']>) => invoke<void>('s
 export const setPowerMode = (mode: PowerMode) => invoke<string | null>('set_power_mode', { mode });
 export const turnGpuOn = () => invoke<void>('turn_gpu_on');
 export const setFanMode = (mode: FanMode) => invoke<void>('set_fan_mode', { mode });
+/** Both fans at full speed for a minute, or back to the chosen mode. */
+export const setFullSpeed = (on: boolean) => invoke<void>('set_full_speed', { on });
+export const setBoost = (boost: Boost) => invoke<void>('set_boost', { boost });
 /** The curve that is in the laptop now. */
 export const getFanCurve = () => invoke<Curve>('get_fan_curve');
 /** Also turns Custom on. */
@@ -256,26 +359,53 @@ export const updateProfile = (name: string) => invoke<void>('update_profile', { 
 export const renameProfile = (name: string, to: string) => invoke<void>('rename_profile', { name, to });
 export const deleteProfile = (name: string) => invoke<void>('delete_profile', { name });
 export const applyProfile = (name: string) => invoke<void>('apply_profile', { name });
-export const setRules = (rules: Rules) => invoke<void>('set_rules', { rules });
+export const setRules = (rules: Rule[]) => invoke<void>('set_rules', { rules });
+export const setProfilePart = (name: string, part: Extra, on: boolean) => invoke<void>('set_profile_part', { name, part, on });
+export const setProfileMouse = (name: string, mouse: string | null) => invoke<void>('set_profile_mouse', { name, mouse });
+export const getPrograms = () => invoke<Program[]>('get_programs');
+export const pickProgram = () => invoke<string | null>('pick_program');
 export const setRefreshRate = (hz: number) => invoke<void>('set_refresh_rate', { hz });
 export const setMatchCharger = (on: boolean) => invoke<void>('set_match_charger', { on });
 export const setColour = (name: ColourName, zones: Zones) => invoke<void>('set_colour', { name, zones });
 export const setBrightness = (level: number) => invoke<void>('set_brightness', { level });
 export const setBreathing = (on: boolean) => invoke<void>('set_breathing', { on });
+export const setLightEffect = (effect: Effect | null) => invoke<void>('set_light_effect', { effect });
+export const saveColour = (name: string, zones: Zones) => invoke<void>('save_colour', { name, zones });
+export const deleteColour = (name: string) => invoke<void>('delete_colour', { name });
 export const setLightSleep = (seconds: number) => invoke<void>('set_light_sleep', { seconds });
 export const setLightRestore = (on: boolean) => invoke<void>('set_light_restore', { on });
 /** `[start, stop]`, or null to charge to 100%. Answers with what the laptop then reports. */
+export const setChargeOnce = (on: boolean) => invoke<void>('set_charge_once', { on });
+export const getBatteryDays = () => invoke<BatteryDay[]>('get_battery_days');
+export const setGpuChoice = (path: string, intel: boolean) => invoke<void>('set_gpu_choice', { path, intel });
 export const setChargeLimit = (limit: [number, number] | null) => invoke<ChargeLimit>('set_charge_limit', { limit });
 export const setKeyLock = (lock: KeyLock, on: boolean) => invoke<void>('set_key_lock', { lock, on });
 export const setTouchpad = (on: boolean) => invoke<void>('set_touchpad', { on });
 export const setCamera = (on: boolean) => invoke<void>('set_camera', { on });
 export const setAirplane = (on: boolean) => invoke<void>('set_airplane', { on });
 export const setOption = (option: Option, on: boolean) => invoke<void>('set_option', { option, on });
+export const setOverlay = (look: Overlay) => invoke<void>('set_overlay', { look });
+export const toggleOverlay = () => invoke<void>('toggle_overlay');
 export const setAutostart = (on: boolean) => invoke<void>('set_autostart', { on });
 export const setOldApp = (off: boolean) => invoke<void>('set_old_app', { off });
 /** Answers with the file it wrote. */
 export const exportSettings = () => invoke<string>('export_settings');
 export const importSettings = (text: string) => invoke<void>('import_settings', { text });
+/** Pages outside the app. The backend holds their addresses. */
+export type Link = 'night_light' | 'display' | 'acer_support' | 'new_problem';
+export const openLink = (link: Link) => invoke<void>('open_link', { link });
+/** The newer version, if GitHub told about one. */
+export const getNewVersion = () => invoke<string | null>('get_new_version');
+export const openRelease = () => invoke<void>('open_release');
+export const getReport = () => invoke<string>('get_report');
 export const openLogs = () => invoke<void>('open_logs');
+/** The ones that Windows or another program has now. */
+export const getTakenShortcuts = () => invoke<ShortcutKeys[]>('get_taken_shortcuts');
+/** While keys are recorded: otherwise the page does not get the ones in use. Ends by itself after 30 s. */
+export const restShortcuts = (on: boolean) => invoke<void>('rest_shortcuts', { on });
+export const checkShortcutKeys = (keys: ShortcutKeys) => invoke<ShortcutRefusal | null>('check_shortcut_keys', { keys });
+export const addShortcut = (shortcut: Shortcut) => invoke<ShortcutRefusal | null>('add_shortcut', { shortcut });
+export const removeShortcut = (keys: ShortcutKeys) => invoke<void>('remove_shortcut', { keys });
+export const switchShortcut = (keys: ShortcutKeys, on: boolean) => invoke<void>('switch_shortcut', { keys, on });
 export const getPopup = () => invoke<Popup | null>('get_popup');
 export const showMain = () => invoke<void>('show_main');

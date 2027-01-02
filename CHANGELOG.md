@@ -5,6 +5,7 @@ are in section 12 of the phase 5 file. Plan and progress: [docs/product/phases.m
 
 | Phase | Date | Changes |
 |---|---|---|
+| 8 Power, heat and battery (to be tried) | 2 January 2027 | [phase-8-power-heat.md](docs/changelog/phase-8-power-heat.md) |
 | 7 Strong base (to be tried) | 2 January 2027 | [phase-7-strong-base.md](docs/changelog/phase-7-strong-base.md) |
 | 6 Devices | 1 January 2027 | [phase-6-devices.md](docs/changelog/phase-6-devices.md) |
 | New look | 1 January 2027 | [new-look.md](docs/changelog/new-look.md) |

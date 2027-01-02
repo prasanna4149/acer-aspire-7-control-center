@@ -23,6 +23,25 @@ first run, a new Rust version, or a week without a run starts without them and t
 A release has the installer, `ControlCenter.cer` and `SHA256SUMS.txt`. Steps to install are in
 [releases/install.md](../releases/install.md), which is added to the notes of each release.
 
+## winget
+Not submitted yet. `packaging/winget/` has the three manifests (schema 1.12.0) with `{version}` and `{sha256}` left open. After a release is
+**published** (a draft has no public address):
+1. Download `ControlCenter-<version>-setup.exe` from the release page, and compare it with `SHA256SUMS.txt`.
+2. `powershell -ExecutionPolicy Bypass -File packaging\winget\fill.ps1 -Version <version> -Installer <the file>`. It checks the name and the
+   signature, fills in both values, and runs `winget validate`. The result is in `packaging/winget/out/` (not in git).
+3. Send that folder as a pull request to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), by hand, one version each time.
+   The name `prasanna4149.ControlCenter` cannot easily be changed after the first one.
+
+| winget needs | State |
+|---|---|
+| type, scope | NSIS (`nullsoft`), for the whole computer, asks for admin rights itself |
+| silent install | `/S`, known to winget for this type. The release workflow installs and removes it that way. All our messages answer themselves |
+| name in Windows | key and name `Control Center`. The old app is "Control Center 3.0 Package ...", under another key |
+| an installer that works without the old app | It installs without error, also on another computer, but is then **not complete**: no `InsydeDCHU.dll`, so no temperatures or controls. A silent install does not say so; `InstallationNotes` does |
+
+It may be refused or held up: Microsoft does not know our certificate, so SmartScreen or Defender may stop it in their tests, and the
+app is for one laptop and needs another program first. Ask in winget-pkgs before the first pull request.
+
 ## The vendor DLL
 `InsydeDCHU.dll` may not be published, so it is not in git, not on GitHub and not in the installer. The installer copies
 it from `C:\Program Files (x86)\ControlCenter\DCHU\`, where the old app keeps it. That copy has the same code as the one in

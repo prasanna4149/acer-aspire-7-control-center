@@ -29,8 +29,8 @@ const POWER_ON: u32 = 1;
 
 #[derive(Serialize)]
 pub struct GraphicsChip {
-    name: String,
-    driver: String,
+    pub name: String,
+    pub driver: String,
 }
 
 pub fn graphics_chips() -> Vec<GraphicsChip> {

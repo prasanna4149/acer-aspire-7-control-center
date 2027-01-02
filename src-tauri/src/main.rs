@@ -4,21 +4,30 @@
 mod actions;
 mod config;
 mod curve;
+mod effects;
 mod firmware;
 mod gpu;
+mod health;
 mod heat;
 mod history;
 mod ipc;
+mod layers;
 mod live;
 mod mouse;
+mod news;
 mod os;
+mod overlay;
 mod panes;
 mod profiles;
+mod quick;
+mod report;
 mod rules;
+mod shortcuts;
 mod tray;
+mod when;
 
 use firmware::{mock::Mock, queue::Queue, real::Real};
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 fn main() {
     // The elevated copies, which each do one thing and end.
@@ -27,6 +36,7 @@ fn main() {
     let helper: Option<fn(bool) -> i32> = match first.as_deref() {
         Some(os::nvidia_power::ARGUMENT) => Some(os::nvidia_power::helper),
         Some(os::gpu_task::ARGUMENT) => Some(os::gpu_task::helper),
+        Some(os::boost::ARGUMENT) => Some(os::boost::helper),
         // "off" blocks the old app, so the helper gets "blocked".
         Some(os::old_app::ARGUMENT) => Some(|on| os::old_app::helper(!on)),
         _ => None,
@@ -58,15 +68,19 @@ fn main() {
             std::thread::spawn(move || panes::open_main(&app));
         }))
         .manage(live::Latest::default())
-        .manage(history::History::default())
+        .manage(history::History::open(sample))
+        .manage(health::Health::open(sample))
         .manage(panes::Popups::default())
         .manage(events)
         .manage(actions::Modes::default())
+        .manage(tray::Tray::default())
         .manage(ipc::Control::new(firmware, config::Store::open(sample), sample, known))
         .manage(ipc::devices::Desk::new(sample))
+        .manage(overlay::Overlay::default())
         .invoke_handler(tauri::generate_handler![
             ipc::get_live,
             ipc::get_history,
+            ipc::get_days,
             ipc::get_system,
             ipc::get_config,
             ipc::get_popup,
@@ -74,6 +88,8 @@ fn main() {
             ipc::set_power_mode,
             ipc::turn_gpu_on,
             ipc::set_fan_mode,
+            ipc::set_full_speed,
+            ipc::set_boost,
             ipc::set_fan_curve,
             ipc::get_fan_curve,
             ipc::set_refresh_rate,
@@ -84,12 +100,22 @@ fn main() {
             ipc::delete_profile,
             ipc::apply_profile,
             ipc::set_rules,
+            ipc::automatic::set_profile_part,
+            ipc::automatic::set_profile_mouse,
+            ipc::automatic::get_programs,
+            ipc::automatic::pick_program,
             ipc::set_colour,
             ipc::set_brightness,
             ipc::set_breathing,
+            ipc::light::set_light_effect,
+            ipc::light::save_colour,
+            ipc::light::delete_colour,
             ipc::set_light_sleep,
             ipc::set_light_restore,
             ipc::set_charge_limit,
+            ipc::set_charge_once,
+            ipc::get_battery_days,
+            ipc::set_gpu_choice,
             ipc::set_key_lock,
             ipc::set_touchpad,
             ipc::set_camera,
@@ -101,6 +127,12 @@ fn main() {
             ipc::import_settings,
             ipc::open_logs,
             ipc::show_main,
+            ipc::shortcuts::get_taken_shortcuts,
+            ipc::shortcuts::rest_shortcuts,
+            ipc::shortcuts::check_shortcut_keys,
+            ipc::shortcuts::add_shortcut,
+            ipc::shortcuts::remove_shortcut,
+            ipc::shortcuts::switch_shortcut,
             ipc::devices::get_plugged,
             ipc::devices::read_mouse,
             ipc::devices::back_up_mouse,
@@ -112,6 +144,12 @@ fn main() {
             ipc::devices::get_input,
             ipc::devices::set_input,
             ipc::devices::sample_cable,
+            ipc::overlay::set_overlay,
+            ipc::overlay::toggle_overlay,
+            ipc::help::get_new_version,
+            ipc::help::open_link,
+            ipc::help::open_release,
+            ipc::help::get_report,
             ipc::sample_key,
             ipc::sample_power,
         ])
@@ -137,6 +175,11 @@ fn main() {
                     os::log::failed("asking for a start after a crash", os::restart::register());
             }
             tray::create(app)?;
+            let told = handle.clone();
+            let port = handle.state::<ipc::devices::Desk>().port(move || {
+                let _ = told.emit("mouse:changed", ());
+            });
+            let _ = handle.state::<ipc::Control>().mouse.set(port);
             match handle.state::<ipc::Control>().config.settle() {
                 config::Found::Fine => {}
                 found => {
@@ -168,8 +211,12 @@ fn main() {
             if !keys_ok {
                 os::log::line("the keys cannot be watched");
             }
+            overlay::apply(&handle);
+            ipc::shortcuts::start(&handle);
             live::start(handle.clone(), keys_ok);
             rules::start(handle.clone());
+            effects::start(handle.clone());
+            news::start(handle.clone());
             handle.state::<actions::Events>().send(actions::Event::Start);
             if !in_tray {
                 panes::open_main(&handle);
@@ -201,6 +248,13 @@ fn main() {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             // Also waits for a save that is under way.
             RunEvent::Exit => {
+                app.state::<overlay::Overlay>().close();
+                // First, in case Windows is closing and gives little time.
+                let _ = os::log::failed(
+                    "putting the fans back",
+                    app.state::<ipc::Control>().end_full(),
+                );
+                app.state::<history::History>().save();
                 app.state::<ipc::devices::Desk>().leave();
                 os::log::line("ended");
             }

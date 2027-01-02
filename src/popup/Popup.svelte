@@ -41,6 +41,8 @@
       }
       case 'open_app':
         return { Icon: TriangleAlert, title: strings.powerMode, line: strings.openToChange };
+      case 'back':
+        return { Icon: Bookmark, title: strings.profile, line: strings.settingsBack };
       case 'light':
         return { Icon: Sun, title: strings.keyboardLight, line: popup.level ? strings.levelOf(popup.level) : strings.off };
       case 'caps':
@@ -51,6 +53,8 @@
         return { Icon: Keyboard, title: strings.scrollLock, line: onOff(popup.on) };
       case 'fan':
         return { Icon: Fan, title: strings.fanMode, line: strings.fanModes[popup.mode] };
+      case 'full_speed':
+        return { Icon: Fan, title: strings.fullSpeed, line: popup.on ? strings.fullStartShort : strings.off };
       case 'charging':
         return { Icon: BatteryMedium, title: strings.titles.battery, line: popup.on ? strings.charging : strings.notCharging };
       case 'fn_lock':
@@ -63,6 +67,8 @@
         return { Icon: Camera, title: strings.camera, line: onOff(popup.on) };
       case 'hot':
         return { Icon: Thermometer, title: strings.hotTitle, line: `${popup.temp_c} °C`, colour: 'var(--crit)' };
+      case 'fans_full':
+        return { Icon: Fan, title: strings.fansFullTitle, line: `${popup.temp_c} °C`, colour: 'var(--crit)' };
       case 'no_temps':
         return { Icon: Thermometer, title: strings.noTempsTitle, line: popup.automatic ? strings.noTempsAutomatic : strings.noTempsLine, colour: 'var(--crit)' };
       case 'settings':

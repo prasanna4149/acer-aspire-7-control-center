@@ -39,6 +39,8 @@
   ${If} $UpdateMode <> 1
   ${AndIf} $EXEDIR != $INSTDIR
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --tasks off'
+    ; Windows decides again when the processor may boost.
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --boost off'
   ${EndIf}
   ; The old app works again after this one is gone.
   ${If} $UpdateMode <> 1

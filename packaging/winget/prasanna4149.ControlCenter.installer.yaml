@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+PackageIdentifier: prasanna4149.ControlCenter
+PackageVersion: {version}
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.22000.0
+InstallerType: nullsoft
+Scope: machine
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+ElevationRequirement: elevatesSelf
+ProductCode: Control Center
+AppsAndFeaturesEntries:
+- DisplayName: Control Center
+  Publisher: Control Center
+  ProductCode: Control Center
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/prasanna4149/acer-aspire-7-control-center/releases/download/v{version}/ControlCenter-{version}-setup.exe
+  InstallerSha256: {sha256}
+ManifestType: installer
+ManifestVersion: 1.12.0

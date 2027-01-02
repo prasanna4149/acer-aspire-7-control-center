@@ -51,6 +51,19 @@ pub enum Zone {
     Right = 242,
 }
 
+/// What the keyboard can show by itself. The names come from other projects; docs/hardware/keyboard-backlight.md
+/// says what each one does here.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BuiltIn {
+    Random,
+    Cycle,
+    Wave,
+    Dance,
+    Tempo,
+    Flash,
+}
+
 /// Off and the four steps the keyboard has.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "u8", into = "u8")]
@@ -105,6 +118,8 @@ pub enum Write {
     /// The light on or off, sent after the colours or the brightness.
     Backlight(bool),
     Brightness(Brightness),
+    /// Runs in the keyboard until colours are sent again.
+    BuiltIn(BuiltIn),
     /// Function 63 of command 4.
     Breathing(bool),
     /// Seconds without typing until the light goes off. `None` keeps it on.
@@ -150,6 +165,17 @@ impl Write {
             Self::Brightness(level) => {
                 let value = [0, 47, 95, 143, 191][level as usize];
                 (LIGHT, [value, 0, 0, 244])
+            }
+            Self::BuiltIn(effect) => {
+                let top = match effect {
+                    BuiltIn::Random => 0x70,
+                    BuiltIn::Cycle => 0x33,
+                    BuiltIn::Wave => 0xb0,
+                    BuiltIn::Dance => 0x80,
+                    BuiltIn::Tempo => 0x90,
+                    BuiltIn::Flash => 0xa0,
+                };
+                (LIGHT, [0, 0, 0, top])
             }
             Self::Breathing(on) => (FUNCTION, [63, u8::from(on), 0, 0]),
             Self::LightSleep(None) => (SETTING, [0, 0, 0, 24]),
@@ -219,6 +245,8 @@ mod tests {
             assert_eq!(bytes(write), (103, [value, 0, 0, 244, 0, 0]));
         }
         assert!(Brightness::try_from(5).is_err());
+        assert_eq!(bytes(Write::BuiltIn(BuiltIn::Cycle)), (103, [0, 0, 0, 0x33, 0, 0]));
+        assert_eq!(bytes(Write::BuiltIn(BuiltIn::Wave)), (103, [0, 0, 0, 0xb0, 0, 0]));
         assert_eq!(bytes(Write::Breathing(true)), (4, [63, 1, 0, 0, 0, 0]));
         assert_eq!(bytes(Write::LightSleep(None)), (121, [0, 0, 0, 24, 0, 0]));
         assert_eq!(bytes(Write::LightSleep(Some(300))), (121, [0xff, 0x2c, 0x01, 24, 0, 0]));

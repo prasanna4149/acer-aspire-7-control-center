@@ -54,5 +54,5 @@ app crashed at about one start in eight.
 2. Do the calls need admin rights?
 3. Fan mode names 5 and 8.
 4. ~~Does writing the battery charge limit work as documented?~~ Yes, with function 31 (1 Jan 2027).
-5. What the built-in effects in [keyboard-backlight.md](keyboard-backlight.md) do here. Their names come from another project; only breathing was seen.
+5. What the built-in effects in [keyboard-backlight.md](keyboard-backlight.md) do here. Their names come from another project; only Random and breathing do something (tried on 2 January 2027). Closed.
 6. ~~Does the fan curve write work?~~ Yes (1 Jan 2027), see [sensors-and-fans.md](sensors-and-fans.md). Fn lock, Windows key lock and Win/Fn swap work (1 Jan 2027).

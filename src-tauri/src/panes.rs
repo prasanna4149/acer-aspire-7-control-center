@@ -60,7 +60,15 @@ pub enum Popup {
     Charging {
         on: bool,
     },
+    /// Both fans at full speed for a minute, or not any more.
+    FullSpeed {
+        on: bool,
+    },
     Hot {
+        temp_c: u32,
+    },
+    /// So hot that both fans run at full speed now.
+    FansFull {
         temp_c: u32,
     },
     /// The temperatures cannot be read. `automatic`: an own fan curve was switched off for it.
@@ -79,6 +87,8 @@ pub enum Popup {
     Profile {
         name: String,
     },
+    /// A rule ended, and the settings from before are back.
+    Back,
     Failed {
         text: String,
     },
@@ -88,6 +98,7 @@ impl Popup {
     fn shown(&self) -> Duration {
         match self {
             Self::Hot { .. }
+            | Self::FansFull { .. }
             | Self::NoTemps { .. }
             | Self::Settings { .. }
             | Self::Restarted

@@ -34,6 +34,23 @@ Measured on 1 Jan 2027, on the charger, all threads busy, about 35 s per mode [t
 
 A change takes 10 to 20 s to show. Going back to Quiet lowers the clock again.
 
+Measured again on 2 Jan 2027 with the watts Windows counts (`\Energy Meter(RAPL_Package0_PKG)\Power`), on the charger, all threads busy,
+35 s per mode, boost on [tested]:
+
+| Mode | First 15 s | After 20 s |
+|---|---|---|
+| Quiet | 27 to 30 W, 2.7 to 2.87 GHz, 64 to 67 °C | **about 15 W**, 1.35 GHz, 58 °C |
+| Performance | 31 to 33 W, 2.96 GHz | the same, up to 73 °C; no limit seen |
+
+- The load Windows reports falls to about 61% in Quiet although every thread is busy, because it also counts the low clock.
+- The Windows counter "% Performance Limit" says 90% with flags 2 in both modes and at rest. It is of no use here.
+- Power Saving was not measured with watts, so the app names a limit only in Quiet.
+
+## Processor boost
+Windows setting `PERFBOOSTMODE` in the power plan: 2 ("Aggressive") on the charger and on battery here. The three Windows power modes do
+not set it, so a value in the plan works in all of them [tested]. A normal user may change it. The app turns it off in Quiet and Power
+Saving unless the user chooses otherwise; this is our own choice, and the old app does not touch it.
+
 ## NVIDIA GPU in Power Saving
 
 The old app asks first: "Applications using the Nvidia GPU will be shut down in Power Saving Mode."

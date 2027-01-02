@@ -8,12 +8,12 @@ use windows::{
 /// Facts that do not change while the app runs, apart from drive health.
 #[derive(Serialize)]
 pub struct System {
-    maker: String,
-    model: String,
-    bios: String,
-    windows: String,
-    cpu: cpu::Cpu,
-    graphics: Vec<devices::GraphicsChip>,
+    pub maker: String,
+    pub model: String,
+    pub bios: String,
+    pub windows: String,
+    pub cpu: cpu::Cpu,
+    pub graphics: Vec<devices::GraphicsChip>,
     memory: memory::Memory,
     drives: Vec<drives::Drive>,
     display: Option<display::Display>,
@@ -71,6 +71,13 @@ pub fn registry_text(key: &HSTRING, name: &str) -> Option<String> {
         .ok()?;
     }
     Some(wide_text(&buffer))
+}
+
+/// Such as "26H2, build 26300".
+pub fn windows_build() -> String {
+    let key = HSTRING::from("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
+    let text = |name| registry_text(&key, name).unwrap_or_default();
+    format!("{}, build {}", text("DisplayVersion"), text("CurrentBuildNumber"))
 }
 
 /// The registry still says "Windows 10" on Windows 11, so ask Windows for its own name.

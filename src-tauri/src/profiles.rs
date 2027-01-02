@@ -1,18 +1,18 @@
-//! Named sets of choices, and the rules that pick one by charger and battery level.
+//! Named sets of choices. Which one a rule picks is in `when`.
 //! Everything here is plain data and pure functions; `ipc::Control` does the sending.
 
 use crate::{
-    config::{ColourName, Config, Light, Zones},
+    config::{ChargeChoice, ColourName, Config, Light, Zones},
     curve::{Curve, DEFAULT, SafeCurve},
+    effects::Effect,
     firmware::commands::{Brightness, FanMode, PowerMode},
+    os::boost::Boost,
+    when::{self, Rule, When},
 };
 use serde::{Deserialize, Serialize};
 
 const MOST: usize = 10;
-const LONGEST_NAME: usize = 24;
-const LOW_PCT: std::ops::RangeInclusive<u8> = 10..=50;
-/// Plugging in often reports twice within seconds, so a new source has to last this many checks.
-const SETTLED: u8 = 3;
+pub const LONGEST_NAME: usize = 24;
 
 /// What a profile sets. A part never chosen is empty and is left alone.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -25,6 +25,22 @@ pub struct Profile {
     pub curve: Option<Curve>,
     pub light: ProfileLight,
     pub refresh_hz: Option<u32>,
+    // These are only in it when they were added on the Modes page.
+    /// The laptop's own screen.
+    pub screen_pct: Option<u8>,
+    pub boost: Option<Boost>,
+    pub charge: Option<ChargeChoice>,
+    /// The name of a profile for the external mouse.
+    pub mouse: Option<String>,
+}
+
+/// What can be added to a profile. The mouse is chosen by name instead.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Extra {
+    Screen,
+    Boost,
+    Charge,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -34,137 +50,79 @@ pub struct ProfileLight {
     pub zones: Option<Zones>,
     pub brightness: Option<Brightness>,
     pub breathing: Option<bool>,
+    /// Empty with a colour means a still light.
+    pub effect: Option<Effect>,
 }
 
 impl Profile {
     /// The choices made in the app now, and the refresh rate of the screen.
     pub fn from_now(name: String, config: &Config, refresh_hz: Option<u32>) -> Self {
-        let Light { colour, zones, brightness, breathing, .. } = config.light;
+        let Light { colour, zones, brightness, breathing, effect, .. } = config.light;
         let custom = config.fan_mode == Some(FanMode::Custom);
         Self {
             name,
             power_mode: config.power_mode,
             fan_mode: config.fan_mode,
             curve: custom.then(|| config.curve.unwrap_or(DEFAULT)),
-            light: ProfileLight { colour, zones, brightness, breathing },
+            light: ProfileLight { colour, zones, brightness, breathing, effect },
             refresh_hz,
+            ..Self::default()
+        }
+    }
+
+    /// Adds a part as it is in use now, or takes it out.
+    pub fn set_extra(&mut self, extra: Extra, now: Option<&Extras>) {
+        match extra {
+            Extra::Screen => self.screen_pct = now.and_then(|now| now.screen_pct),
+            Extra::Boost => self.boost = now.map(|now| now.boost),
+            Extra::Charge => self.charge = now.and_then(|now| now.charge),
+        }
+    }
+
+    /// The same parts as in `old`, with what is in use now. Nobody can tell the mouse profile.
+    pub fn with_extras_of(mut self, old: &Self, now: &Extras) -> Self {
+        self.screen_pct = old.screen_pct.and(now.screen_pct.or(old.screen_pct));
+        self.boost = old.boost.and(Some(now.boost));
+        self.charge = old.charge.and(now.charge.or(old.charge));
+        self.mouse.clone_from(&old.mouse);
+        self
+    }
+
+    fn check(&self, config: &Config) -> Result<(), String> {
+        if self.screen_pct.is_some_and(|pct| pct > 100) {
+            return Err("the screen brightness goes up to 100%".into());
+        }
+        if self.charge.is_some_and(|c| !c.is_possible()) {
+            return Err("a profile has a charge limit that is not possible".into());
+        }
+        let gone = |name: &&String| !config.mouse_profiles.iter().any(|m| m.name == **name);
+        match self.mouse.as_ref().filter(gone) {
+            Some(name) => Err(format!("a profile uses the mouse profile {name}, which is gone")),
+            None => Ok(()),
         }
     }
 }
 
-/// Where the power comes from, as far as rules care.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Source {
-    Charger,
-    Battery,
-    /// On battery and below the chosen level.
-    Low,
-}
-
-/// The name of the profile for each source. Empty does nothing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Rules {
-    pub charger: Option<String>,
-    pub battery: Option<String>,
-    pub low: Option<String>,
-    pub low_pct: u8,
-}
-
-impl Default for Rules {
-    fn default() -> Self {
-        Self { charger: None, battery: None, low: None, low_pct: 20 }
-    }
-}
-
-impl Rules {
-    fn names_mut(&mut self) -> [&mut Option<String>; 3] {
-        [&mut self.charger, &mut self.battery, &mut self.low]
-    }
-
-    fn name(&self, source: Source) -> Option<&str> {
-        match source {
-            Source::Charger => self.charger.as_deref(),
-            Source::Battery => self.battery.as_deref(),
-            Source::Low => self.low.as_deref(),
-        }
-    }
-
-    fn uses(&self, name: &str) -> bool {
-        [Source::Charger, Source::Battery, Source::Low]
-            .into_iter()
-            .any(|source| self.name(source) == Some(name))
-    }
-
-    /// Low battery lasts until the charger is back, so a level around the limit changes nothing.
-    fn source(&self, plugged_in: bool, level_pct: u8, last: Option<Source>) -> Source {
-        if plugged_in {
-            Source::Charger
-        } else if self.low.is_some() && (last == Some(Source::Low) || level_pct < self.low_pct) {
-            Source::Low
-        } else {
-            Source::Battery
-        }
-    }
-}
-
-/// Decides when a rule acts: once, each time the source has changed and stays so. A change made
-/// by hand therefore lasts until then.
-pub struct Watch {
-    rules: Rules,
-    pub source: Option<Source>,
-    next: Option<(Source, u8)>,
-}
-
-impl Watch {
-    /// `source` is the one from before the app started.
-    pub fn new(rules: Rules, source: Option<Source>) -> Self {
-        Self { rules, source, next: None }
-    }
-
-    /// Called once a second. True when the rule for `self.source` is due.
-    pub fn step(&mut self, rules: &Rules, plugged_in: bool, level_pct: u8) -> bool {
-        let edited = *rules != self.rules;
-        if edited || self.source.is_none() {
-            // Editing a rule is no reason to switch. Start again from how things are.
-            self.rules = rules.clone();
-            self.source = Some(rules.source(plugged_in, level_pct, None));
-            self.next = None;
-            return false;
-        }
-        let now = rules.source(plugged_in, level_pct, self.source);
-        if self.source == Some(now) {
-            self.next = None;
-            return false;
-        }
-        let seen = match self.next {
-            Some((source, seen)) if source == now => seen + 1,
-            _ => 1,
-        };
-        self.next = Some((now, seen));
-        if seen < SETTLED {
-            return false;
-        }
-        self.source = Some(now);
-        self.next = None;
-        true
-    }
-}
-
-/// The profile a rule uses for this source.
-pub fn ruled(config: &Config, source: Source) -> Option<&Profile> {
-    find(config, config.rules.name(source)?)
+/// How the parts that can be added are now.
+#[derive(Clone, Copy, Debug)]
+pub struct Extras {
+    pub screen_pct: Option<u8>,
+    pub boost: Boost,
+    pub charge: Option<ChargeChoice>,
 }
 
 /// True when a rule sets the refresh rate now, so that "follow the charger" keeps out of it.
+/// The charger may have changed just now, before the rules noticed.
 pub fn rules_screen(config: &Config, plugged_in: bool) -> bool {
-    let source = match (plugged_in, config.source) {
-        (true, _) => Source::Charger,
-        (false, Some(Source::Low)) => Source::Low,
-        (false, _) => Source::Battery,
+    let winner = config.ruled.as_ref().and_then(|past| past.winner);
+    let holds = |rule: &&Rule| match rule.when {
+        When::Charger => plugged_in,
+        When::Battery => !plugged_in,
+        When::Low { .. } => !plugged_in && winner == Some(rule.id),
+        _ => winner == Some(rule.id),
     };
-    ruled(config, source).is_some_and(|profile| profile.refresh_hz.is_some())
+    let rule = config.rules.iter().find(holds);
+    rule.and_then(|rule| find(config, &rule.profile)).is_some_and(|p| p.refresh_hz.is_some())
 }
 
 pub fn find<'a>(config: &'a Config, name: &str) -> Option<&'a Profile> {
@@ -200,23 +158,24 @@ pub fn rename(config: &mut Config, from: &str, to: &str) {
     for profile in config.profiles.iter_mut().filter(|p| p.name == from) {
         profile.name = to.to_owned();
     }
-    for name in config.rules.names_mut().into_iter().flatten().filter(|name| *name == from) {
-        *name = to.to_owned();
+    for rule in config.rules.iter_mut().filter(|rule| rule.profile == from) {
+        rule.profile = to.to_owned();
     }
 }
 
 pub fn can_delete(config: &Config, name: &str) -> Result<(), String> {
-    if config.rules.uses(name) {
+    if config.rules.iter().any(|rule| rule.profile == name) {
         return Err(format!("a rule uses {name}. Change the rule first"));
     }
     Ok(())
 }
 
-pub fn check_low_pct(low_pct: u8) -> Result<(), String> {
-    if LOW_PCT.contains(&low_pct) {
-        return Ok(());
+/// After mouse profiles were removed or renamed.
+pub fn forget_gone_mice(config: &mut Config) {
+    let mice = &config.mouse_profiles;
+    for profile in &mut config.profiles {
+        profile.mouse.take_if(|name| !mice.iter().any(|m| m.name == *name));
     }
-    Err(format!("the battery level has to be {} to {}%", LOW_PCT.start(), LOW_PCT.end()))
 }
 
 /// Checks everything of this phase in a backup, so that an unsafe or broken one is refused.
@@ -235,20 +194,19 @@ pub fn check(config: &Config) -> Result<(), String> {
         if config.profiles.iter().filter(|p| p.name == profile.name).count() > 1 {
             return Err(format!("two profiles are named {}", profile.name));
         }
+        profile.check(config)?;
     }
-    check_low_pct(config.rules.low_pct)?;
-    for source in [Source::Charger, Source::Battery, Source::Low] {
-        if let Some(name) = config.rules.name(source).filter(|name| find(config, name).is_none()) {
-            return Err(format!("a rule uses {name}, which is not there"));
-        }
+    when::check(&config.rules)?;
+    match config.rules.iter().find(|rule| find(config, &rule.profile).is_none()) {
+        Some(rule) => Err(format!("a rule uses {}, which is not there", rule.profile)),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::curve::Point;
+    use crate::{curve::Point, layers::Past};
 
     fn named(name: &str) -> Profile {
         Profile { name: name.into(), ..Default::default() }
@@ -258,24 +216,17 @@ mod tests {
         Config { profiles: names.iter().map(|name| named(name)).collect(), ..Default::default() }
     }
 
-    fn rules() -> Rules {
-        Rules {
-            charger: Some("Desk".into()),
-            battery: Some("Travel".into()),
-            low: Some("Last".into()),
-            low_pct: 20,
-        }
+    fn decided_by(rule: u32) -> Past {
+        let mut past = Past::default();
+        past.look(Some(rule), |_| true);
+        past
     }
 
-    /// Runs one check a second and returns what acted.
-    fn run(watch: &mut Watch, rules: &Rules, seconds: &[(bool, u8)]) -> Vec<Source> {
-        seconds
-            .iter()
-            .filter_map(
-                |&(plugged_in, level)| {
-                    if watch.step(rules, plugged_in, level) { watch.source } else { None }
-                },
-            )
+    fn rules() -> Vec<Rule> {
+        [(When::Low { pct: 20 }, "Last"), (When::Charger, "Desk"), (When::Battery, "Travel")]
+            .into_iter()
+            .zip(1..)
+            .map(|((when, name), id)| Rule { id, when, profile: name.into() })
             .collect()
     }
 
@@ -291,6 +242,22 @@ mod tests {
         config.curve = None;
         // So that it does not follow a curve chosen later.
         assert_eq!(Profile::from_now("A".into(), &config, None).curve, Some(DEFAULT));
+    }
+
+    #[test]
+    fn only_added_parts_are_saved_again() {
+        let charge = Some(ChargeChoice { on: true, start: 60, stop: 80 });
+        let boost = Boost { quiet: true, ..Boost::default() };
+        let now = Extras { screen_pct: Some(70), boost, charge };
+        assert_eq!(named("A").with_extras_of(&named("A"), &now), named("A"));
+        let mut old = Profile { mouse: Some("Game".into()), ..named("A") };
+        old.set_extra(Extra::Screen, Some(&now));
+        old.set_extra(Extra::Charge, Some(&now));
+        // The screen cannot be read: the old value stays.
+        let later = Extras { screen_pct: None, charge: None, ..now };
+        assert_eq!(named("A").with_extras_of(&old, &later), old);
+        old.set_extra(Extra::Screen, None);
+        assert_eq!((old.screen_pct, old.charge), (None, charge));
     }
 
     #[test]
@@ -311,55 +278,10 @@ mod tests {
     fn rules_follow_a_rename_and_block_a_delete() {
         let mut config = Config { rules: rules(), ..with(&["Desk", "Travel", "Last", "Free"]) };
         rename(&mut config, "Desk", "Office");
-        assert_eq!(config.rules.charger.as_deref(), Some("Office"));
+        assert_eq!(config.rules[1].profile, "Office");
         assert!(can_delete(&config, "Office").is_err());
         assert!(can_delete(&config, "Free").is_ok());
         assert_eq!(check(&config), Ok(()));
-    }
-
-    #[test]
-    fn a_rule_acts_once_per_change_and_not_on_flapping() {
-        let rules = rules();
-        let mut watch = Watch::new(rules.clone(), Some(Source::Battery));
-        // In, out, in again within seconds, then it stays.
-        let flapping = [(true, 50), (false, 50), (true, 50), (true, 50)];
-        assert!(run(&mut watch, &rules, &flapping).is_empty());
-        assert_eq!(run(&mut watch, &rules, &[(true, 50); 9]), [Source::Charger]);
-        // A short loss of power changes nothing.
-        let blip = [(false, 50), (false, 50), (true, 50), (true, 50), (true, 50), (true, 50)];
-        assert!(run(&mut watch, &rules, &blip).is_empty());
-    }
-
-    #[test]
-    fn low_battery_acts_once_until_the_charger_is_back() {
-        let rules = rules();
-        let mut watch = Watch::new(rules.clone(), Some(Source::Battery));
-        let falling: Vec<_> = (10..25).rev().map(|level| (false, level)).collect();
-        assert_eq!(run(&mut watch, &rules, &falling), [Source::Low]);
-        assert!(run(&mut watch, &rules, &[(false, 22); 5]).is_empty());
-        assert_eq!(run(&mut watch, &rules, &[(true, 19); 5]), [Source::Charger]);
-        // Unplugged while still low: one rule, not two.
-        assert_eq!(run(&mut watch, &rules, &[(false, 19); 9]), [Source::Low]);
-        // Put off, as while the old app runs: due again after the same wait.
-        watch.source = Some(Source::Charger);
-        assert_eq!(run(&mut watch, &rules, &[(false, 19); 9]), [Source::Low]);
-        let without = Rules { low: None, ..rules };
-        assert_eq!(without.source(false, 5, None), Source::Battery);
-    }
-
-    #[test]
-    fn rules_act_at_start_only_when_the_source_changed_while_away() {
-        let rules = rules();
-        let mut same = Watch::new(rules.clone(), Some(Source::Charger));
-        assert!(run(&mut same, &rules, &[(true, 50); 9]).is_empty());
-        let mut other = Watch::new(rules.clone(), Some(Source::Charger));
-        assert_eq!(run(&mut other, &rules, &[(false, 50); 9]), [Source::Battery]);
-        // The first start, and every edit of a rule, only look.
-        let mut first = Watch::new(rules.clone(), None);
-        assert!(run(&mut first, &rules, &[(false, 50); 9]).is_empty());
-        let edited = Rules { low_pct: 60, ..rules };
-        assert!(run(&mut first, &edited, &[(false, 50); 9]).is_empty());
-        assert_eq!(first.source, Some(Source::Low));
     }
 
     #[test]
@@ -367,7 +289,11 @@ mod tests {
         let mut config = Config { rules: rules(), ..with(&["Desk", "Travel", "Last"]) };
         config.profiles[1].refresh_hz = Some(60);
         assert!(!rules_screen(&config, true) && rules_screen(&config, false));
-        config.source = Some(Source::Low);
+        config.ruled = Some(decided_by(1));
+        assert!(!rules_screen(&config, false));
+        // A game without a rate of its own comes first, so the charger decides.
+        config.rules.insert(0, Rule { id: 9, when: When::Screen, profile: "Desk".into() });
+        config.ruled = Some(decided_by(9));
         assert!(!rules_screen(&config, false));
     }
 
@@ -377,14 +303,18 @@ mod tests {
         assert_eq!(check(&good), Ok(()));
         let slow = Point { temp_c: 80, duty_pct: 40 };
         let slow = Curve { cpu: [DEFAULT.cpu[0], slow], ..DEFAULT };
-        let changes: [fn(&mut Config, Curve); 7] = [
+        let changes: [fn(&mut Config, Curve); 11] = [
             |c, slow| c.curve = Some(slow),
             |c, slow| c.profiles[2].curve = Some(slow),
             |c, _| c.profiles[1].name = "desk".into(),
             |c, _| c.profiles[1].name = "Desk".into(),
             |c, _| c.profiles[0].name = " Desk".into(),
-            |c, _| c.rules.low_pct = 5,
-            |c, _| c.rules.low = Some("Gone".into()),
+            |c, _| c.rules[0].when = When::Low { pct: 5 },
+            |c, _| c.rules[0].profile = "Gone".into(),
+            |c, _| c.rules[0].id = 2,
+            |c, _| c.profiles[0].screen_pct = Some(101),
+            |c, _| c.profiles[0].charge = Some(ChargeChoice { on: true, start: 80, stop: 70 }),
+            |c, _| c.profiles[0].mouse = Some("Gone".into()),
         ];
         for (i, change) in changes.into_iter().enumerate() {
             let mut bad = good.clone();

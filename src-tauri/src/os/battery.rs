@@ -25,11 +25,53 @@ pub struct Battery {
     pub plugged_in: bool,
     pub charging: bool,
     stored_mwh: Option<u32>,
-    full_mwh: Option<u32>,
-    design_mwh: Option<u32>,
+    pub full_mwh: Option<u32>,
+    pub design_mwh: Option<u32>,
     voltage_mv: Option<u32>,
     /// Above zero while charging, below zero while discharging.
     rate_mw: Option<i32>,
+}
+
+/// A new rate counts this much. It jumps from reading to reading.
+const NEWEST: f32 = 0.1;
+/// Readings before the first answer.
+const ENOUGH: u32 = 5;
+/// Less is as good as nothing, and the answer would be days.
+const LEAST_MW: f32 = 500.0;
+
+/// How long the battery lasts, or how long it still charges, from the average of the rate.
+#[derive(Default)]
+pub struct TimeLeft {
+    rate_mw: f32,
+    reads: u32,
+}
+
+impl TimeLeft {
+    /// In minutes. `stop_pct`: where charging ends.
+    pub fn check(&mut self, battery: Option<&Battery>, stop_pct: u8) -> Option<u32> {
+        let rate = battery.and_then(|b| b.rate_mw.filter(|_| b.charging || !b.plugged_in));
+        let (Some(battery), Some(rate)) = (battery, rate.filter(|&r| r != 0)) else {
+            *self = Self::default();
+            return None;
+        };
+        let rate = rate as f32;
+        // The charger came or went.
+        if self.reads == 0 || (self.rate_mw > 0.0) != (rate > 0.0) {
+            *self = Self { rate_mw: rate, reads: 0 };
+        }
+        self.reads += 1;
+        self.rate_mw += (rate - self.rate_mw) * NEWEST;
+        if self.reads < ENOUGH || self.rate_mw.abs() < LEAST_MW {
+            return None;
+        }
+        let stored = battery.stored_mwh? as f32;
+        let to_go = if rate > 0.0 {
+            battery.full_mwh? as f32 * f32::from(stop_pct) / 100.0 - stored
+        } else {
+            stored
+        };
+        (to_go > 0.0).then(|| (to_go / self.rate_mw.abs() * 60.0).round() as u32)
+    }
 }
 
 /// Whether the charger is connected, and the level in percent. Much cheaper than `read`.
@@ -114,4 +156,39 @@ fn open() -> Option<File> {
         buffer
     };
     OpenOptions::new().read(true).open(super::wide_text(&buffer)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_left_follows_the_average() {
+        let battery = |rate, plugged_in| Battery {
+            level_pct: 50,
+            plugged_in,
+            charging: plugged_in && rate > 0,
+            stored_mwh: Some(20_000),
+            full_mwh: Some(40_000),
+            design_mwh: None,
+            voltage_mv: None,
+            rate_mw: Some(rate),
+        };
+        let mut left = TimeLeft::default();
+        let mut after = |reads, rate, plugged_in, stop| {
+            (0..reads).map(|_| left.check(Some(&battery(rate, plugged_in)), stop)).last().flatten()
+        };
+        assert_eq!(after(4, -10_000, false, 80), None);
+        assert_eq!(after(1, -10_000, false, 80), Some(120));
+        // A short peak does not halve it.
+        assert!(after(1, -20_000, false, 80) > Some(100));
+        // To the limit, and not with the old rate.
+        assert_eq!(after(4, 24_000, true, 80), None);
+        assert_eq!(after(1, 24_000, true, 80), Some(30));
+        assert_eq!(after(1, 24_000, true, 100), Some(50));
+        assert_eq!(after(1, 24_000, true, 50), None);
+        // Plugged in and not charging.
+        assert_eq!(after(9, 0, true, 80), None);
+        assert_eq!(after(9, -100, false, 80), None);
+    }
 }

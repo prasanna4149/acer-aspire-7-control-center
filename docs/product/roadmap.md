@@ -14,6 +14,7 @@ Each phase ends with something usable. Do not start a phase before the previous 
 | 5 Fan curve and profiles | Curve editor, named profiles, rules for charger and battery | Safety limits are tested |
 | 6 Devices | External mouse and keyboard | Reading is solid; writing only after a checked backup |
 | 7 Strong base | Safe on other laptops, a log, no blocked controls, no permission question | Everything that worked before still works |
+| 8 Power, heat, battery, light and automatic | Watts, reasons for a low speed, boost, full fans when hot, history, battery health, light effects, rules, shortcuts, tray menu, readings over games | Each new write is tried and goes back by itself |
 
 ## Extra features, after phase 6
 The full list, with fixes, sizes and an order, is in [next.md](next.md). The first ideas were:

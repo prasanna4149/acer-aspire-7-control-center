@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { calm, runs, type Sample } from '../stores/history';
+  import { CHARTS, calm, gapFor, isLong, runs, scaleOf, type Sample, type Show } from '../stores/history';
   import { strings } from '../strings';
 
   interface Props {
     history: Sample[];
     minutes: number;
-    show?: 'temp' | 'load';
+    show?: Show;
   }
   let { history, minutes, show = 'temp' }: Props = $props();
 
@@ -17,25 +17,15 @@
   const TOP = 10;
   const LEFT = 36;
   /** Room for the value at the end of each line. */
-  const RIGHT = 46;
+  const RIGHT = 52;
   const KINDS = ['gpu', 'cpu'] as const;
   const id = $props.id();
 
-  const keys = $derived(show === 'temp' ? ({ cpu: 'cpuTemp', gpu: 'gpuTemp' } as const) : ({ cpu: 'cpuLoad', gpu: 'gpuLoad' } as const));
-  const unit = $derived(show === 'temp' ? '°' : '%');
+  const keys = $derived(CHARTS[show]);
   const span = $derived(minutes * 60_000);
   const end = $derived(history.at(-1)?.time ?? 0);
   const recent = $derived(history.filter((s) => s.time >= end - span));
-  /** Temperatures fill the height: the scale follows them in steps of ten degrees. Load is always 0 to 100. */
-  const scale = $derived.by(() => {
-    if (show === 'load') return { low: 0, high: 100, marks: [0, 50, 100] };
-    const values = recent.flatMap((s) => [s.cpuTemp, s.gpuTemp]).filter((n) => n !== null);
-    if (!values.length) return { low: 30, high: 90, marks: [30, 50, 70, 90] };
-    const low = Math.floor((Math.min(...values) - 3) / 10) * 10;
-    const high = Math.max(low + 30, Math.ceil((Math.max(...values) + 3) / 10) * 10);
-    const step = high - low > 40 ? 20 : 10;
-    return { low, high, marks: Array.from({ length: Math.floor((high - low) / step) + 1 }, (_, i) => low + i * step) };
-  });
+  const scale = $derived(scaleOf(show, recent.flatMap((s) => [s[keys.cpu], s[keys.gpu]]).filter((n) => n !== null)));
   const floor = $derived(height - BOTTOM);
   const x = $derived((time: number) => width - RIGHT - ((end - time) / span) * (width - RIGHT - LEFT));
   const y = $derived((value: number) => floor - ((value - scale.low) / (scale.high - scale.low)) * (floor - TOP));
@@ -61,7 +51,7 @@
   const series = $derived(
     KINDS.map((kind) => ({
       kind,
-      lines: runs(recent, keys[kind]).map((run) => {
+      lines: runs(recent, keys[kind], gapFor(minutes)).map((run) => {
         const points = calm(run, (span / Math.max(width - LEFT - RIGHT, 60)) * 7).map((p): [number, number] => [x(p.time), y(p.value)]);
         const line = curve(points);
         return { line, area: `${line}L${points.at(-1)![0].toFixed(1)} ${floor}L${points[0]![0].toFixed(1)} ${floor}Z` };
@@ -88,11 +78,18 @@
     if (at === null || !recent.length) return null;
     return recent.reduce((a, b) => (Math.abs(x(b.time) - at) < Math.abs(x(a.time) - at) ? b : a));
   });
-  const text = (n: number | null) => (n === null ? strings.noData : show === 'temp' ? `${n} °C` : `${n}%`);
+  const text = (n: number | null) => {
+    if (n === null) return strings.noData;
+    return show === 'temp' ? `${n} °C` : show === 'power' ? strings.watts(n) : show === 'fan' ? strings.rpm(n) : `${n}%`;
+  };
+  const when = (time: number) => {
+    const date = new Date(time);
+    return isLong(minutes) ? date.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : date.toLocaleTimeString();
+  };
 </script>
 
 <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
-  <svg {width} {height} role="img" aria-label={show === 'temp' ? strings.tempChart : strings.loadChart}
+  <svg {width} {height} role="img" aria-label={strings.chartOf[show]}
     onpointermove={(e) => (pointer = e.offsetX)} onpointerleave={() => (pointer = null)}>
     <defs>
       {#each KINDS as kind (kind)}
@@ -103,7 +100,7 @@
     </defs>
     {#each scale.marks as n (n)}
       <line class={['grid', { base: n === scale.low }]} x1={LEFT} x2={width - RIGHT} y1={y(n)} y2={y(n)} />
-      <text x="0" y={y(n) + 4}>{n}{unit}</text>
+      <text x="0" y={y(n) + 4}>{keys.text(n)}</text>
     {/each}
     {#if show === 'temp' && scale.high >= 90}<line class="hot" x1={LEFT} x2={width - RIGHT} y1={y(90)} y2={y(90)} />{/if}
     {#each series as { kind, lines } (kind)}
@@ -115,9 +112,9 @@
     {/each}
     {#each ends as e (e.kind)}
       <circle cx={x(end)} cy={e.y} r="7" fill="var(--{e.kind})" opacity=".25" /><circle class="end" cx={x(end)} cy={e.y} r="4" fill="var(--{e.kind})" />
-      <text class="value" x={width} y={e.label + 6} text-anchor="end">{e.value}{unit}</text>
+      <text class="value" x={width} y={e.label + 6} text-anchor="end">{keys.text(e.value)}</text>
     {/each}
-    <text x={LEFT} y={height - 3}>{strings.minutesAgo(minutes)}</text>
+    <text x={LEFT} y={height - 3}>{strings.spanAgo(minutes)}</text>
     <text x={width - RIGHT} y={height - 3} text-anchor="end">{strings.now}</text>
     {#if picked}
       <line class="cursor" x1={x(picked.time)} x2={x(picked.time)} y1={TOP} y2={floor} />
@@ -126,7 +123,7 @@
   </svg>
   {#if picked}
     <div class="tip" style:left="{Math.min(Math.max(x(picked.time), 62), width - 56)}px">
-      <span>{new Date(picked.time).toLocaleTimeString()}</span>
+      <span>{when(picked.time)}</span>
       <b><i class="cpu"></i>CPU {text(picked[keys.cpu])}</b>
       <b><i class="gpu"></i>GPU {text(picked[keys.gpu])}</b>
     </div>

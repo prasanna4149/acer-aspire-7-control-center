@@ -34,6 +34,10 @@ the editor, profiles, rules and imported files alike. `src/lib/curve.ts` has the
 - While Custom is on, the 90 °C warning works even if it is switched off in Settings.
 - "Automatic" is always one click away: next to the editor and in the tray panel.
 
+## Full fans when very hot
+In `src-tauri/src/heat.rs` (`Rescue`), on for everyone, with a switch in Settings. 95 °C or more for 5 s: both fans on Maximum. Below
+80 °C for a minute: back to the chosen mode. To try it, lower `TOO_HOT_C` in a test build; do not heat the laptop to 95 °C.
+
 ## Write checklist
 | Write | Tried from new code |
 |---|---|
@@ -44,11 +48,16 @@ the editor, profiles, rules and imported files alike. `src/lib/curve.ts` has the
 | Keyboard colour at power-on (`121` sub 30) | sent 1 Jan 2027; effect at power-on not watched |
 | Power mode | yes, 1 Jan 2027 |
 | Fan mode | yes, 1 Jan 2027 |
+| Maximum for a while, and back by itself | not yet |
 | Extra fan speed | yes, 1 Jan 2027: no effect |
 | Windows power mode, refresh rate (not firmware) | yes, 1 Jan 2027 |
 | NVIDIA GPU off and on | yes, 1 Jan 2027 |
+| Processor boost in the Windows power plan (not firmware) | yes, 2 Jan 2027: 2 to 0 and back, no admin rights, the Windows power mode stays |
+| Graphics chip of a program in Windows (not firmware) | yes, 2 Jan 2027, for a test program, and removed; effect on a real program not watched |
+| GPU speed limit, `nvidia-smi -lgc` (not firmware, not in the app) | accepted and removed, 2 Jan 2027; effect not proven, the GPU had little to do |
 | Fan curve (command 14) | yes, 1 Jan 2027 |
 | Battery charge limit (function 31) | yes, 1 Jan 2027 |
+| Once to 100%, and the limit back by itself (same command) | not yet |
 | Fn lock, Win key lock, Win/Fn swap (function 25) | yes, 1 Jan 2027 |
 | Camera off and on (command 34) | yes, 1 Jan 2027 |
 | Ask for key reports (command 70) | yes, 1 Jan 2027; not yet at a start with the new version |
@@ -69,5 +78,9 @@ the editor, profiles, rules and imported files alike. `src/lib/curve.ts` has the
 
 Run again with `cargo test real_mouse_saves -- --ignored --nocapture` (2 minutes, puts everything back).
 Windows pointer and keyboard settings (not firmware): changed and put back, 1 Jan 2027.
+
+Tests from the project folder that put everything back: `cargo test real_boost -- --ignored --nocapture` and
+`cargo test real_gpu_choice -- --ignored` (a second each), and
+`cargo test real_processor_limits -- --ignored --nocapture` (72 s of full load; on the charger).
 
 Update these tables after each test.

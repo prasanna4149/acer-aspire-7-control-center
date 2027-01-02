@@ -28,7 +28,7 @@ This app does the daily work of the Control Center that comes with the laptop, i
 
 - **Small:** a 2 MB installer, about 6 MB of memory in the tray and about 185 MB with the window open.
 - **Careful:** safety limits for the fans that cannot be switched off.
-- **Private:** the app sends nothing to the internet. No account, no ads.
+- **Private:** the app sends nothing to the internet, unless you switch on the notice about new versions. Then it asks GitHub once a day for the newest version. No account, no ads.
 
 ## Features
 | | |
@@ -37,7 +37,7 @@ This app does the daily work of the Control Center that comes with the laptop, i
 | **Power modes** | Quiet, Power saving (turns the NVIDIA GPU off), Entertainment and Performance, also with Fn+3 |
 | **Keyboard light** | Colours in three zones, brightness, breathing and a sleep timer |
 | **Battery** | Charge limit, such as stop at 80%, and battery health |
-| **Live readings** | CPU and GPU temperature, load, clock and fan speed, with charts up to 30 minutes |
+| **Live readings** | CPU and GPU temperature, load, clock, watts and fan speed, with charts from a minute to 7 days |
 | **Profiles** | Save your settings and switch by hand, or automatically on charger, on battery or at low battery |
 | **Screen** | 60 or 144 Hz, or follow the charger |
 | **Keys** | Fn keys with small popups, Fn lock, Windows key lock, swap Windows and Fn |

@@ -9,6 +9,8 @@ import { live } from './live.svelte';
 /** The saved settings. The one place that reads them, also for `light` and `controls`. */
 class SettingsStore {
   config = $state.raw<Config | null>(null);
+  /** A version newer than this one. */
+  newVersion = $state<string | null>(null);
 
   start(): void {
     void this.#read();
@@ -23,11 +25,19 @@ class SettingsStore {
       curve: this.config?.curve ?? null,
       light: light.now,
       refresh_hz: live.now?.refresh_hz ?? null,
+      screen_pct: live.now?.screen_pct ?? null,
+      boost: this.config?.boost ?? null,
+      charge: this.config?.charge ?? null,
     });
   }
 
   set(option: Option, on: boolean): Promise<void> {
     return this.write(option, () => ipc.setOption(option, on));
+  }
+
+  /** Opens a page in the browser or in the Windows settings. */
+  open(link: ipc.Link | 'release'): void {
+    void controls.write('link', () => (link === 'release' ? ipc.openRelease() : ipc.openLink(link)));
   }
 
   write(groups: Group | Group[], action: () => Promise<unknown>): Promise<void> {
@@ -41,6 +51,7 @@ class SettingsStore {
   }
 
   #read(): Promise<void> {
+    void ipc.getNewVersion().then((version) => (this.newVersion = version), () => undefined);
     return ipc.getConfig().then(
       (config) => {
         this.config = config;

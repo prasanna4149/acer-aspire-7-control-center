@@ -12,13 +12,13 @@ import type { Page } from '../strings';
 
 export const PAGES = [
   { id: 'home', Icon: House, words: 'laptop model temperature' },
-  { id: 'modes', Icon: Gauge, words: 'power quiet saving entertainment performance' },
+  { id: 'modes', Icon: Gauge, words: 'power quiet saving entertainment performance refresh rate night light blue colour profile screen' },
   { id: 'cooling', Icon: Fan, words: 'fan rpm duty temperature heat' },
   { id: 'lighting', Icon: Keyboard, words: 'keyboard backlight colour' },
   { id: 'battery', Icon: BatteryMedium, words: 'charge limit health capacity' },
   { id: 'devices', Icon: Mouse, words: 'mouse keyboard ant esports gm320 mk1200 usb dpi polling macro buttons pointer speed double click key repeat scroll' },
   { id: 'system', Icon: Cpu, words: 'bios windows processor graphics memory ssd drive display' },
-  { id: 'settings', Icon: Settings, words: 'theme dark light appearance' },
+  { id: 'settings', Icon: Settings, words: 'theme dark light appearance shortcut hotkey keys tray new version update problem report logs help' },
 ] as const satisfies readonly { id: Page; Icon: unknown; words: string }[];
 
 export const PART_INFO = {

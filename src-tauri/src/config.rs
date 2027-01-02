@@ -2,10 +2,20 @@
 
 use crate::{
     curve::Curve,
+    effects::Effect,
     firmware::commands::{Brightness, FanMode, PowerMode},
+    ipc,
+    layers::Past,
     mouse::{self, MouseProfile},
-    os::{log, radios},
-    profiles::{self, Profile, Rules, Source},
+    news::News,
+    os::{
+        boost::{Before, Boost},
+        log, radios,
+    },
+    overlay::Look,
+    profiles::{self, Profile},
+    shortcuts::{self, Shortcut},
+    when::{self, Rule},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -43,6 +53,13 @@ pub enum ColourName {
 /// Left, middle and right zone, each as red, green, blue.
 pub type Zones = [[u8; 3]; 3];
 
+/// A colour the user gave a name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OwnColour {
+    pub name: String,
+    pub zones: Zones,
+}
+
 /// The keyboard light as last set. The laptop cannot report it, so each part is empty until chosen.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -51,8 +68,11 @@ pub struct Light {
     pub zones: Option<Zones>,
     /// The last own colours, kept while a ready-made one is shown.
     pub custom: Option<Zones>,
+    pub own: Vec<OwnColour>,
     pub brightness: Option<Brightness>,
     pub breathing: Option<bool>,
+    /// Instead of a still light. Never together with breathing.
+    pub effect: Option<Effect>,
     /// Seconds until the light goes off; 0 keeps it on.
     pub sleep_s: Option<u16>,
     /// Send the light again when the app starts.
@@ -65,8 +85,10 @@ impl Default for Light {
             colour: None,
             zones: None,
             custom: None,
+            own: Vec::new(),
             brightness: None,
             breathing: None,
+            effect: None,
             sleep_s: None,
             restore: true,
         }
@@ -90,6 +112,22 @@ pub struct ChargeChoice {
     pub stop: u8,
 }
 
+impl ChargeChoice {
+    /// The laptop's own steps are checked before it is sent.
+    pub fn is_possible(&self) -> bool {
+        !self.on || (self.start < self.stop && self.stop <= 100)
+    }
+}
+
+/// The limit that waits while the battery charges to 100% once.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChargeOnce {
+    pub start: u8,
+    pub stop: u8,
+    /// The charger was connected meanwhile, so unplugging it ends this.
+    pub plugged: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -105,6 +143,7 @@ pub struct Config {
     pub light: Light,
     pub keys: KeyChoice,
     pub charge: Option<ChargeChoice>,
+    pub charge_once: Option<ChargeOnce>,
     /// Closing the window leaves the app in the tray.
     pub keep_in_tray: bool,
     /// "Start with Windows", once the user has chosen. See `wants_autostart`.
@@ -113,17 +152,35 @@ pub struct Config {
     pub notify_mode: bool,
     pub notify_locks: bool,
     pub warn_heat: bool,
+    /// Both fans at full speed while the laptop is very hot.
+    pub full_when_hot: bool,
+    pub boost: Boost,
+    /// To put the Windows power plans back when the app is removed.
+    pub boost_before: Vec<Before>,
+    /// This app has the fans at full speed for a while. Still set at a start, it ended too early to
+    /// put them back.
+    pub fans_full: bool,
     /// The old Control Center is closed whenever it appears.
     pub old_app_off: bool,
+    /// Small readings above other windows.
+    pub overlay: Look,
     pub welcome_seen: bool,
     pub profiles: Vec<Profile>,
     /// Settings for the external mouse, to put into it later.
     pub mouse_profiles: Vec<MouseProfile>,
-    pub rules: Rules,
-    /// The power source the rules last saw.
-    pub source: Option<Source>,
+    /// The first one that holds decides.
+    #[serde(deserialize_with = "when::read")]
+    pub rules: Vec<Rule>,
+    /// What the rules last did. Empty until they have looked once.
+    pub ruled: Option<Past>,
     /// The radios airplane mode turned off, to turn the same ones on again.
     pub radios_off: Vec<radios::Kind>,
+    /// The user's own keyboard shortcuts.
+    pub shortcuts: Vec<Shortcut>,
+    /// The icon next to the clock shows the temperature.
+    pub tray_temp: bool,
+    /// "New version". Stays as it is when a backup is imported.
+    pub news: News,
 }
 
 impl Default for Config {
@@ -138,19 +195,28 @@ impl Default for Config {
             light: Light::default(),
             keys: KeyChoice::default(),
             charge: None,
+            charge_once: None,
             keep_in_tray: true,
             autostart: None,
             restore_after_sleep: true,
             notify_mode: true,
             notify_locks: true,
             warn_heat: true,
+            full_when_hot: true,
+            boost: Boost::default(),
+            boost_before: Vec::new(),
+            fans_full: false,
             old_app_off: false,
+            overlay: Look::default(),
             welcome_seen: false,
             profiles: Vec::new(),
             mouse_profiles: Vec::new(),
-            rules: Rules::default(),
-            source: None,
+            rules: Vec::new(),
+            ruled: None,
             radios_off: Vec::new(),
+            shortcuts: Vec::new(),
+            tray_temp: false,
+            news: News::default(),
         }
     }
 }
@@ -175,15 +241,18 @@ pub fn parse_backup(text: &str) -> Result<Config, String> {
     if value.get("version").and_then(serde_json::Value::as_u64) != Some(u64::from(VERSION)) {
         return Err(refused());
     }
-    let config: Config = serde_json::from_value(value).map_err(|_| refused())?;
+    let mut config: Config = serde_json::from_value(value).map_err(|_| refused())?;
     if config.light.sleep_s.is_some_and(|s| (1..5).contains(&s)) {
         return Err(refused());
     }
-    if config.charge.is_some_and(|c| c.on && (c.start >= c.stop || c.stop > 100)) {
+    if config.charge.is_some_and(|c| !c.is_possible()) {
         return Err(refused());
     }
+    ipc::light::check_own(&config.light.own)?;
+    config.overlay.check()?;
     profiles::check(&config)?;
     mouse::check_profiles(&config.mouse_profiles)?;
+    config.shortcuts = shortcuts::from_backup(config.shortcuts)?;
     Ok(config)
 }
 
@@ -247,6 +316,11 @@ impl Store {
         self.value.lock().map(|c| c.clone()).unwrap_or_default()
     }
 
+    /// Asked many times a second while an effect runs.
+    pub fn light(&self) -> Light {
+        self.value.lock().map(|c| c.light.clone()).unwrap_or_default()
+    }
+
     /// After a failed save the change still holds until the app ends, because the laptop already has it.
     pub fn update(&self, change: impl FnOnce(&mut Config)) -> Result<(), String> {
         let mut config = self.value.lock().map_err(|_| "settings are locked")?;
@@ -280,6 +354,7 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::when::When;
 
     #[test]
     fn the_largest_mouse_profiles_fit_in_a_backup() {
@@ -329,11 +404,36 @@ mod tests {
             r#"{"version":1,"curve":{"cpu":[{"temp_c":60,"duty_pct":30},{"temp_c":80,"duty_pct":40}],"gpu":[{"temp_c":60,"duty_pct":58},{"temp_c":80,"duty_pct":66}]}}"#,
             r#"{"version":1,"profiles":[{"name":"A","curve":{"cpu":[{"temp_c":60,"duty_pct":50},{"temp_c":80,"duty_pct":66}],"gpu":[{"temp_c":60,"duty_pct":58},{"temp_c":80,"duty_pct":59}]}}]}"#,
             r#"{"version":1,"rules":{"charger":"Gone"}}"#,
+            r#"{"version":1,"overlay":{"temp":false,"load":false,"watts":false,"fans":false}}"#,
+            // Without Ctrl, Alt or Windows, and an address that starts a part of Windows.
+            r#"{"version":1,"shortcuts":[{"keys":{"ctrl":false,"alt":false,"shift":false,"win":false,"key":65},"action":{"kind":"window"}}]}"#,
+            r#"{"version":1,"shortcuts":[{"keys":{"ctrl":true,"alt":true,"shift":false,"win":false,"key":65},"action":{"kind":"open","target":"shell:startup"}}]}"#,
+            r#"{"version":1,"rules":[{"id":1,"when":{"kind":"charger"},"profile":"Gone"}]}"#,
             &big,
         ];
         for text in bad {
             assert!(parse_backup(text).is_err(), "{:.60}", text);
         }
+    }
+
+    #[test]
+    fn a_backup_opens_nothing_by_itself() {
+        let text = r#"{"version":1,"shortcuts":[
+            {"keys":{"ctrl":true,"alt":true,"shift":false,"win":false,"key":65},"action":{"kind":"open","target":"C:\\a.exe"},"on":true},
+            {"keys":{"ctrl":true,"alt":true,"shift":false,"win":false,"key":66},"action":{"kind":"mode","mode":"quiet"}}]}"#;
+        let on = parse_backup(text).unwrap().shortcuts.iter().map(|s| s.on).collect::<Vec<_>>();
+        assert_eq!(on, [false, true]);
+    }
+
+    #[test]
+    fn a_backup_from_0_4_keeps_its_rules() {
+        let old = r#"{"version":1,"profiles":[{"name":"A","power_mode":"quiet"},{"name":"B"}],
+            "rules":{"charger":"A","battery":null,"low":"B","low_pct":35},"source":"battery"}"#;
+        let config = parse_backup(old).unwrap();
+        let rules: Vec<_> = config.rules.iter().map(|r| (&r.when, r.profile.as_str())).collect();
+        assert_eq!(rules, [(&When::Low { pct: 35 }, "B"), (&When::Charger, "A")]);
+        // And once more, as it is saved now.
+        assert_eq!(parse_backup(&serde_json::to_string(&config).unwrap()), Ok(config));
     }
 
     #[test]
@@ -349,6 +449,9 @@ mod tests {
         fs::write(&path, r#"{"version":1,"match_charger":true}"#).unwrap();
         let old = Store::at(Some(path.clone())).get();
         assert!(old.match_charger && old.light == Light::default());
+        assert_eq!(old.overlay, Look::default());
+        assert!(old.shortcuts.is_empty() && !old.tray_temp);
+        assert!(old.full_when_hot && old.boost == Boost::default() && !old.fans_full);
 
         // Broken before there is a good copy.
         fs::write(&path, "not json").unwrap();

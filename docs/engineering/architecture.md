@@ -30,17 +30,25 @@ src-tauri/src/
   os/                   Windows: processor, memory, drives, battery; sets the power mode and refresh rate
   os/log.rs             app.log; os/restart.rs: a new start after a crash; os/gpu_task.rs: the two Windows tasks
   live.rs               reads everything every 2 seconds and sends it to the windows
-  history.rs            the last 30 minutes of readings, for the charts
+  os/gpu_choice.rs      which graphics chip Windows gives a program
+  health.rs             what the battery held, one line a day
+  os/boost.rs           processor boost in the Windows power plan, and putting it back
+  history.rs            the last 30 minutes in memory and 7 days in a file, for the charts
   mouse/                the GM320 mouse: its memory, macros, the one owner of its channel, a pretend mouse
   os/pointer.rs         pointer, wheel and key repeat settings of Windows
   ipc.rs, ipc/          the only files the UI talks to; ipc/devices.rs is for the Devices page
   actions.rs            one thread for keys, start, waking and the charger
   curve.rs              the fan curve, its safety limits and its bytes
   profiles.rs           named profiles, and which one a rule picks (no sending)
-  rules.rs              one thread that watches charger and battery and applies the profile
+  rules.rs              one thread that looks which rule holds and applies its profile
+  when.rs, layers.rs    the list of rules, and how things go back when a rule ends
+  effects.rs            one thread for the moving keyboard light; paints only zones that changed
+  overlay.rs            readings over games, drawn in os/overlay_window.rs
+  shortcuts.rs, quick.rs  own shortcuts (os/hotkeys.rs, no key hook) and what keys and tray menu do
+  news.rs, report.rs    new version notice, and the problem report
   panes.rs              makes and removes the three windows
   tray.rs               the icon next to the clock
-  heat.rs               the 90 °C warning rule, and the one for missing temperatures
+  heat.rs               the rules for the 90 °C warning, full fans from 95 °C, and missing temperatures
   config.rs             saved settings and reading a backup
 src/flyout/, src/popup/ the two small windows, each with its own page
 ```
@@ -66,13 +74,16 @@ Tests sit next to the code they test. Recorded readings are in `src-tauri/src/fi
 ## Polling
 | State | Sensors | NVIDIA |
 |---|---|---|
-| Window open | every 2 s, behind other windows every 3 s | every 2 s while the GPU is awake; after 5 idle readings, a 30 s rest so it can sleep |
-| Window minimised or tray only | every 5 s if the 90 °C warning or Custom fan mode is on, otherwise every 10 s for the charts | never asked |
+| Window open | every 2 s, behind other windows every 3 s, every second while full speed counts down | every 2 s while the GPU is awake; after 5 idle readings, a 30 s rest so it can sleep |
+| Window minimised or tray only | every 5 s if the 90 °C warning, full fans from 95 °C or Custom fan mode is on, otherwise every 10 s for the charts | never asked |
 
 Reading NVML can keep the GPU awake, so the app checks the device power state first. That check does not
 wake it.
 
-`history.rs` keeps the last 30 minutes in memory. A window gets them when it opens or comes back from the taskbar.
+`history.rs` keeps the last 30 minutes in memory. A window gets them when it opens or comes back from the taskbar. From the same
+readings it makes one line a minute (averages, and the highest temperatures) for `history.csv`. Ten lines are written at a time and
+the rest at exit, so a crash loses 10 minutes at most. Lines older than 7 days are left out, and damaged ones are skipped. A chart of
+a day or a week gets at most 700 points, each the average of 3 or 15 minutes, with the highest temperature kept.
 
 Five failed sensor reads in a row give a popup, once until a read works. With an own fan curve the fans go to Automatic
 first; if that fails, or Custom is chosen while there are still no temperatures, it is tried again after every 15 more reads. Reads within 30 s of a start or waking do not count.
@@ -110,11 +121,37 @@ change. Modes, curve, light, key locks and the charge limit are sent under one l
 has a lock of its own, because it takes many seconds and Windows may ask first. Every mode change waits for a switch under way,
 so the mode chosen last is the one that stays.
 
+## Full speed for a while
+The button (a minute) and the heat rule (from 95 °C for 5 s, until below 80 °C for a minute) both put the fans on Maximum for a
+while (`Control::start_full`, `end_full`). The chosen fan mode stays saved and is sent again afterwards; without one it is Automatic.
+- `follow_fans` is for changes that are not about the fans, such as a power mode or a rule: full speed goes on, and the choice waits.
+  Every fan choice by the user goes through `send_fans`, which ends it.
+- `fans_full` in the settings is set first. If it is still set at a start, the app had crashed, and the fans are put back. Exit puts them back too.
+- Without temperatures the heat rule starts nothing and ends nothing. If the user ends it while it is hot, it waits 10 minutes.
+- Nothing starts while the old app runs, or on another laptop.
+
+## Processor boost
+`os/boost.rs` sets "Processor performance boost mode" in the Windows power plan in use, one value for the charger and one for the
+battery, together with each power mode. Windows itself picks the value when the charger changes. Before the first change to a plan its
+values are saved in `boost_before`; "on" means those values. The uninstaller runs the app with `--boost off`, which puts them back.
+Nothing is changed before a power mode was chosen in the app.
+
+## Battery
+- **Time left:** the average of the power use (`battery::TimeLeft`), after five readings. It starts again when the charger comes or goes. While
+  charging it counts to the charging limit.
+- **Health:** once a day, also in the tray, `health.rs` adds the full and the original capacity to `battery.csv`.
+- **Once to 100%:** the limit in use is saved as `charge_once` first, and then switched off. Every 10 s the app looks if the charger was
+  connected and is gone; after two looks the limit is sent again, and tried again until it works. It survives sleep, a restart and a
+  crash. `charge`, the chosen limit, stays as it is. Choosing a limit ends it.
+- **Programs on the GPU:** NVML names them in the same read as the other values, so an idle GPU still falls asleep. "Move to Intel" writes
+  `GpuPreference=1;` for that program in `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, the list of the Windows graphics settings.
+  Other parts of the text stay. Programs of Windows and of its store cannot be moved.
+
 ## Profiles and rules
 A profile is a copy of the choices: power mode, fan mode with its curve, light and refresh rate. What was never
 chosen is empty and left alone. "In use" is worked out by comparing and never stored.
 
-`rules.rs` checks charger and battery level once a second, on its own thread, because a profile may open the
+`rules.rs` looks once a second at what the rules in the list ask for (programs every 4 s), on its own thread, because a profile may open the
 Windows permission question and the keys have to keep working. A new source has to last 3 s. A rule acts only when
 the source changes, also if it changed while the app was closed; editing a rule does not act. Low battery lasts
 until the charger is back. Without permission the power mode stays, and the other parts are still set. While the old
@@ -156,6 +193,7 @@ if it still appears. Every vendor file stays in place and the vendor service kee
 ## Data
 `%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`
 field, fan curve, profiles and rules). With `CC_MOCK=1` it is `config-sample.json`, so nothing chosen there reaches the laptop.
+`history.csv` is next to it: temperatures, load, watts and fan speeds of 7 days, about 0.5 MB. `battery.csv` holds the battery health. Neither is part of an export.
 The keyboard light in it is sent again when the app opens, unless that is switched off or the old app runs.
 The file is forced to the disk before it replaces the old one. Each good start keeps a copy, `config.good.json`. A
 settings file that cannot be read is kept as `config.broken.json`; the copy is used instead, or else the defaults, and a popup says so.
