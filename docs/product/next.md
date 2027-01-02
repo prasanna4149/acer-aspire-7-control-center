@@ -13,8 +13,8 @@ on the laptop**. The owner asked for this order: review and sample-screen checks
 try A together, then finish D.
 
 The code review of the branch, the sample-screen checks and part C are done; see the
-[phase 8 changelog](../changelog/phase-8-power-heat.md). The decisions of part B, the laptop checks of part A
-and part D are open. The installer built before the review is not the final installer.
+[phase 8 changelog](../changelog/phase-8-power-heat.md). Part B is decided, apart from the result of the GPU test.
+The laptop checks of part A and part D are open. The installer built before the review is not the final installer.
 
 ### A. To try on the laptop, before a release
 The short boxes to tick are in [phases.md](phases.md). Here is how to try each one, and what is right.
@@ -64,13 +64,13 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 | Links (N29, N31) | Night light, colour profile, Acer support page | The right page opens. The Acer address comes from search results and was not opened |
 | Watts, time left, history, health (N1, N3, N9, N10), programs on the GPU (N11) | Against a second tool; a night in the tray; the next day; move one program to Intel | The numbers are believable, and the GPU falls asleep |
 
-### B. To decide
-| What | What is open |
+### B. Decided on 2 January 2027
+| What | Decision |
 |---|---|
-| **N5 GPU speed limit** | The driver accepts a limit, but its effect is not proven. Needs 5 minutes with a game: speed, watts, temperature and noise with and without. If it helps: fixed steps, a Windows task like the one of the GPU switch, then also a part of a profile. Size M |
-| **N22 the rest of Flexikey** | Left out on purpose: changing single keys, recorded macros, mouse buttons. They need a key hook, which can upset game protection. PowerToys does this already |
-| **Log lines in the problem report** | Since the review the report names only the kind of each event, so that no old private text can get out. Why something failed is then only in the log on the laptop. The other way is to copy the lines of failures too, with the known names hidden |
-| **Effects on battery** | They stand still on battery to save power. A switch is easy if you want them there too |
+| **N5 GPU speed limit** | Test it first, during the laptop tests: 5 minutes with a game, speed, watts, temperature and noise with and without. If it helps: fixed steps, a Windows task like the one of the GPU switch, then also a part of a profile. Size M |
+| **N22 the rest of Flexikey** | Not built: changing single keys, recorded macros and mouse buttons need a key hook, which can upset game protection. PowerToys does this already |
+| **Log lines in the problem report** | Stays short: only the kind of each event, so that no old private text can get out. Why something failed is in the log on the laptop |
+| **Effects on battery** | They stay still on battery, to save power. No switch |
 
 ### C. To build: done
 The zone check on the Lighting page, and a shortcut that shows or hides the readings over games. Neither was tried on the laptop.
