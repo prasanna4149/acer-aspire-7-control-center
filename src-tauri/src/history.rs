@@ -274,9 +274,7 @@ fn write(path: &Path, text: &str, all: bool) -> io::Result<()> {
         return fs::OpenOptions::new().append(true).open(path)?.write_all(text.as_bytes());
     }
     path.parent().map_or(Ok(()), fs::create_dir_all)?;
-    let draft = path.with_extension("csv.tmp");
-    fs::write(&draft, text)?;
-    fs::rename(&draft, path)
+    config::replace(path, text.as_bytes())
 }
 
 fn now() -> u64 {
@@ -357,7 +355,7 @@ mod tests {
 
     #[test]
     fn the_file_keeps_seven_days_and_skips_damaged_lines() {
-        let folder = std::env::temp_dir().join(format!("cc-history-{}", std::process::id()));
+        let folder = crate::test_folder("history");
         let path = folder.join("history.csv");
         let count = |now| History::at(Some(path.clone()), now).week().lines.len();
         let history = History::at(Some(path.clone()), START);

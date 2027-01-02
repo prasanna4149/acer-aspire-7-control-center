@@ -22,10 +22,22 @@ const fn entry_at(button: usize) -> usize {
 
 /// The only addresses a changed setting may touch. The first 8 bytes hold the USB identity.
 pub fn may_change(address: usize) -> bool {
-    matches!(address,
-        0x08..=0x0d | 0x0f | 0x10 | 0x13 | 0x15..=0x1e | 0x20..=0x31 | 0x33 | 0x3a | 0x3e | 0x3f)
-        || (ENTRIES..entry_at(7) + ENTRY).contains(&address)
-        || KEYS.contains(&address)
+    change_mask(address) != 0
+}
+
+/// Bits whose meaning is known. Other bits must stay as the mouse reports them.
+pub fn change_mask(address: usize) -> u8 {
+    match address {
+        0x08..=0x0d | 0x0f | 0x10 => 0x1f,
+        0x13 | 0x19 => 0x3f,
+        0x15..=0x17 | 0x1a..=0x1c | 0x1e | 0x20..=0x31 | 0x3e => 0xff,
+        0x18 => 0x07,
+        0x1d | 0x3f => 0x7f,
+        0x33 => 0x80,
+        0x3a => 0x30,
+        at if (ENTRIES..entry_at(7) + ENTRY).contains(&at) || KEYS.contains(&at) => 0xff,
+        _ => 0,
+    }
 }
 
 /// The mouse is the one these addresses belong to.

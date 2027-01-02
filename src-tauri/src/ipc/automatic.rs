@@ -94,6 +94,7 @@ impl Control {
     }
 
     fn apply_charge(&self, choice: ChargeChoice, by_hand: bool) -> Result<(), String> {
+        let _turn = self.turn();
         // "Once to 100%" was asked for by the user, so a rule only changes what comes after it.
         if let Some(once) = self.config.get().charge_once.filter(|_| !by_hand) {
             let (start, stop, plugged) = (choice.start, choice.stop, once.plugged);
@@ -108,7 +109,7 @@ impl Control {
         if same {
             return self.config.update(|c| (c.charge, c.charge_once) = (Some(choice), None));
         }
-        self.charge_limit(choice.on.then_some((choice.start, choice.stop))).map(drop)
+        self.charge_limit_locked(choice.on.then_some((choice.start, choice.stop))).map(drop)
     }
 
     /// Only said when the user is there: the other parts of a rule have worked.
@@ -252,7 +253,11 @@ mod tests {
 
     #[test]
     fn a_rule_lets_the_battery_charge_to_full_once() {
-        let (control, written) = control();
+        let folder = crate::test_folder("rule-charge-once");
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let store = config::Store::at(Some(folder.join("config.json")));
+        let control = Control::new(Queue::start(|| Ok(mock)), store, true, true);
         control.charge_once(true).unwrap();
         let profile = |limit| Profile { charge: Some(limit), ..Profile::default() };
         let _ = control.apply(&profile(charge(true, 50, 60)), false, false);
@@ -265,6 +270,7 @@ mod tests {
         control.charge_once(true).unwrap();
         let _ = control.apply(&profile(charge(true, 70, 80)), false, true);
         assert_eq!(control.config.get().charge_once, None);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

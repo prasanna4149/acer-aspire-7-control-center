@@ -74,7 +74,7 @@ The release page explains updating, removing, checking the download, and what to
 <details>
 <summary><b>Does it work on other Acer Aspire 7 or Clevo laptops?</b></summary>
 <br>
-It was tested on the A715-79G only. Other models can use different firmware commands, so there the app only watches: readings, but no changes. If you work
+It was tested on the A715-79G only. Other models can use different firmware commands, so the app makes no firmware changes there. Windows and external mouse settings can still be changed. If you work
 on such a laptop yourself, the <a href="docs/hardware/README.md">hardware notes</a> may help you.
 </details>
 

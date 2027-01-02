@@ -17,7 +17,10 @@ use crate::{
 use serde::Serialize;
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 use tauri::State;
 
@@ -30,6 +33,11 @@ pub struct Port {
 }
 
 impl Port {
+    /// Quick: only looks at the list of devices.
+    pub fn is_plugged(&self) -> bool {
+        (self.plugged_in)()
+    }
+
     /// `None` without the mouse, or when it does not answer.
     pub fn read(&self) -> Option<Settings> {
         if !(self.plugged_in)() {
@@ -67,6 +75,17 @@ struct Sample {
     mock: Mock,
 }
 
+fn sample_folder() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir()
+        .join(format!("control-center-sample-mouse-{}-{nonce}-{sequence}", std::process::id()))
+}
+
 #[derive(Serialize)]
 pub struct Plugged {
     mouse: bool,
@@ -85,8 +104,7 @@ impl Desk {
             return Self { mouse: Arc::new(mouse), sample: None };
         }
         // Each sample run starts with the recorded mouse, so files of an earlier one do not fit.
-        let folder = std::env::temp_dir().join("control-center-sample-mouse");
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = sample_folder();
         let mock = Mock::default();
         let copy = mock.clone();
         let mouse = Link::new(Box::new(move || Ok(Box::new(copy.open()))), folder, || false);
@@ -110,6 +128,11 @@ impl Desk {
         };
         let (link, plugged_in) = (self.mouse.clone(), Box::new(plugged_in));
         Port { link, plugged_in, changed: Box::new(changed) }
+    }
+
+    #[cfg(test)]
+    pub fn plug_in(&self) {
+        self.sample(|s| s.mock.pull_after(None));
     }
 
     #[cfg(test)]
@@ -210,4 +233,12 @@ pub fn set_input(desk: State<'_, Desk>, input: Input) -> Result<Input, String> {
 #[tauri::command]
 pub fn sample_cable(desk: State<'_, Desk>, pulled_after: Option<usize>) {
     desk.sample(|s| s.mock.pull_after(pulled_after));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sample_mouse_folders_are_distinct() {
+        assert_ne!(super::sample_folder(), super::sample_folder());
+    }
 }

@@ -103,6 +103,9 @@ pub fn check(rules: &[Rule]) -> Result<(), String> {
     }
     for (i, rule) in rules.iter().enumerate() {
         rule.when.check()?;
+        if rule.id == 0 {
+            return Err("a rule has no number".into());
+        }
         if rules[..i].iter().any(|other| other.id == rule.id) {
             return Err("two rules have the same number".into());
         }
@@ -112,7 +115,7 @@ pub fn check(rules: &[Rule]) -> Result<(), String> {
 
 /// The three fixed rows of version 0.4.0 and older.
 #[derive(Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 struct Rows {
     charger: Option<String>,
     battery: Option<String>,

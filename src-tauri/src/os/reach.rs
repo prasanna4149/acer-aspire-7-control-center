@@ -10,6 +10,11 @@ fn strokes(text: &str) -> Vec<(u16, bool)> {
     text.encode_utf16().flat_map(|unit| [(unit, false), (unit, true)]).collect()
 }
 
+/// The next event releases the last key when Windows accepted only its down event.
+fn release_after_partial(sent: usize, total: usize) -> Option<usize> {
+    (sent < total && sent % 2 == 1).then_some(sent)
+}
+
 /// True when the keys of the shortcut are let go, seen twice in a row. False when that takes too long.
 fn wait_until_free(mut held: impl FnMut() -> bool, mut pause: impl FnMut(), looks: u32) -> bool {
     let mut free = 0;
@@ -35,7 +40,7 @@ pub fn type_text(_text: &str, _key: u8) -> Result<(), String> {
 
 #[cfg(not(test))]
 mod real {
-    use super::{strokes, wait_until_free};
+    use super::{release_after_partial, strokes, wait_until_free};
     use std::{thread, time::Duration};
     use windows::{
         Win32::{
@@ -105,6 +110,14 @@ mod real {
         if sent as usize == events.len() {
             Ok(())
         } else {
+            if let Some(index) = release_after_partial(sent as usize, events.len()) {
+                // SAFETY: this is the matching key-up event from the original array.
+                let released =
+                    unsafe { SendInput(&events[index..=index], size_of::<INPUT>() as i32) };
+                if released != 1 {
+                    return Err("Windows did not let the app release a key".into());
+                }
+            }
             Err("Windows did not let the app type there".into())
         }
     }
@@ -122,6 +135,15 @@ mod tests {
         for pair in all.chunks(2) {
             assert_eq!((pair[0].0, pair[0].1, pair[1].1), (pair[1].0, false, true));
         }
+    }
+
+    #[test]
+    fn a_partial_send_identifies_the_missing_release() {
+        assert_eq!(release_after_partial(0, 6), None);
+        assert_eq!(release_after_partial(1, 6), Some(1));
+        assert_eq!(release_after_partial(2, 6), None);
+        assert_eq!(release_after_partial(5, 6), Some(5));
+        assert_eq!(release_after_partial(6, 6), None);
     }
 
     #[test]

@@ -3,6 +3,69 @@
 2 January 2027, version 0.4.0. N1 to N12 of [next.md](../product/next.md), apart from N5, which waits for a test under load.
 Version 0.3.0 was not released, so 0.4.0 also brings everything of [phase 7](phase-7-strong-base.md).
 
+Review fixes: settings from a newer format now use the last good copy and keep the
+unreadable file aside. A profile without a fan or power mode no longer resends the fan mode. Both
+have automated tests; neither has been tried on the laptop. A pending light effect now checks that
+the light is still on before painting. A rule skips its mouse change if the previous mouse settings
+cannot be read, so it does not make a change it cannot put back.
+An unselected fan mode is also left alone when a profile's GPU switch is refused.
+Damaged settings copies now get distinct names instead of overwriting an earlier damaged file.
+Settings exports also choose a new filename instead of replacing an older backup; this has an automated test.
+Effects stop sending colours when the idle or light-sleep deadline is reached, including effects
+that follow a reading. This has an automated test and still needs the laptop sleep-timer test.
+Mouse undo and restore now keep unknown bits as they are and refuse blocks outside the known memory;
+this has been checked with the mock mouse, not the real one.
+Unreadable mouse backup or undo files are left untouched and block another save; this also has a mock test.
+The problem report filters current colour names, shortcut text and targets, and rule program names.
+It uses fixed summaries for recent log events, so old free text is not copied. The owner still needs
+to read the whole report before sharing it.
+A crash writes only the source file name and line to the app log, without its message or folders.
+The Windows graphics choice now stops if its existing value cannot be read, and handles values
+longer than the old fixed buffer. This was checked without changing a Windows graphics setting.
+It also keeps unrelated fields whose names begin with `GpuPreference`.
+Old rule rows with unknown fields are now rejected instead of silently becoming an empty list;
+the old four-field format still has a conversion test.
+Imported rules with number zero are rejected because that number is reserved by the program chooser.
+When upgrading old settings, the last charger or battery source is kept so a change while the app
+was closed is detected. This has an automated conversion and rule-watcher test.
+The NVIDIA task check now requires one action with the exact executable and arguments, and no
+working directory. The check has unit tests; the installed tasks still need a laptop test.
+The installer helper checks both task names before changing either and leaves foreign tasks alone.
+GPU switch helpers also use a shared lock, and a second helper refuses instead of waiting to run later.
+After an error, mode changes and GPU polling wait until that lock is free. The lock-state logic is
+unit-tested; the Windows lock and GPU switch still need a laptop test.
+Startup and wake restores now wait for an in-progress GPU switch without blocking the keys thread;
+they also refuse firmware restoration when a helper from an earlier app process holds the shared lock.
+Both paths have mock tests; the actual Windows lock still needs a laptop test.
+Sample mouse runs use a new temporary folder each time instead of deleting the shared sample folder.
+Backend tests also create their own temporary folders before removing them.
+Settings and history saves now leave existing temporary drafts alone; a test covers draft preservation.
+Import now changes the in-memory settings only after the new settings have been saved; a test covers
+a failed save.
+The winget preparation script now refuses an existing version output folder; it has only been syntax-checked.
+Rule recovery records a pending turn before sending it, so a crash between two temporary rules does
+not mistake the second rule's settings for a manual change. This has an automated test.
+If the pending state cannot be saved, a rule does not change settings and retries after a pause.
+Charging to 100% once now requires the old limit to be saved before changing it. An uncertain write
+keeps that recovery state, and a restart does not disable a limit already restored. These have mock
+tests, including a failed read during recovery; the real charging path still needs a laptop test.
+Charging reads, saves and writes now share the same lock.
+If Windows accepts a shortcut's key-down but not its matching key-up, the app now tries the release
+again and reports failure if Windows refuses it. This has a unit test; typing still needs a laptop test.
+If the shortcut thread cannot answer, the app no longer reports its keys as available; concurrent
+shortcut-list updates are also kept in order. Recording waits for the shortcuts to pause and stops
+if that cannot be confirmed. These have automated tests; recording still needs a laptop test.
+The one-minute fan boost now needs a saved recovery state; the emergency heat response still runs
+if settings cannot be saved. An unfinished fan command keeps its recovery state. These have mock tests.
+An unknown NVIDIA reading is no longer displayed as proof that the GPU is on; this has a UI test.
+Screen capture and overlay drawing now refuse failed graphics allocations, and the music effect
+balances its audio initialization. These still need the planned laptop checks.
+A rule that ends while the external mouse is away now keeps its old mouse settings as still to be put
+back, also across a restart of the app, and does it when the mouse returns. A setting changed in the
+mouse meanwhile stays. This was tested with the mock mouse only.
+Allowing the old app again now takes back only the right to run from what Everyone is denied on its
+starter, not every deny entry. This was tested on a file of the test's own, not on the old app.
+
 ## 1. What is new
 | No. | What | How |
 |---|---|---|
@@ -44,6 +107,10 @@ New version notice (N23), problem report (N28), links to Windows and Acer (N29, 
 Rules are one list now (N18, N20), and a profile can hold more (N21, without the GPU limit). A rule for a program, time, screen or
 heat puts back what was there before, part by part, and leaves alone what was changed by hand meanwhile (`layers.rs`). Programs are
 looked up every 4 s, only if such a rule exists. Old rules and backups are turned into the list.
+
+After the review two things of part C were added. A shortcut can show or hide the readings over games. "Check the zones" on the
+Lighting page shows three colours and asks how many are seen; with "One" the page hides Tricolour, Wave and the two extra colour
+pickers, and moving effects send the average of their three zones. The check was used with sample data only.
 
 ## 3. How it is kept safe
 - Full speed never changes the saved fan mode. It ends with any fan mode, curve or profile with a fan mode that the user chooses, and at exit. A rule does not end it.

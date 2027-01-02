@@ -339,6 +339,13 @@ impl Pen {
     /// Leaves the finished picture in the context. Also answers with its pixels.
     fn draw(&mut self, plan: &Plan) -> Result<&[u32]> {
         let dc = self.context.0;
+        let count = usize::try_from(plan.w)
+            .ok()
+            .filter(|&n| n > 0)
+            .and_then(|w| {
+                usize::try_from(plan.h).ok().filter(|&n| n > 0).and_then(|h| w.checked_mul(h))
+            })
+            .ok_or_else(failed)?;
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -357,7 +364,14 @@ impl Pen {
         // is all zero, which is black.
         let pixels = unsafe {
             let made = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
-            SelectObject(dc, made.into());
+            if made.is_invalid() || bits.is_null() {
+                let _ = DeleteObject(made.into());
+                return Err(failed());
+            }
+            if SelectObject(dc, made.into()).is_invalid() {
+                let _ = DeleteObject(made.into());
+                return Err(failed());
+            }
             self.picture = Some(Object(made.into()));
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, COLORREF(0xff_ffff));
@@ -367,8 +381,10 @@ impl Pen {
                 TextOutW(dc, text.x, text.y, &letters).ok()?;
             }
             // Windows may still be drawing.
-            let _ = GdiFlush();
-            std::slice::from_raw_parts_mut(bits.cast::<u32>(), (plan.w * plan.h) as usize)
+            if !GdiFlush().as_bool() {
+                return Err(failed());
+            }
+            std::slice::from_raw_parts_mut(bits.cast::<u32>(), count)
         };
         // White on black, so every colour says how much of the pixel is covered.
         let ink: Vec<u8> = pixels.iter().map(|p| (p >> 8) as u8).collect();

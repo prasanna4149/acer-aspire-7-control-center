@@ -9,7 +9,12 @@ tried here. [idea] = not checked yet.
 
 ## What is left
 State of 2 January 2027, version 0.4.0. Built does not mean tried: all of it passed the automatic tests, but the new app has **not yet run
-on the laptop**. So this is the order: A, then B, then C and D.
+on the laptop**. The owner asked for this order: review and sample-screen checks, build C, decide B,
+try A together, then finish D.
+
+The code review of the branch, the sample-screen checks and part C are done; see the
+[phase 8 changelog](../changelog/phase-8-power-heat.md). The decisions of part B, the laptop checks of part A
+and part D are open. The installer built before the review is not the final installer.
 
 ### A. To try on the laptop, before a release
 The short boxes to tick are in [phases.md](phases.md). Here is how to try each one, and what is right.
@@ -32,6 +37,7 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 **Keyboard light**
 | What | How | Right when |
 |---|---|---|
+| Zone check | Lighting > Check the zones, then count the colours on the keyboard | Your answer is kept, and the light is as before |
 | Each effect (N13 to N16) | Random, Heartbeat, Spectrum, Wave, Temperature, Battery, Power mode, Screen, Music | It does what the page says, and "Still" brings your colour back |
 | Cost of an effect (N15) | Let Wave run for 5 minutes and look at Task Manager. Expected: about a tenth of one processor thread | Fans, Fn keys and temperatures work as before |
 | Rest | Unplug the charger; leave the laptop alone for 5 minutes; use the 30 s sleep timer | The light stands still, and the sleep timer still turns it off |
@@ -44,7 +50,7 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 | A game starts and ends (N18) | Rule "Program runs". Change one thing by hand in between | The old settings come back 15 s after the end, apart from what you changed |
 | Time, external screen, hot (N20) | One rule for each | It acts once, and goes back at the end |
 | Old rules | Install over the version in use now | Your rules for charger and battery are in the new list |
-| Own shortcuts (N19, N22) | A mode, fans, light, a profile; one that another program has; open a file; type a text into Notepad | The popup names what happened. No key stays pressed |
+| Own shortcuts (N19, N22) | A mode, fans, light, a profile, the readings over games; one that another program has; open a file; type a text into Notepad | The popup names what happened. No key stays pressed |
 | Use in the tray | A program rule on, window closed, 5 minutes | Still near 0.2% of one thread, besides the sensor reads |
 
 **Everyday**
@@ -63,13 +69,11 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 |---|---|
 | **N5 GPU speed limit** | The driver accepts a limit, but its effect is not proven. Needs 5 minutes with a game: speed, watts, temperature and noise with and without. If it helps: fixed steps, a Windows task like the one of the GPU switch, then also a part of a profile. Size M |
 | **N22 the rest of Flexikey** | Left out on purpose: changing single keys, recorded macros, mouse buttons. They need a key hook, which can upset game protection. PowerToys does this already |
+| **Log lines in the problem report** | Since the review the report names only the kind of each event, so that no old private text can get out. Why something failed is then only in the log on the laptop. The other way is to copy the lines of failures too, with the known names hidden |
 | **Effects on battery** | They stand still on battery to save power. A switch is easy if you want them there too |
 
-### C. To build
-| What | What it needs | Size |
-|---|---|---|
-| **Three zones or one** | Other projects call this keyboard a single zone. Let the owner show three colours once and say how many there are | S |
-| **Shortcut for the readings over games** | `overlay::toggle` is ready; the list of shortcut actions does not have it yet | S |
+### C. To build: done
+The zone check on the Lighting page, and a shortcut that shows or hides the readings over games. Neither was tried on the laptop.
 
 ### D. Before and after a release
 | What | What is open |
@@ -132,7 +136,7 @@ Built in version 0.4.0: [phase 8](../changelog/phase-8-power-heat.md).
 | N30 | See if the light is really on | not possible: the saved value stays 1 with the light off [measured] |
 
 This keyboard showed three colours side by side in our test. All other projects for the A715-79G call it a single zone, so models may differ.
-The app should let the owner test this once.
+The owner can check this once on the Lighting page.
 
 ### Automatic
 | No. | Feature | Why, and what is known | How sure | Size |

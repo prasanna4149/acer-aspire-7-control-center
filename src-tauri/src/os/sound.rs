@@ -6,16 +6,36 @@ use windows::Win32::{
         Endpoints::IAudioMeterInformation, IMMDeviceEnumerator, MMDeviceEnumerator, eConsole,
         eRender,
     },
-    System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
+    System::Com::{
+        CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+    },
 };
 
 /// The output may change, for example to headphones.
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
-#[derive(Default)]
 pub struct Meter {
     open: Option<(IAudioMeterInformation, usize)>,
     looked: Option<Instant>,
+    com_initialized: bool,
+}
+
+impl Default for Meter {
+    fn default() -> Self {
+        // SAFETY: a successful initialization is balanced on this thread when the meter is dropped.
+        let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+        Self { open: None, looked: None, com_initialized }
+    }
+}
+
+impl Drop for Meter {
+    fn drop(&mut self) {
+        self.open = None;
+        if self.com_initialized {
+            // SAFETY: matches the successful initialization above, on the effects thread.
+            unsafe { CoUninitialize() };
+        }
+    }
 }
 
 impl Meter {
@@ -41,9 +61,8 @@ impl Meter {
 }
 
 fn open() -> windows::core::Result<(IAudioMeterInformation, usize)> {
-    // SAFETY: plain COM calls. Starting COM twice on one thread does no harm.
+    // SAFETY: the meter initialized COM on its thread before reaching here.
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let output = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
         let meter: IAudioMeterInformation = output.Activate(CLSCTX_ALL, None)?;

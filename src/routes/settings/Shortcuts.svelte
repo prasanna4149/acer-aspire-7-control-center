@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Trash from '@lucide/svelte/icons/trash-2';
   import Card from '../../lib/components/Card.svelte';
   import * as ipc from '../../lib/ipc';
   import type { ShortcutAction, ShortcutKeys, ShortcutRefusal } from '../../lib/ipc';
-  import { actionName, choices, keyNames, pressed, sameKeys } from '../../lib/shortcuts';
+  import { actionName, choices, keyNames, pauseForRecording, pressed, sameKeys } from '../../lib/shortcuts';
   import { settings } from '../../lib/stores/settings.svelte';
   import { strings } from '../../lib/strings';
 
@@ -20,6 +21,9 @@
   let keys = $state.raw<ShortcutKeys | null>(null);
   /** What is held now, while recording. */
   let held = $state.raw<ShortcutKeys | null>(null);
+  let starting = $state(false);
+  let recordError = $state(false);
+  let request = 0;
   let refused = $state<ShortcutRefusal | null>(null);
   let taken = $state.raw<ShortcutKeys[]>([]);
   const id = (a: ShortcutAction) => a.kind + ('mode' in a ? `:${a.mode}` : 'name' in a ? `:${a.name}` : '');
@@ -37,18 +41,35 @@
   // The list is off while keys are recorded, so that the ones in it can be pressed too.
   $effect(() => {
     if (!recording) return;
-    void ipc.restShortcuts(true);
     const timer = setTimeout(stop, RECORD_MS);
     return () => {
       clearTimeout(timer);
-      void ipc.restShortcuts(false).then(ask);
+      void ipc.restShortcuts(false).then(ask, () => undefined);
     };
   });
-  const stop = () => (held = null);
+  const stop = () => { request += 1; held = null; };
+  onDestroy(() => {
+    if (starting || recording) {
+      stop();
+      void ipc.restShortcuts(false).catch(() => undefined);
+    }
+  });
 
-  function record() {
+  async function record() {
+    if (recording) return stop();
+    if (starting) return;
     refused = null;
-    held = recording ? null : NONE;
+    recordError = false;
+    const current = ++request;
+    starting = true;
+    try {
+      if (await pauseForRecording(ipc.restShortcuts, () => current === request && document.hasFocus())) held = NONE;
+    } catch {
+      recordError = true;
+      void ipc.restShortcuts(false).catch(() => undefined);
+    } finally {
+      starting = false;
+    }
   }
 
   /** While recording every key belongs to the shortcut, also Ctrl K of the search. */
@@ -118,10 +139,10 @@
         <input class="field" bind:value={words} maxlength={open ? 502 : 200} autocomplete="off" spellcheck="false" placeholder={open ? strings.shortcutTargetHint : strings.shortcutText} aria-label={open ? strings.shortcutTarget : strings.shortcutText} />
       {/if}
       <div class="keys" role="status">{#if held}{#if keyNames(held).length}{@render chips(keyNames(held))}{:else}{strings.shortcutPress}{/if}{:else if keys}{@render chips(keyNames(keys))}{/if}</div>
-      <button class="btn" type="button" onclick={record}>{recording ? strings.stopRecording : keys ? strings.shortcutRecordAgain : strings.shortcutRecord}</button>
-      <button class="btn primary" disabled={!ready || recording}>{strings.shortcutAdd}</button>
+      <button class="btn" type="button" disabled={starting} onclick={record}>{recording ? strings.stopRecording : keys ? strings.shortcutRecordAgain : strings.shortcutRecord}</button>
+      <button class="btn primary" disabled={!ready || recording || starting}>{strings.shortcutAdd}</button>
     </form>
-    <p class={{ warn: !!refused }} role="status">{#if recording}{strings.shortcutPressHint}{:else if refused}{strings.shortcutRefused[refused]}{:else if action?.kind === 'open'}{strings.shortcutTargetWhy}{:else if action?.kind === 'type'}{strings.shortcutTextWhy}{:else if action?.kind === 'mode' && action.mode === 'power-saving'}{strings.shortcutSaving}{/if}</p>
+    <p class={{ warn: !!refused || recordError }} role="status">{#if starting}{strings.shortcutPreparing}{:else if recording}{strings.shortcutPressHint}{:else if recordError}{strings.shortcutUnavailable}{:else if refused}{strings.shortcutRefused[refused]}{:else if action?.kind === 'open'}{strings.shortcutTargetWhy}{:else if action?.kind === 'type'}{strings.shortcutTextWhy}{:else if action?.kind === 'mode' && action.mode === 'power-saving'}{strings.shortcutSaving}{/if}</p>
   {/if}
 </Card>
 

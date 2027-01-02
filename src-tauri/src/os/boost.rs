@@ -193,7 +193,7 @@ mod tests {
         let found = read(&plan).unwrap();
         println!("found {found:?}");
         let _restore = Restore(plan, found);
-        let folder = std::env::temp_dir().join(format!("cc-boost-{}", std::process::id()));
+        let folder = crate::test_folder("boost");
         let config = config::Store::at(Some(folder.join("config.json")));
         set(&config, PowerMode::Quiet).unwrap();
         assert_eq!(read(&plan).unwrap(), (0, 0));

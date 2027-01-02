@@ -132,7 +132,7 @@ mod tests {
     impl Drop for Back {
         fn drop(&mut self) {
             let light = crate::config::Store::open(false).get().light;
-            println!("back: {light:?}");
+            println!("restoring the saved light");
             for write in crate::ipc::restore_writes(&light) {
                 println!("{write:?}: {:?}", self.0.write(write));
             }

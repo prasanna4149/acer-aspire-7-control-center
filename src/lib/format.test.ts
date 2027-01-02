@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 import type { Live } from './ipc';
-import { chipName, ghz, heat, batteryTime, healthPoints } from './format';
+import { chipName, ghz, heat, batteryTime, healthPoints, gpuIsOn } from './format';
+
+test('unknown GPU state is not shown as on', () => {
+  expect(gpuIsOn(null)).toBe(false);
+  expect(gpuIsOn({ state: 'unknown' })).toBe(false);
+  expect(gpuIsOn({ state: 'off' })).toBe(false);
+  expect(gpuIsOn({ state: 'asleep' })).toBe(true);
+});
 
 test('short chip names', () => {
   expect(chipName('Intel(R) Core(TM) 5 210H')).toBe('Core 5 210H');

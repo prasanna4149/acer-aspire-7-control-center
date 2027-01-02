@@ -8,12 +8,16 @@ use super::{devices, elevate, gpu_task};
 use crate::firmware::{Firmware, commands::Write, real::Real};
 use std::{fmt, thread, time::Duration};
 use windows::{
-    Win32::Devices::DeviceAndDriverInstallation::{
-        CM_DEVNODE_STATUS_FLAGS, CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode,
-        CM_Get_DevNode_Status, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CM_PROB,
-        CM_PROB_DISABLED, CR_SUCCESS,
+    Win32::{
+        Devices::DeviceAndDriverInstallation::{
+            CM_DEVNODE_STATUS_FLAGS, CM_DISABLE_UI_NOT_OK, CM_Disable_DevNode, CM_Enable_DevNode,
+            CM_Get_DevNode_Status, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CM_PROB,
+            CM_PROB_DISABLED, CR_SUCCESS,
+        },
+        Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0},
+        System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
     },
-    core::{HSTRING, PCWSTR},
+    core::{HSTRING, PCWSTR, w},
 };
 
 pub const ARGUMENT: &str = "--nvidia";
@@ -38,11 +42,12 @@ enum Failure {
     Firmware,
     StaysOn,
     StaysOff,
+    Busy,
 }
 
-const FAILURES: [Failure; 8] = {
+const FAILURES: [Failure; 9] = {
     use Failure::*;
-    [OtherLaptop, Library, NoDevice, Disable, Enable, Firmware, StaysOn, StaysOff]
+    [OtherLaptop, Library, NoDevice, Disable, Enable, Firmware, StaysOn, StaysOff, Busy]
 };
 
 /// Not an exit code of the helper: it still ran when the time was up.
@@ -61,6 +66,7 @@ impl fmt::Display for Failure {
             Self::Firmware => "the laptop did not take the command",
             Self::StaysOn => "the GPU did not switch off",
             Self::StaysOff => "the GPU did not come back",
+            Self::Busy => "another GPU switch is still running",
         })
     }
 }
@@ -92,9 +98,43 @@ pub fn helper(on: bool) -> i32 {
     if !super::system::is_this_laptop() {
         return Failure::OtherLaptop as i32;
     }
+    let Ok(_guard) = SwitchGuard::take() else { return Failure::Busy as i32 };
     let Ok(firmware) = Real::load() else { return Failure::Library as i32 };
     let result = if on { turn_on(&firmware) } else { turn_off(&firmware) };
     result.err().map_or(0, |failure| failure as i32)
+}
+
+/// Also held by the elevated helper after its caller times out or exits. A new helper never waits
+/// in the background: it refuses rather than executing a stale request later.
+pub struct SwitchGuard(HANDLE);
+
+impl SwitchGuard {
+    pub fn take() -> Result<Self, String> {
+        // SAFETY: a named mutex shared by the app and its helpers; handles are closed below.
+        let handle = unsafe { CreateMutexW(None, false, w!("Global\\ControlCenterNvidiaSwitch")) }
+            .map_err(|_| "the GPU switch lock is unavailable".to_owned())?;
+        let state = unsafe { WaitForSingleObject(handle, 0) };
+        if acquired(state) {
+            Ok(Self(handle))
+        } else {
+            let _ = unsafe { CloseHandle(handle) };
+            Err("another GPU switch is still running".into())
+        }
+    }
+}
+
+fn acquired(state: windows::Win32::Foundation::WAIT_EVENT) -> bool {
+    state == WAIT_OBJECT_0 || state == WAIT_ABANDONED
+}
+
+impl Drop for SwitchGuard {
+    fn drop(&mut self) {
+        // SAFETY: this thread owns the mutex and the handle.
+        unsafe {
+            let _ = ReleaseMutex(self.0);
+            let _ = CloseHandle(self.0);
+        }
+    }
 }
 
 /// Seen from the old app on 1 Jan 2027: it disables only the platform device, then tells the firmware,
@@ -178,5 +218,12 @@ mod tests {
             assert_eq!(outcome(failure as u32), Err(failure.to_string()));
         }
         assert!(outcome(UNFINISHED).is_err() && outcome(1).is_err());
+    }
+
+    #[test]
+    fn only_a_free_or_abandoned_switch_lock_is_taken() {
+        use windows::Win32::Foundation::WAIT_TIMEOUT;
+        assert!(acquired(WAIT_OBJECT_0) && acquired(WAIT_ABANDONED));
+        assert!(!acquired(WAIT_TIMEOUT));
     }
 }

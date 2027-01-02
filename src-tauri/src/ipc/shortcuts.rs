@@ -38,8 +38,8 @@ pub fn get_taken_shortcuts(hotkeys: State<'_, Hotkeys>) -> Vec<Keys> {
 /// While new keys are recorded: the page would not get the ones that are in use.
 /// Ends by itself after half a minute.
 #[tauri::command(async)]
-pub fn rest_shortcuts(hotkeys: State<'_, Hotkeys>, on: bool) {
-    hotkeys.rest(on);
+pub fn rest_shortcuts(hotkeys: State<'_, Hotkeys>, on: bool) -> Result<(), String> {
+    hotkeys.rest(on).then_some(()).ok_or_else(|| "the shortcut thread did not answer".into())
 }
 
 /// Why these keys cannot be used, or nothing.

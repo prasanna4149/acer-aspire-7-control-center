@@ -2,7 +2,6 @@
 //! One text for each program in the user's own registry, like `GpuPreference=1;`. It counts from the
 //! next start of the program.
 
-use super::wide_text;
 use std::path::Path;
 use windows::{
     Win32::{
@@ -31,7 +30,7 @@ pub fn can_choose(path: &str) -> bool {
 }
 
 pub fn is_intel(path: &str) -> bool {
-    read(path).is_some_and(|text| choice(&text) == Some(INTEL))
+    read(path).ok().flatten().is_some_and(|text| choice(&text) == Some(INTEL))
 }
 
 /// Off leaves the choice to Windows again. Reads it back.
@@ -39,17 +38,30 @@ pub fn set_intel(path: &str, on: bool) -> Result<(), String> {
     if !can_choose(path) || !Path::new(path).is_file() {
         return Err("Windows has no such choice for this program".into());
     }
-    write(path, &with_choice(&read(path).unwrap_or_default(), on))?;
-    if is_intel(path) == on { Ok(()) } else { Err("Windows did not keep the choice".into()) }
+    let wanted = updated(read(path), on)?;
+    write(path, &wanted)?;
+    let after = read(path)?;
+    let intel = after.as_deref().and_then(choice) == Some(INTEL);
+    if intel == on { Ok(()) } else { Err("Windows did not keep the choice".into()) }
+}
+
+fn updated(before: Result<Option<String>, String>, intel: bool) -> Result<String, String> {
+    Ok(with_choice(&before?.unwrap_or_default(), intel))
 }
 
 fn choice(text: &str) -> Option<&str> {
-    text.split(';').find_map(|part| part.trim().strip_prefix(NAME)?.strip_prefix('='))
+    text.split(';').find_map(|part| {
+        let (name, value) = part.trim().split_once('=')?;
+        name.trim().eq_ignore_ascii_case(NAME).then_some(value.trim())
+    })
 }
 
 /// The other parts of the text belong to Windows and stay.
 fn with_choice(text: &str, intel: bool) -> String {
-    let others = text.split(';').map(str::trim).filter(|p| !p.is_empty() && !p.starts_with(NAME));
+    let others = text.split(';').map(str::trim).filter(|part| {
+        !part.is_empty()
+            && !part.split_once('=').is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case(NAME))
+    });
     let mut parts: Vec<_> = others.map(str::to_owned).collect();
     if intel {
         parts.push(format!("{NAME}={INTEL}"));
@@ -57,22 +69,51 @@ fn with_choice(text: &str, intel: bool) -> String {
     parts.into_iter().map(|part| part + ";").collect()
 }
 
-fn read(path: &str) -> Option<String> {
-    let mut buffer = [0u16; 256];
-    let mut size = size_of_val(&buffer) as u32;
-    // SAFETY: `size` holds the real size of the buffer in bytes.
+fn read(path: &str) -> Result<Option<String>, String> {
+    let mut size = 0u32;
+    let name = HSTRING::from(path);
+    // SAFETY: the first call asks only for the required size.
+    let answer = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, KEY, &name, RRF_RT_REG_SZ, None, None, Some(&mut size))
+    };
+    if answer == ERROR_FILE_NOT_FOUND {
+        return Ok(None);
+    }
+    if answer != ERROR_SUCCESS {
+        return Err(format!("Windows could not read the graphics choice (error {})", answer.0));
+    }
+    if size > 65_536 || size % 2 != 0 {
+        return Err("Windows returned an invalid graphics choice".into());
+    }
+    let mut buffer = vec![0u16; (size as usize / 2).max(1)];
+    // SAFETY: the buffer has at least the size given to Windows.
     let answer = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
             KEY,
-            &HSTRING::from(path),
+            &name,
             RRF_RT_REG_SZ,
             None,
             Some(buffer.as_mut_ptr().cast()),
             Some(&mut size),
         )
     };
-    (answer == ERROR_SUCCESS).then(|| wide_text(&buffer))
+    if answer != ERROR_SUCCESS {
+        return Err(format!("Windows could not read the graphics choice (error {})", answer.0));
+    }
+    if size % 2 != 0 || size as usize > buffer.len() * 2 {
+        return Err("Windows returned an invalid graphics choice".into());
+    }
+    decode(&buffer[..size as usize / 2]).map(Some)
+}
+
+fn decode(buffer: &[u16]) -> Result<String, String> {
+    let end = buffer.iter().position(|&unit| unit == 0).unwrap_or(buffer.len());
+    if buffer[end..].iter().any(|&unit| unit != 0) {
+        return Err("Windows returned an invalid graphics choice".into());
+    }
+    String::from_utf16(&buffer[..end])
+        .map_err(|_| "Windows returned an invalid graphics choice".into())
 }
 
 fn write(path: &str, text: &str) -> Result<(), String> {
@@ -108,8 +149,19 @@ mod tests {
         let both = "SwapEffectUpgradeEnable=1;GpuPreference=1;";
         assert_eq!(with_choice("SwapEffectUpgradeEnable=1;", true), both);
         assert_eq!(with_choice(both, false), "SwapEffectUpgradeEnable=1;");
+        assert_eq!(
+            with_choice("GpuPreferenceExtra=2;gpupreference=2;", true),
+            "GpuPreferenceExtra=2;GpuPreference=1;"
+        );
+        assert_eq!(choice("gpupreference=1;"), Some("1"));
         assert_eq!(with_choice("GpuPreference=1;", false), "");
         assert_eq!((choice(both), choice("")), (Some("1"), None));
+        let long = format!("Other={};GpuPreference=2;", "x".repeat(600));
+        assert_eq!(updated(Ok(Some(long.clone())), true).unwrap(), with_choice(&long, true));
+        assert_eq!(updated(Err("read failed".into()), true), Err("read failed".into()));
+        assert_eq!(decode(&[65, 0]), Ok("A".into()));
+        assert!(decode(&[65, 0, 66]).is_err());
+        assert!(decode(&[0xd800, 0]).is_err());
     }
 
     #[test]
@@ -132,10 +184,10 @@ mod tests {
             }
         }
         let own = Remove(std::env::current_exe().unwrap().display().to_string());
-        assert_eq!(read(&own.0), None);
+        assert_eq!(read(&own.0).unwrap(), None);
         set_intel(&own.0, true).unwrap();
         assert!(is_intel(&own.0));
         set_intel(&own.0, false).unwrap();
-        assert_eq!(read(&own.0), None);
+        assert_eq!(read(&own.0).unwrap(), None);
     }
 }

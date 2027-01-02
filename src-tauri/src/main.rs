@@ -26,6 +26,22 @@ mod shortcuts;
 mod tray;
 mod when;
 
+#[cfg(test)]
+fn test_folder(name: &str) -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("cc-test-{}-{name}-{number}", std::process::id()));
+        match std::fs::create_dir(&path) {
+            Ok(()) => return path,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => panic!("cannot make test folder: {error}"),
+        }
+    }
+}
+
 use firmware::{mock::Mock, queue::Queue, real::Real};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
@@ -112,6 +128,7 @@ fn main() {
             ipc::light::delete_colour,
             ipc::set_light_sleep,
             ipc::set_light_restore,
+            ipc::light::set_light_zones,
             ipc::set_charge_limit,
             ipc::set_charge_once,
             ipc::get_battery_days,

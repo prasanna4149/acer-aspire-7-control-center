@@ -44,7 +44,7 @@ impl Effect {
         matches!(self, Self::Heartbeat | Self::Music)
     }
 
-    /// Changes only when a value changes, so it also runs on battery and with nobody there.
+    /// Changes only when a value changes, so it also runs on battery.
     fn follows(self) -> bool {
         matches!(self, Self::Temperature | Self::Battery | Self::Mode)
     }
@@ -139,6 +139,10 @@ struct Painter {
 impl Painter {
     /// Paints what is due and says how long to wait.
     fn step(&mut self, control: &Control) -> Duration {
+        self.step_at_idle(control, idle::time())
+    }
+
+    fn step_at_idle(&mut self, control: &Control, idle_for: Duration) -> Duration {
         let (light, glow) = (control.config.light(), &control.glow);
         let wanted = light.effect.filter(|effect| {
             effect.built_in().is_none()
@@ -153,14 +157,20 @@ impl Painter {
             glow.show(None);
             return REST;
         };
+        // Do not send even a final colour at the sleep deadline: it can wake the light again.
+        if idle_for >= away(&light) {
+            return REST;
+        }
         if glow.again.swap(false, Ordering::Relaxed) {
             self.last = None;
         }
-        let rests = !effect.follows() && (on_battery(control) || idle::time() >= away(&light));
+        let rests = !effect.follows() && on_battery(control);
         let base = light.zones.unwrap_or(FIRST);
         // Standing still, the chosen colours show.
         let zones = if rests { Some(base) } else { self.zones(effect, base, control) };
         let Some(zones) = zones.or(self.last).or(light.zones) else { return REST };
+        // A keyboard with one zone gets the middle of the three.
+        let zones = if light.one_zone == Some(true) { mixed(zones) } else { zones };
         if self.last != Some(zones) {
             match control.paint(effect, zones, self.last) {
                 Ok(()) => {
@@ -244,6 +254,12 @@ fn beat(seconds: f32) -> f32 {
     };
     let light = 0.2 + 0.8 * pulse(0.0, 0.4).max(0.7 * pulse(0.4, 0.5));
     (light * 20.0).round() / 20.0
+}
+
+/// The average of the three zones, in each of them.
+fn mixed(zones: Zones) -> Zones {
+    let average = |i: usize| (zones.iter().map(|zone| u16::from(zone[i])).sum::<u16>() / 3) as u8;
+    [std::array::from_fn(average); 3]
 }
 
 fn dimmed(rgb: [u8; 3], light: f32) -> [u8; 3] {
@@ -355,6 +371,7 @@ mod tests {
         let quieter = louder([1.0; 3], [0.0; 2]);
         assert!(quieter[0] < 1.0 && quieter[0] > 0.7);
         assert_eq!(vivid([0; 3]), [0; 3]);
+        assert_eq!(mixed([[255, 0, 0], [0, 255, 0], [0, 0, 30]]), [[85, 85, 10]; 3]);
         let [red, green, blue] = vivid([120, 90, 60]);
         assert!(red >= 110 && green < 90 && blue < 40);
         let [red, green, blue] = vivid([200; 3]);
@@ -409,5 +426,23 @@ mod tests {
     fn rests_before_the_sleep_timer() {
         let away_after = |sleep_s| away(&Light { sleep_s, ..Light::default() }).as_secs();
         assert_eq!([None, Some(0), Some(30), Some(900)].map(away_after), [300, 300, 30, 300]);
+    }
+
+    #[test]
+    fn no_effect_paints_after_the_sleep_deadline() {
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let control = Control::new(Queue::start(|| Ok(mock)), Store::at(None), true, true);
+        let _ = control.config.update(|c| {
+            c.light.effect = Some(Effect::Temperature);
+            c.light.sleep_s = Some(30);
+        });
+        control.glow.heat(Some(45));
+        control.glow.repaint();
+        let mut painter = Painter::default();
+        painter.step_at_idle(&control, Duration::from_secs(30));
+        assert!(written.lock().unwrap().is_empty());
+        painter.step_at_idle(&control, Duration::ZERO);
+        assert!(!written.lock().unwrap().is_empty());
     }
 }

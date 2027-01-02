@@ -70,6 +70,12 @@ impl Parts {
         self.0.keys().any(|name| name.starts_with("mouse."))
     }
 
+    /// Without a snapshot, a rule cannot safely put the mouse back afterwards.
+    pub fn without_mouse(mut self) -> Self {
+        self.0.retain(|name, _| !name.starts_with("mouse."));
+        self
+    }
+
     fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -96,6 +102,12 @@ pub struct Past {
     layers: Vec<Layer>,
     /// How things were after the last turn. What differs later was changed by hand.
     after: Parts,
+    /// A turn saved before sending. Values it was about to set are not manual changes after a crash.
+    pending: Option<Parts>,
+    /// Mouse settings of an ended rule that could not go back, because the mouse was not there.
+    owed: Parts,
+    /// What the rule had set there. Anything else in the mouse was chosen later, and stays.
+    owed_over: Parts,
 }
 
 /// The rule that decides from now on.
@@ -115,7 +127,30 @@ pub struct Send {
 impl Past {
     /// True when the mouse has to be read for the next turn.
     pub fn has_mouse(&self) -> bool {
-        self.layers.iter().any(|layer| layer.before.has_mouse())
+        self.owes_mouse() || self.layers.iter().any(|layer| layer.before.has_mouse())
+    }
+
+    pub fn owes_mouse(&self) -> bool {
+        !self.owed.is_empty()
+    }
+
+    /// Takes a fresh reading of the mouse. Answers with what still has to go back. It stays owed
+    /// until a later reading shows it, so that a failed write is tried again.
+    pub fn repay(&mut self, now: &Parts) -> Parts {
+        if !now.has_mouse() {
+            return Parts::default();
+        }
+        let (over, after) = (&self.owed_over.0, &mut self.after.0);
+        self.owed.0.retain(|name, before| {
+            let current = now.0.get(name);
+            if current == Some(before) {
+                after.insert(name.clone(), before.clone());
+                return false;
+            }
+            over.get(name).is_none_or(|set| current == Some(set))
+        });
+        self.owed_over.0.retain(|name, _| self.owed.0.contains_key(name));
+        self.owed.clone()
     }
 
     pub fn has_layers(&self) -> bool {
@@ -135,6 +170,8 @@ impl Past {
         holds: impl Fn(u32) -> bool,
         now: &Parts,
     ) -> Option<Send> {
+        let due = self.repay(now);
+        let set = self.after.clone().with(&self.pending.clone().unwrap_or_default());
         self.keep_changes(now);
         let to = new.as_ref().map(|new| new.id);
         let passes = new.as_ref().is_some_and(|new| new.passes);
@@ -156,7 +193,7 @@ impl Past {
             }
         }
         let ended = target.is_some();
-        let base = target.unwrap_or_default();
+        let base = due.with(&target.unwrap_or_default());
         let mut parts = Parts(
             base.0
                 .iter()
@@ -172,19 +209,47 @@ impl Past {
             }
             parts = parts.with(&new.profile);
         }
+        if let Some(new) = &new {
+            // What a rule sets now is not owed any more.
+            self.owed.0.retain(|name, _| !new.profile.0.contains_key(name));
+        }
+        if !now.has_mouse() {
+            for (name, value) in base.0.iter().filter(|(name, _)| name.starts_with("mouse.")) {
+                if new.as_ref().is_some_and(|new| new.profile.0.contains_key(name)) {
+                    continue;
+                }
+                self.owed.0.entry(name.clone()).or_insert_with(|| value.clone());
+                if let Some(set) = set.0.get(name) {
+                    self.owed_over.0.insert(name.clone(), set.clone());
+                }
+            }
+        }
         let back = ended && new.is_none();
-        (!parts.is_empty()).then_some(Send { parts, back })
+        if parts.is_empty() {
+            return None;
+        }
+        self.pending = Some(now.clone().with(&parts));
+        Some(Send { parts, back })
     }
 
-    pub fn note(&mut self, after: Parts) {
+    pub fn note(&mut self, mut after: Parts) {
+        // A mouse that is away keeps what it had.
+        if self.has_mouse() && !after.has_mouse() {
+            let mouse = self.after.0.iter().filter(|(name, _)| name.starts_with("mouse."));
+            after.0.extend(mouse.map(own));
+        }
         self.after = after;
+        self.pending = None;
     }
 
     fn keep_changes(&mut self, now: &Parts) {
         let was = &self.after.0;
+        let pending = self.pending.take();
         // Without an old value, or without a new one, nobody can tell.
-        let changed =
-            |(name, value): &(&String, &Value)| was.get(*name).is_some_and(|w| w != *value);
+        let changed = |(name, value): &(&String, &Value)| {
+            was.get(*name).is_some_and(|w| w != *value)
+                && pending.as_ref().is_none_or(|p| p.0.get(*name) != Some(*value))
+        };
         let changed = Parts(now.0.iter().filter(changed).map(own).collect());
         for layer in &mut self.layers {
             layer.before.0.extend(changed.0.clone());
@@ -267,6 +332,9 @@ mod tests {
         assert_eq!(parts.profile(), profile);
         assert_eq!(parts.mouse(&Parts::default()), Some(settings));
         assert_eq!(Parts::new(&profile, None).mouse(&parts), None);
+        let without = parts.clone().without_mouse();
+        assert!(!without.has_mouse());
+        assert_eq!(without.profile(), profile);
         assert!(Parts::new(&Profile::default(), None).is_empty());
     }
 
@@ -330,6 +398,27 @@ mod tests {
     }
 
     #[test]
+    fn a_crash_during_a_second_rule_does_not_make_its_change_manual() {
+        let mut laptop = Laptop::new(None);
+        let before = laptop.now.clone();
+        laptop.turn(Some((NIGHT, parts(Entertainment, None))), &[NIGHT]);
+        let next = New { id: GAME, passes: true, profile: parts(Performance, Some(144)) };
+        let send = laptop.past.turn(Some(next), |_| true, &laptop.now).unwrap();
+        // The app saved the pending turn, sent it, and crashed before noting the result.
+        let saved = serde_json::to_string(&laptop.past).unwrap();
+        let now = laptop.now.clone().with(&send.parts);
+        let mut resumed: Past = serde_json::from_str(&saved).unwrap();
+        let back = resumed.turn(None, |_| false, &now).unwrap();
+        assert_eq!(now.clone().with(&back.parts), before);
+
+        // A different value chosen by hand still survives.
+        let mut resumed: Past = serde_json::from_str(&saved).unwrap();
+        let changed = now.with(&parts(Performance, Some(120)));
+        let back = resumed.turn(None, |_| false, &changed).unwrap();
+        assert_eq!(changed.with(&back.parts), parts(Quiet, Some(120)));
+    }
+
+    #[test]
     fn a_lasting_rule_ends_what_lies_below() {
         let mut laptop = Laptop::new(None);
         laptop.turn(Some((NIGHT, parts(Entertainment, Some(144)))), &[NIGHT]);
@@ -350,6 +439,60 @@ mod tests {
         // What was never lying on anything sends its profile, and nothing comes back.
         assert_eq!(laptop.turn(Some((DESK, parts(Quiet, None))), &[DESK]), Some(false));
         assert_eq!(laptop.turn(None, &[]), None);
+    }
+
+    fn mouse_parts(settings: &mouse::Settings) -> Parts {
+        Parts::new(&Profile::default(), Some(settings))
+    }
+
+    #[test]
+    fn a_mouse_that_was_away_gets_its_settings_back() {
+        let mine = memory::decode(SAMPLE);
+        let mut game = mine.clone();
+        game.polling_hz = if mine.polling_hz == 500 { 1000 } else { 500 };
+        let mut laptop = Laptop::new(None);
+        laptop.now = mouse_parts(&mine);
+        laptop.turn(Some((GAME, mouse_parts(&game))), &[GAME]);
+        // Unplugged before the game ends.
+        laptop.now = Parts::default();
+        laptop.turn(None, &[]);
+        assert!(laptop.past.owes_mouse() && laptop.past.has_mouse());
+        let saved = serde_json::to_string(&laptop.past).unwrap();
+        let mut past: Past = serde_json::from_str(&saved).unwrap();
+        // Still away: still owed.
+        assert!(past.repay(&Parts::default()).is_empty() && past.owes_mouse());
+        let back = mouse_parts(&game);
+        assert_eq!(back.clone().with(&past.repay(&back)), mouse_parts(&mine));
+        // Owed until it is seen in the mouse.
+        assert!(past.owes_mouse());
+        assert!(past.repay(&mouse_parts(&mine)).is_empty() && !past.owes_mouse());
+    }
+
+    #[test]
+    fn a_later_choice_in_the_mouse_stays_and_a_new_rule_starts_from_the_old_one() {
+        let mine = memory::decode(SAMPLE);
+        let mut game = mine.clone();
+        game.polling_hz = if mine.polling_hz == 500 { 1000 } else { 500 };
+        let mut other = mine.clone();
+        other.polling_hz = 125;
+        let away = || {
+            let mut laptop = Laptop::new(None);
+            laptop.now = mouse_parts(&mine);
+            laptop.turn(Some((GAME, mouse_parts(&game))), &[GAME]);
+            laptop.now = Parts::default();
+            laptop.turn(None, &[]);
+            laptop
+        };
+        let mut laptop = away();
+        assert!(laptop.past.repay(&mouse_parts(&other)).is_empty());
+        assert!(!laptop.past.owes_mouse());
+        // Plugged in again with the game's settings, and another rule starts at once.
+        let mut laptop = away();
+        laptop.now = mouse_parts(&game);
+        laptop.turn(Some((NIGHT, parts(Entertainment, None))), &[NIGHT]);
+        assert_eq!(laptop.now.mouse(&laptop.now), Some(mine.clone()));
+        laptop.turn(None, &[]);
+        assert_eq!(laptop.now.mouse(&laptop.now), Some(mine.clone()));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::{
     firmware::commands::{Brightness, Write},
     profiles,
 };
+use std::sync::atomic::Ordering;
 use tauri::{AppHandle, State};
 
 const MOST: usize = 12;
@@ -40,7 +41,11 @@ impl Control {
     /// chosen meanwhile.
     pub fn paint(&self, effect: Effect, zones: Zones, last: Option<Zones>) -> Result<(), String> {
         let _turn = self.turn();
-        if self.config.light().effect != Some(effect) {
+        let light = self.config.light();
+        if light.effect != Some(effect)
+            || light.brightness == Some(Brightness::Off)
+            || self.glow.held.load(Ordering::Relaxed)
+        {
             return Ok(());
         }
         for (i, zone) in ZONES.into_iter().enumerate() {
@@ -128,6 +133,16 @@ pub fn delete_colour(
     tell(&app, control.config.update(|c| c.light.own.retain(|one| one.name != name)))
 }
 
+/// The answer to the zone check. Only saved: nothing is sent.
+#[tauri::command(async)]
+pub fn set_light_zones(
+    app: AppHandle,
+    control: State<'_, Control>,
+    one: bool,
+) -> Result<(), String> {
+    tell(&app, control.config.update(|c| c.light.one_zone = Some(one)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +203,16 @@ mod tests {
         // It starts when the light comes on.
         let _ = control.brightness(Brightness::Two);
         assert_eq!(written.lock().unwrap().last(), Some(&Write::BuiltIn(BuiltIn::Random)));
+    }
+
+    #[test]
+    fn a_pending_paint_does_not_turn_a_dark_keyboard_on() {
+        let (control, written) = control();
+        let _ = control.effect(Some(Effect::Wave));
+        let _ = control.brightness(Brightness::Off);
+        written.lock().unwrap().clear();
+        control.paint(Effect::Wave, [RED; 3], None).unwrap();
+        assert!(written.lock().unwrap().is_empty());
     }
 
     #[test]

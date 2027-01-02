@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn one_line_a_day_that_survives_a_cut() {
-        let folder = std::env::temp_dir().join(format!("cc-health-{}", std::process::id()));
+        let folder = crate::test_folder("health");
         let path = folder.join("battery.csv");
         let start = 1_800_000_000 / DAY_S * DAY_S;
         let health = Health::at(Some(path.clone()));

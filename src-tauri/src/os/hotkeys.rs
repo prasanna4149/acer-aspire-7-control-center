@@ -5,7 +5,7 @@
 use crate::shortcuts::Keys;
 use std::{
     sync::{
-        Mutex,
+        Mutex, PoisonError,
         mpsc::{Receiver, Sender, channel},
     },
     thread,
@@ -47,7 +47,18 @@ type Answer = Sender<Vec<Keys>>;
 
 /// Empty in a sample run, where every combination counts as free and none works.
 #[derive(Default)]
-pub struct Hotkeys(Option<Line>);
+pub struct Hotkeys {
+    line: KeyboardLine,
+    wanted: Mutex<Vec<Keys>>,
+}
+
+#[derive(Default)]
+enum KeyboardLine {
+    #[default]
+    Sample,
+    Failed,
+    Live(Line),
+}
 
 struct Line {
     thread: u32,
@@ -60,34 +71,46 @@ impl Hotkeys {
         let (ready, started) = channel();
         thread::spawn(move || run(&inbox, &ready, pressed));
         let thread = started.recv_timeout(ANSWER_WITHIN).ok();
-        Self(thread.map(|thread| Line { thread, orders: Mutex::new(orders) }))
+        let line = thread.map_or(KeyboardLine::Failed, |thread| {
+            KeyboardLine::Live(Line { thread, orders: Mutex::new(orders) })
+        });
+        Self { line, wanted: Mutex::new(Vec::new()) }
     }
 
-    fn ask(&self, order: Order) -> Vec<Keys> {
-        let Some(line) = &self.0 else { return Vec::new() };
+    fn ask(&self, order: Order) -> Option<Vec<Keys>> {
+        let line = match &self.line {
+            KeyboardLine::Sample => return Some(Vec::new()),
+            KeyboardLine::Failed => return None,
+            KeyboardLine::Live(line) => line,
+        };
         let (answer, taken) = channel();
-        if line.orders.lock().is_ok_and(|orders| orders.send((order, answer)).is_ok()) {
-            // SAFETY: only wakes our own thread.
-            let _ = unsafe { PostThreadMessageW(line.thread, WM_APP, WPARAM(0), LPARAM(0)) };
+        if !line.orders.lock().is_ok_and(|orders| orders.send((order, answer)).is_ok()) {
+            return None;
         }
-        taken.recv_timeout(ANSWER_WITHIN).unwrap_or_default()
+        // SAFETY: only wakes our own thread.
+        unsafe { PostThreadMessageW(line.thread, WM_APP, WPARAM(0), LPARAM(0)) }.ok()?;
+        taken.recv_timeout(ANSWER_WITHIN).ok()
     }
 
     /// Answers with the ones that Windows or another program has.
     pub fn set(&self, keys: Vec<Keys>) -> Vec<Keys> {
-        self.ask(Order::Set(keys))
+        // Keep requests in the same order as their recorded lists, even across windows.
+        let mut wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+        *wanted = keys.clone();
+        self.ask(Order::Set(keys.clone())).unwrap_or(keys)
     }
 
     pub fn is_free(&self, keys: Keys) -> bool {
-        self.ask(Order::Try(keys)).is_empty()
+        self.ask(Order::Try(keys)).is_some_and(|taken| taken.is_empty())
     }
 
-    pub fn rest(&self, on: bool) {
-        self.ask(Order::Rest(on));
+    pub fn rest(&self, on: bool) -> bool {
+        self.ask(Order::Rest(on)).is_some()
     }
 
     pub fn taken(&self) -> Vec<Keys> {
         self.ask(Order::Again)
+            .unwrap_or_else(|| self.wanted.lock().unwrap_or_else(PoisonError::into_inner).clone())
     }
 }
 
@@ -256,5 +279,15 @@ mod tests {
     fn a_sample_run_asks_windows_for_nothing() {
         let sample = Hotkeys::default();
         assert!(sample.is_free(Keys::default()) && sample.set(vec![Keys::default()]).is_empty());
+    }
+
+    #[test]
+    fn a_failed_thread_does_not_claim_shortcuts_are_available() {
+        let failed = Hotkeys { line: KeyboardLine::Failed, ..Hotkeys::default() };
+        let keys = Keys { ctrl: true, alt: true, key: b'Q', ..Keys::default() };
+        assert!(!failed.is_free(keys));
+        assert!(!failed.rest(true));
+        assert_eq!(failed.set(vec![keys]), [keys]);
+        assert_eq!(failed.taken(), [keys]);
     }
 }

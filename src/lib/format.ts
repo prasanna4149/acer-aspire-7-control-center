@@ -1,6 +1,9 @@
 import type { Battery, BatteryDay, Gpu, Live } from './ipc';
 import { strings } from './strings';
 
+/** Unknown readings are not evidence that the GPU is on. */
+export const gpuIsOn = (gpu: Gpu | null | undefined) => gpu?.state === 'awake' || gpu?.state === 'asleep';
+
 /** Numbers to text. `null` means the laptop gave no reading. */
 export const ghz = (mhz: number) => (mhz >= 1000 ? `${(mhz / 1000).toFixed(2)} GHz` : `${mhz} MHz`);
 export const gb = (mb: number) => (mb / 1024).toFixed(1);

@@ -37,6 +37,8 @@ pub enum Action {
         name: String,
     },
     Window,
+    /// Shows or hides the readings over games.
+    Overlay,
     /// A program, file, folder or web address.
     Open {
         target: String,

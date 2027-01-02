@@ -5,7 +5,7 @@
 use crate::{
     config::Config,
     firmware::commands::{FanMode, PowerMode},
-    ipc::Control,
+    ipc::{Control, devices::Port},
     layers::{New, Parts, Past},
     os::{display, log, process, programs},
     panes::{self, Popup},
@@ -95,6 +95,8 @@ pub fn start(app: AppHandle) {
         let mut past = config.ruled.unwrap_or_default();
         let mut look = Look::default();
         let mut again: Option<Again> = None;
+        // The last try to give a mouse its old settings.
+        let mut repaid: Option<Instant> = None;
         let old_app_runs = || !control.sample && process::old_app_is_running();
         loop {
             thread::sleep(INTERVAL);
@@ -113,10 +115,21 @@ pub fn start(app: AppHandle) {
                 Step::Turn { from, to } => (from, to),
                 Step::Looked => {
                     past.look(watch.winner, |id| watch.holds(id));
-                    save(&app, &past);
+                    let _ = save(&app, &past);
                     continue;
                 }
                 Step::Same => {
+                    if let Some(port) = control.mouse.get().filter(|_| past.owes_mouse()) {
+                        if !port.is_plugged() {
+                            repaid = None;
+                        } else if repaid.is_none_or(|at| at.elapsed() >= PATIENCE)
+                            && !old_app_runs()
+                        {
+                            repaid = Some(Instant::now());
+                            give_back_mouse(port, &mut past);
+                            let _ = save(&app, &past);
+                        }
+                    }
                     let due = |a: &mut Again| a.at.elapsed() >= PATIENCE && !old_app_runs();
                     if let Some(failed) = again.take_if(due)
                         && failed.is_wanted(&config, control.sent(), display::refresh_hz())
@@ -134,7 +147,7 @@ pub fn start(app: AppHandle) {
             }
             again = None;
             let rule = config.rules.iter().find(|rule| Some(rule.id) == to);
-            let new = rule.map(|rule| New {
+            let mut new = rule.map(|rule| New {
                 id: rule.id,
                 passes: rule.when.passes(),
                 profile: profiles::find(&config, &rule.profile)
@@ -145,15 +158,29 @@ pub fn start(app: AppHandle) {
             let with_mouse =
                 past.has_mouse() || new.as_ref().is_some_and(|n| n.profile.has_mouse());
             let now = control.parts_now(with_mouse);
+            if skip_mouse_without_snapshot(new.as_mut(), &now) {
+                log::line("rule: mouse settings not changed because they could not be read");
+            }
+            let previous = past.clone();
             let Some(send) = past.turn(new, |id| watch.holds(id), &now) else {
-                save(&app, &past);
+                let _ = save(&app, &past);
                 continue;
             };
             // Saved first, so that it also goes back after a crash in between.
-            save(&app, &past);
+            if let Err(error) = prepare(&control.config, &mut past, previous) {
+                watch.winner = from;
+                log::line(format!("rule not applied: {error}"));
+                panes::popup(
+                    &app,
+                    Popup::Failed { text: "Rule not applied: settings could not be saved".into() },
+                );
+                thread::sleep(PATIENCE);
+                continue;
+            }
+            let _ = app.emit("config:changed", ());
             let kind = rule.map_or("no rule", |rule| rule.when.kind());
             let name = rule.map(|rule| rule.profile.clone()).filter(|_| !send.back);
-            let mouse = send.parts.mouse(&now);
+            let mouse = mouse_for_rule(&send.parts, &now);
             let sent = control.apply_with(&send.parts.profile(), mouse.as_ref(), true, false);
             settle(&app, &mut past);
             let done = name.clone().map_or(Popup::Back, |name| Popup::Profile { name });
@@ -186,21 +213,60 @@ pub fn start(app: AppHandle) {
     });
 }
 
+fn skip_mouse_without_snapshot(new: Option<&mut New>, now: &Parts) -> bool {
+    if !now.has_mouse()
+        && let Some(new) = new.filter(|new| new.profile.has_mouse())
+    {
+        new.profile = std::mem::take(&mut new.profile).without_mouse();
+        return true;
+    }
+    false
+}
+
+fn mouse_for_rule(wanted: &Parts, now: &Parts) -> Option<crate::mouse::Settings> {
+    now.has_mouse().then(|| wanted.mouse(now)).flatten()
+}
+
+/// Settings that a rule could not put back, because the mouse was not there.
+fn give_back_mouse(port: &Port, past: &mut Past) {
+    let read = || port.read().map(|s| Parts::new(&profiles::Profile::default(), Some(&s)));
+    let Some(now) = read() else { return };
+    let Some(settings) = past.repay(&now).mouse(&now) else { return };
+    if log::failed("the mouse from before a rule", port.put(&settings)).is_ok()
+        && let Some(now) = read()
+    {
+        past.repay(&now);
+    }
+}
+
 /// Notes how things are now, to see later what was changed by hand.
 fn settle(app: &AppHandle, past: &mut Past) {
     let control = app.state::<Control>();
     let after = past.has_layers().then(|| control.parts_now(past.has_mouse()));
     past.note(after.unwrap_or_default());
-    save(app, past);
+    let _ = save(app, past);
 }
 
-/// Not saved only means that the next start may act once more.
-fn save(app: &AppHandle, past: &Past) {
+/// A pending rule must reach disk before the rule changes any settings.
+fn save(app: &AppHandle, past: &Past) -> Result<(), String> {
     let control = app.state::<Control>();
-    if control.config.get().ruled.as_ref() != Some(past) {
-        let _ = control.config.update(|c| c.ruled = Some(past.clone()));
-        let _ = app.emit("config:changed", ());
+    save_to(&control.config, past)?;
+    let _ = app.emit("config:changed", ());
+    Ok(())
+}
+
+fn save_to(store: &crate::config::Store, past: &Past) -> Result<(), String> {
+    store.update(|c| c.ruled = Some(past.clone()))
+}
+
+fn prepare(store: &crate::config::Store, past: &mut Past, previous: Past) -> Result<(), String> {
+    if let Err(error) = save_to(store, past) {
+        *past = previous;
+        // Store::update keeps failed changes in memory; restore the old state there too.
+        let _ = save_to(store, past);
+        return Err(error);
     }
+    Ok(())
 }
 
 /// Without a question from Windows, and quiet when it fails again: the user was told already.
@@ -220,6 +286,56 @@ fn try_again(app: &AppHandle, failed: &Again) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rule_needs_a_mouse_snapshot_before_changing_it() {
+        let mouse = crate::mouse::memory::decode(crate::mouse::mock::SAMPLE);
+        let profile = profiles::Profile { screen_pct: Some(40), ..Default::default() };
+        let parts = Parts::new(&profile, Some(&mouse));
+        let mut new = New { id: 1, passes: true, profile: parts.clone() };
+        assert!(skip_mouse_without_snapshot(Some(&mut new), &Parts::default()));
+        assert!(!new.profile.has_mouse());
+        assert_eq!(new.profile.profile().screen_pct, Some(40));
+        new.profile = parts.clone();
+        assert!(!skip_mouse_without_snapshot(Some(&mut new), &parts));
+        assert!(new.profile.has_mouse());
+        assert_eq!(mouse_for_rule(&parts, &Parts::default()), None);
+        assert_eq!(mouse_for_rule(&parts, &parts), Some(mouse));
+    }
+
+    #[test]
+    fn the_mouse_gets_its_settings_back_when_it_returns() {
+        let desk = crate::ipc::devices::Desk::new(true);
+        let port = desk.port(|| ());
+        let mine = port.read().unwrap();
+        let mut game = mine.clone();
+        game.polling_hz = if mine.polling_hz == 500 { 1000 } else { 500 };
+        let parts = |s: &crate::mouse::Settings| Parts::new(&profiles::Profile::default(), Some(s));
+        let mut past = Past::default();
+        let new = New { id: 1, passes: true, profile: parts(&game) };
+        past.turn(Some(new), |_| true, &parts(&mine)).unwrap();
+        port.put(&game).unwrap();
+        past.note(parts(&game));
+        desk.pull_cable();
+        past.turn(None, |_| false, &Parts::default());
+        past.note(Parts::default());
+        give_back_mouse(&port, &mut past);
+        assert!(past.owes_mouse());
+        desk.plug_in();
+        give_back_mouse(&port, &mut past);
+        assert_eq!((port.read(), past.owes_mouse()), (Some(mine), false));
+    }
+
+    #[test]
+    fn a_rule_is_not_ready_when_its_recovery_state_cannot_be_saved() {
+        let store = crate::config::Store::at(None);
+        let previous = Past::default();
+        let mut past = previous.clone();
+        past.look(Some(7), |_| true);
+        assert!(prepare(&store, &mut past, previous.clone()).is_err());
+        assert_eq!(past, previous);
+        assert_eq!(store.get().ruled, Some(previous));
+    }
 
     #[test]
     fn a_failed_rule_is_not_tried_again_after_another_change() {

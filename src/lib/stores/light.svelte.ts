@@ -29,7 +29,7 @@ const hexes = (zones: Zones) => zones.map(toHex) as [string, string, string];
 /** The keyboard light as chosen here. The laptop reports none of it. */
 class LightStore {
   /** Filled by the settings store. */
-  now = $state.raw<Light>({ colour: null, zones: null, custom: null, own: [], brightness: null, breathing: null, effect: null, sleep_s: null, restore: true });
+  now = $state.raw<Light>({ colour: null, zones: null, custom: null, own: [], brightness: null, breathing: null, effect: null, sleep_s: null, restore: true, one_zone: null });
 
   /** What the models draw. */
   readonly look: Look = $derived.by(() => {
@@ -44,7 +44,10 @@ class LightStore {
     };
   });
 
-  readonly custom: [string, string, string] = $derived(this.now.custom ? hexes(this.now.custom) : FIRST_CUSTOM);
+  readonly custom: [string, string, string] = $derived.by(() => {
+    const [left, middle, right] = this.now.custom ? hexes(this.now.custom) : FIRST_CUSTOM;
+    return this.now.one_zone ? [left, left, left] : [left, middle, right];
+  });
 
   /** The effect, or else the colour. */
   readonly name: string | null = $derived.by(() => {
@@ -109,6 +112,27 @@ class LightStore {
 
   setRestore(on: boolean): Promise<void> {
     return this.#change(() => ipc.setLightRestore(on), { restore: on });
+  }
+
+  /** What the light was before the zone check; empty while none is running. */
+  checking = $state.raw<Light | null>(null);
+
+  /** Shows three colours, so that the owner can count them. */
+  async startZoneCheck(): Promise<void> {
+    const before = this.now;
+    if (before.effect) await this.setEffect(null);
+    await this.setColour('tricolour');
+    if (this.now.colour === 'tricolour') this.checking = before;
+  }
+
+  /** Saves the answer and puts the light back. With no colour chosen before, the three stay. */
+  async answerZones(one: boolean): Promise<void> {
+    const before = this.checking;
+    this.checking = null;
+    await this.#change(() => ipc.setLightZones(one), { one_zone: one });
+    if (before?.colour && before.zones) await this.setColour(before.colour, hexes(before.zones));
+    // The wave needs zones.
+    if (before?.effect && !(one && before.effect === 'wave')) await this.setEffect(before.effect);
   }
 
   /** Shares the one-write-at-a-time rule of the other controls. */

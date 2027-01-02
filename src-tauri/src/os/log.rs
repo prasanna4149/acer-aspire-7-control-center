@@ -57,10 +57,14 @@ pub fn failed<T, E: Display>(what: &str, result: Result<T, E>) -> Result<T, E> {
 
 /// The program ends after a panic, so this is the only trace of it.
 pub fn catch_panics() {
-    let before = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        line(format!("crashed: {info}"));
-        before(info);
+    // Panic payloads and source paths can contain private text; never copy them to the log or stderr.
+    std::panic::set_hook(Box::new(|info| {
+        // Only the name of the source file: its folder names the account that built the app.
+        let at = info.location().map(|at| {
+            let file = at.file().rsplit(['/', '\\']).next().unwrap_or_default();
+            format!(" at {file}:{}", at.line())
+        });
+        line(format!("crashed:{}", at.unwrap_or_default()));
     }));
 }
 
@@ -101,7 +105,7 @@ mod tests {
 
     #[test]
     fn two_small_files_are_kept() {
-        let folder = std::env::temp_dir().join(format!("cc-log-{}", std::process::id()));
+        let folder = crate::test_folder("log");
         fs::create_dir_all(&folder).unwrap();
         let path = folder.join("app.log");
         let mut log = Log::open(path.clone()).unwrap();

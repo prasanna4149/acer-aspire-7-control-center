@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn nothing_is_asked_until_it_is_switched_on_and_then_once_a_day() {
-        let folder = std::env::temp_dir().join(format!("cc-news-{}", std::process::id()));
+        let folder = crate::test_folder("news");
         let path = folder.join("config.json");
         let open = || {
             let store = Store::at(Some(path.clone()));

@@ -67,6 +67,8 @@ charging limit or a mouse profile.
 - The keyboard fills the page and glows in its colour. It is neutral white until one is chosen, because the laptop does not report it.
 - Colours as slanted swatches: Ember, Ocean, Violet, Rose, Amber, Mint, White, Tricolour, and Custom with one colour for each of the
   three zones. Brightness Off and 1 to 4 in the page title.
+- "Check the zones" under the swatches: shows Tricolour, asks "Three" or "One", then puts the light back. With "One" there is
+  no Tricolour, no Wave, and one colour picker.
 - "My colours": own colours with a name, under the ready-made ones.
 - Effect: Still, Breathing, Random, Heartbeat, Spectrum, Wave, and light that follows temperature, battery, power mode, screen or music.
   Nothing is marked until chosen. The picture moves too.

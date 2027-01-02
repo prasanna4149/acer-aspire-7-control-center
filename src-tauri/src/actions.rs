@@ -9,6 +9,7 @@ use crate::{
     },
     ipc::{self, Control},
     os::{battery, gpu_task, log, nvidia_power, process},
+    overlay,
     panes::{self, Popup},
     quick,
     shortcuts::{self, Action, Keys},
@@ -163,7 +164,6 @@ impl Actions {
             Event::Start => {
                 self.report_keys();
                 self.reapply(Why::Start);
-                self.tell_about_gpu();
             }
             Event::Woke => {
                 thread::sleep(WAKE_PAUSE);
@@ -183,6 +183,13 @@ impl Actions {
         if *action == Action::Window {
             return panes::open_main(&self.app);
         }
+        // The app's own panel: nothing is sent to the laptop.
+        if *action == Action::Overlay {
+            if let Err(text) = overlay::toggle(&self.app) {
+                panes::popup(&self.app, Popup::Failed { text });
+            }
+            return;
+        }
         if let Some(text) = quick::refusal(&control) {
             return panes::popup(&self.app, Popup::Failed { text });
         }
@@ -198,7 +205,7 @@ impl Actions {
             Action::LightDown => self.key(key::LIGHT_DOWN),
             Action::LightSwitch => self.key(key::LIGHT_TOGGLE[0]),
             Action::FullSpeed => quick::full_speed(&self.app),
-            Action::Window => {}
+            Action::Window | Action::Overlay => {}
             Action::Profile { .. } | Action::Open { .. } | Action::Type { .. } => {
                 quick::slow(&self.app, action, keys.key);
             }
@@ -236,27 +243,28 @@ impl Actions {
         }
     }
 
-    /// A restart always brings the NVIDIA GPU back. Switching it off closes programs, so that is left
-    /// to the user.
-    fn tell_about_gpu(&self) {
-        let control = self.app.state::<Control>();
-        let saving = control.sent().0 == Some(PowerMode::PowerSaving);
-        if saving && !control.sample && !nvidia_power::is_off() {
-            panes::popup(&self.app, Popup::GpuOn);
-        }
-    }
-
     fn reapply(&self, why: Why) {
-        let control = self.app.state::<Control>();
-        // While the old app runs it would change everything back.
-        if !control.sample && process::old_app_is_running() {
-            return;
-        }
-        log::line(format!("settings put back: {why:?}"));
-        if let Err(error) = log::failed("putting settings back", control.reapply(why)) {
-            panes::popup(&self.app, Popup::Failed { text: error });
-        }
-        control.mark_changed();
+        let app = self.app.clone();
+        thread::spawn(move || {
+            let control = app.state::<Control>();
+            // While the old app runs it would change everything back.
+            if !control.sample && process::old_app_is_running() {
+                return;
+            }
+            log::line(format!("settings put back: {why:?}"));
+            if let Err(error) = log::failed("putting settings back", control.reapply(why)) {
+                panes::popup(&app, Popup::Failed { text: error });
+            }
+            control.mark_changed();
+            // A restart brings NVIDIA back. Switching it off can close programs, so only say so.
+            if why == Why::Start
+                && control.sent().0 == Some(PowerMode::PowerSaving)
+                && !control.sample
+                && !nvidia_power::is_off()
+            {
+                panes::popup(&app, Popup::GpuOn);
+            }
+        });
     }
 
     fn key(&mut self, code: u16) {

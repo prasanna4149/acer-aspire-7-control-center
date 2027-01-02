@@ -84,6 +84,8 @@ export interface Light {
   effect: Effect | null;
   sleep_s: number | null;
   restore: boolean;
+  /** From the zone check. Empty until checked. */
+  one_zone: boolean | null;
 }
 
 export interface Live {
@@ -238,7 +240,7 @@ export interface ShortcutKeys { ctrl: boolean; alt: boolean; shift: boolean; win
 export type ShortcutAction =
   | { kind: 'mode'; mode: PowerMode }
   | { kind: 'fan'; mode: FanMode }
-  | { kind: 'next-mode' | 'full-speed' | 'light-up' | 'light-down' | 'light-switch' | 'window' }
+  | { kind: 'next-mode' | 'full-speed' | 'light-up' | 'light-down' | 'light-switch' | 'window' | 'overlay' }
   | { kind: 'profile'; name: string }
   | { kind: 'open'; target: string }
   | { kind: 'type'; text: string };
@@ -374,6 +376,7 @@ export const saveColour = (name: string, zones: Zones) => invoke<void>('save_col
 export const deleteColour = (name: string) => invoke<void>('delete_colour', { name });
 export const setLightSleep = (seconds: number) => invoke<void>('set_light_sleep', { seconds });
 export const setLightRestore = (on: boolean) => invoke<void>('set_light_restore', { on });
+export const setLightZones = (one: boolean) => invoke<void>('set_light_zones', { one });
 /** `[start, stop]`, or null to charge to 100%. Answers with what the laptop then reports. */
 export const setChargeOnce = (on: boolean) => invoke<void>('set_charge_once', { on });
 export const getBatteryDays = () => invoke<BatteryDay[]>('get_battery_days');

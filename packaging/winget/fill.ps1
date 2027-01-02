@@ -15,6 +15,7 @@ $sha256 = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash
 
 # The folders that winget-pkgs wants. "out" is not in git.
 $folder = "$PSScriptRoot\out\manifests\p\prasanna4149\ControlCenter\$Version"
+if (Test-Path -LiteralPath $folder) { throw "Output folder already exists; leave it untouched: $folder" }
 New-Item -ItemType Directory -Force $folder | Out-Null
 $plain = New-Object Text.UTF8Encoding $false
 Get-ChildItem $PSScriptRoot -Filter *.yaml | ForEach-Object {

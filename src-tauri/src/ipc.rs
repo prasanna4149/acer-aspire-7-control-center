@@ -39,7 +39,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     sync::{
-        Mutex, MutexGuard, OnceLock, PoisonError,
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -120,7 +120,7 @@ pub struct Control {
     /// The last start or wake-up. Readings may fail for a moment after it.
     awake_since: Mutex<Instant>,
     /// Set while the GPU is switched, so the live loop lets go of the NVIDIA driver.
-    pub gpu_busy: AtomicBool,
+    pub gpu_busy: Arc<AtomicBool>,
     /// Set after a change, so the live loop reads the slow values again at once.
     pub changed: AtomicBool,
     /// The modes sent since the app started. The laptop reports neither.
@@ -132,7 +132,7 @@ pub struct Control {
     /// Held while modes, curve, light and key locks are sent, so that two changes do not mix.
     turn: Mutex<()>,
     /// Held while the GPU is switched. Not `turn`: Windows may wait a minute for an answer.
-    gpu_turn: Mutex<()>,
+    gpu_turn: Arc<Mutex<()>>,
     /// The external mouse, for profiles. Empty in tests.
     pub mouse: OnceLock<devices::Port>,
     /// The hotter chip, as the live loop last read it.
@@ -290,6 +290,25 @@ impl Control {
     /// Puts the chosen settings back after a start, sleep or charger change. Never asks for
     /// admin rights, so the NVIDIA GPU is left as it is.
     pub fn reapply(&self, why: Why) -> Result<(), String> {
+        self.reapply_with(why, || {
+            if self.sample { Ok(None) } else { nvidia_power::SwitchGuard::take().map(Some) }
+        })
+    }
+
+    fn reapply_with<G>(
+        &self,
+        why: Why,
+        take_helper: impl FnOnce() -> Result<G, String>,
+    ) -> Result<(), String> {
+        // The GPU switch uses the same lock order: GPU first, then firmware settings.
+        let gpu = self.gpu_turn.lock().unwrap_or_else(PoisonError::into_inner);
+        // The old app may have started while this restore waited for the GPU.
+        if !self.sample && process::old_app_is_running() {
+            return Ok(());
+        }
+        // An elevated helper from an earlier app process can still be switching the GPU.
+        // Hold its cross-process lock through the firmware writes, not just while checking it.
+        let helper = take_helper()?;
         let turn = self.turn();
         let config = self.config.get();
         let mut result = Ok(());
@@ -327,6 +346,8 @@ impl Control {
             }
         }
         drop(turn);
+        drop(helper);
+        drop(gpu);
         if let (true, false, Some(plugged_in)) =
             (config.match_charger, self.sample, battery::plugged_in())
         {
@@ -352,8 +373,35 @@ impl Control {
                     keep(self.set_key_lock(lock, on));
                 }
             }
+            let _turn = self.turn();
+            let current = self.config.get();
             let full = ChargeChoice { on: false, start: 95, stop: 100 };
-            if let Some(choice) = config.charge_once.map(|_| full).or(config.charge) {
+            let choice = if current.charge_once.is_some() {
+                match self.query_charge_limit() {
+                    Ok(now) if now.on => {
+                        // A restore may have worked just before a crash or a failed save. Never
+                        // turn the limit off again when the laptop already has a limit.
+                        keep(self.config.update(|c| {
+                            c.charge_once = None;
+                            c.charge = Some(ChargeChoice {
+                                on: true,
+                                start: now.start_pct,
+                                stop: now.stop_pct,
+                            });
+                        }));
+                        None
+                    }
+                    Ok(_) => Some(full),
+                    Err(error) => {
+                        // A failed read is not evidence that the limit is still off.
+                        keep(Err(error));
+                        None
+                    }
+                }
+            } else {
+                current.charge
+            };
+            if let Some(choice) = choice {
                 let differs = self.query_charge_limit().map(|now| {
                     now.on != choice.on
                         || (choice.on
@@ -361,7 +409,8 @@ impl Control {
                 });
                 if differs == Ok(true) {
                     keep(
-                        self.send_limit(choice.on.then_some((choice.start, choice.stop))).map(drop),
+                        self.send_limit_locked(choice.on.then_some((choice.start, choice.stop)))
+                            .map(drop),
                     );
                 }
             }
@@ -384,6 +433,10 @@ impl Control {
         // First, also when the GPU looks right: a switch under way may be about to change that, and the
         // mode chosen last has to win.
         let one = self.gpu_turn.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.sample {
+            // A helper may outlive a timed-out request or even the previous app process.
+            drop(nvidia_power::SwitchGuard::take()?);
+        }
         if as_wanted() {
             return Ok(one);
         }
@@ -403,7 +456,14 @@ impl Control {
         if result.is_ok() {
             log::line(format!("the NVIDIA GPU is {way}"));
         }
-        self.gpu_busy.store(false, Ordering::Relaxed);
+        if result.is_err() {
+            let (turn, busy) = (self.gpu_turn.clone(), self.gpu_busy.clone());
+            let _ = thread::Builder::new().spawn(move || {
+                wait_for_gpu(turn, busy, || nvidia_power::SwitchGuard::take().is_ok());
+            });
+        } else {
+            self.gpu_busy.store(false, Ordering::Relaxed);
+        }
         self.mark_changed();
         result.map(|()| one)
     }
@@ -481,10 +541,26 @@ impl Control {
         if before == Some(Full::Hot) {
             return Ok(());
         }
+        if !hot && before.is_none() {
+            let recorded = self.config.get().fans_full;
+            if let Err(error) = self.config.update(|c| c.fans_full = true) {
+                let _ = self.config.update(|c| c.fans_full = recorded);
+                return Err(error);
+            }
+        }
         // Noted first, so that a crash in between cannot leave the fans like this.
         self.note_full(Some(if hot { Full::Hot } else { Full::Until(Instant::now() + FULL_FOR) }));
         self.mark_changed();
-        self.send(Write::Fan(FanMode::Maximum)).inspect_err(|_| self.note_full(before))
+        match self.firmware.write(Write::Fan(FanMode::Maximum)) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                // An already-started command may still finish, so it must still be put back.
+                if error != Error::Unfinished {
+                    self.note_full(before);
+                }
+                Err(error.to_string())
+            }
+        }
     }
 
     /// Back to the chosen fan mode, or to Automatic without one.
@@ -610,18 +686,24 @@ impl Control {
         // Also without a fan mode of its own: the mode change may have reset the curve.
         let curve = profile.curve.or(self.config.get().curve);
         let chosen = profile.fan_mode.or(self.sent().1);
-        let sent = match profile.fan_mode {
-            Some(fan) if by_hand => self.send_fans(fan, curve),
-            _ => self.follow_fans(chosen, curve),
-        };
-        let fans = match chosen {
-            Some(fan) => sent.and_then(|()| {
-                self.config.update(|c| {
-                    c.curve = curve;
-                    c.fan_mode = Some(fan);
-                })
-            }),
-            None => sent,
+        let fans = match (profile.fan_mode, profile.power_mode, chosen) {
+            (None, None, _) => Ok(()),
+            (None, Some(_), _) if gpu.is_err() => Ok(()),
+            (fan, _, chosen) => {
+                let sent = match fan {
+                    Some(fan) if by_hand => self.send_fans(fan, curve),
+                    _ => self.follow_fans(chosen, curve),
+                };
+                match chosen {
+                    Some(fan) => sent.and_then(|()| {
+                        self.config.update(|c| {
+                            c.curve = curve;
+                            c.fan_mode = Some(fan);
+                        })
+                    }),
+                    None => sent,
+                }
+            }
         };
         drop(turn);
         // Last, because it takes a few seconds.
@@ -738,7 +820,12 @@ impl Control {
     }
 
     fn charge_limit(&self, limit: Option<(u8, u8)>) -> Result<decode::ChargeLimit, String> {
-        let read = self.send_limit(limit)?;
+        let _turn = self.turn();
+        self.charge_limit_locked(limit)
+    }
+
+    fn charge_limit_locked(&self, limit: Option<(u8, u8)>) -> Result<decode::ChargeLimit, String> {
+        let read = self.send_limit_locked(limit)?;
         // What the laptop does not report while it is off is what the old app sends.
         let (start, stop) = limit.unwrap_or((95, 100));
         // Not saved is not a failure: the laptop itself keeps the limit.
@@ -751,6 +838,7 @@ impl Control {
 
     /// To 100% until the charger is unplugged, or back to the limit now. The chosen limit stays saved.
     pub fn charge_once(&self, on: bool) -> Result<(), String> {
+        let _turn = self.turn();
         let once = self.config.get().charge_once;
         self.mark_changed();
         match (on, once) {
@@ -762,15 +850,17 @@ impl Control {
                 let plugged = self.power_now().is_some_and(|(plugged, _)| plugged);
                 let once = ChargeOnce { start: now.start_pct, stop: now.stop_pct, plugged };
                 // Noted first, so that the limit comes back also after a crash.
-                let _ = self.config.update(|c| c.charge_once = Some(once));
-                self.send_limit(None).map(drop).inspect_err(|_| {
+                if let Err(error) = self.config.update(|c| c.charge_once = Some(once)) {
                     let _ = self.config.update(|c| c.charge_once = None);
-                })
+                    return Err(error);
+                }
+                // An error can mean a write has started and may still finish. Keep the recovery
+                // state until the original limit is confirmed again.
+                self.send_limit_locked(None).map(drop)
             }
             (false, Some(once)) => {
-                self.send_limit(Some((once.start, once.stop)))?;
-                let _ = self.config.update(|c| c.charge_once = None);
-                Ok(())
+                self.send_limit_locked(Some((once.start, once.stop)))?;
+                self.config.update(|c| c.charge_once = None)
             }
             _ => Ok(()),
         }
@@ -778,6 +868,7 @@ impl Control {
 
     /// True when the charger was connected and is not any more.
     pub fn charge_once_is_over(&self) -> bool {
+        let _turn = self.turn();
         let Some(once) = self.config.get().charge_once else { return false };
         match self.power_now() {
             Some((true, _)) if !once.plugged => {
@@ -792,8 +883,7 @@ impl Control {
     }
 
     /// `None` charges to 100%. Only the laptop's own values are sent, and the result is read back.
-    fn send_limit(&self, limit: Option<(u8, u8)>) -> Result<decode::ChargeLimit, String> {
-        let _turn = self.turn();
+    fn send_limit_locked(&self, limit: Option<(u8, u8)>) -> Result<decode::ChargeLimit, String> {
         let now = self.query_charge_limit()?;
         let (on, start, stop) = match limit {
             Some((start, stop)) => {
@@ -813,6 +903,15 @@ impl Control {
         }
         Ok(read)
     }
+}
+
+/// Keep modes waiting and NVIDIA polling paused until a possibly unfinished helper has ended.
+fn wait_for_gpu(turn: Arc<Mutex<()>>, busy: Arc<AtomicBool>, mut free: impl FnMut() -> bool) {
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    while !free() {
+        thread::sleep(Duration::from_millis(250));
+    }
+    busy.store(false, Ordering::Relaxed);
 }
 
 /// All the messages there are, as one.
@@ -1177,10 +1276,31 @@ pub fn set_old_app(control: State<'_, Control>, off: bool) -> Result<(), String>
 #[tauri::command(async)]
 pub fn export_settings(app: AppHandle, control: State<'_, Control>) -> Result<String, String> {
     let folder = app.path().download_dir().map_err(|e| e.to_string())?;
-    let path = folder.join("control-center-settings.json");
-    let text = serde_json::to_vec_pretty(&control.config.get()).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| format!("not saved: {e}"))?;
+    let path = export_to(&folder, &control.config.get())?;
     Ok(path.display().to_string())
+}
+
+fn export_to(folder: &std::path::Path, config: &Config) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    let text = serde_json::to_vec_pretty(config).map_err(|e| e.to_string())?;
+    for number in 0..10_000 {
+        let name = if number == 0 {
+            "control-center-settings.json".to_owned()
+        } else {
+            format!("control-center-settings-{number}.json")
+        };
+        let path = folder.join(name);
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("not saved: {error}")),
+        };
+        file.write_all(&text)
+            .and_then(|()| file.sync_all())
+            .map_err(|e| format!("not saved: {e}"))?;
+        return Ok(path);
+    }
+    Err("not saved: too many settings backups".into())
 }
 
 /// Takes the choices from a backup and applies them. What belongs to this computer stays.
@@ -1191,7 +1311,7 @@ pub fn import_settings(
     text: String,
 ) -> Result<(), String> {
     let backup = config::parse_backup(&text)?;
-    control.config.update(|c| {
+    control.config.update_saved(|c| {
         let (seen, autostart, old_app_off, radios_off) =
             (c.welcome_seen, c.autostart, c.old_app_off, std::mem::take(&mut c.radios_off));
         let (fans_full, boost_before) = (c.fans_full, std::mem::take(&mut c.boost_before));
@@ -1262,7 +1382,7 @@ pub fn sample_power(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::firmware::mock::Mock;
+    use crate::firmware::{Firmware, mock::Mock};
     use std::sync::{Arc, Mutex};
 
     fn control() -> (Control, Arc<Mutex<Vec<Write>>>) {
@@ -1297,7 +1417,11 @@ mod tests {
 
     #[test]
     fn full_speed_goes_back_to_the_choice() {
-        let (control, written) = control();
+        let folder = crate::test_folder("full-speed");
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let store = config::Store::at(Some(folder.join("config.json")));
+        let control = Control::new(Queue::start(|| Ok(mock)), store, true, true);
         let take = || std::mem::take(&mut *written.lock().unwrap());
         let fan = Write::Fan;
         // Nothing chosen: Automatic.
@@ -1328,6 +1452,55 @@ mod tests {
         *control.full.lock().unwrap() = Some(Full::Until(Instant::now()));
         control.end_full_when_due().unwrap();
         assert_eq!(control.full(), None);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn manual_full_speed_needs_saved_recovery() {
+        let (control, written) = control();
+        assert!(control.start_full(false).is_err());
+        assert!(control.full().is_none() && !control.config.get().fans_full);
+        assert!(written.lock().unwrap().is_empty());
+        // Cooling still takes precedence when the settings folder is unavailable.
+        control.start_full(true).unwrap();
+        assert_eq!(*written.lock().unwrap(), [Write::Fan(FanMode::Maximum)]);
+    }
+
+    #[test]
+    fn an_unfinished_full_speed_write_still_gets_put_back() {
+        struct Unfinished(Mock);
+        impl crate::firmware::Firmware for Unfinished {
+            fn read(&self, command: Read) -> Result<crate::firmware::Block, Error> {
+                self.0.read(command)
+            }
+            fn query(&self, command: Query) -> Result<crate::firmware::Block, Error> {
+                self.0.query(command)
+            }
+            fn write(&self, command: Write) -> Result<(), Error> {
+                self.0.write(command)?;
+                if command == Write::Fan(FanMode::Maximum) {
+                    Err(Error::Unfinished)
+                } else {
+                    Ok(())
+                }
+            }
+            fn report_keys(&self) -> Result<(), Error> {
+                self.0.report_keys()
+            }
+        }
+        let folder = crate::test_folder("full-uncertain");
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let store = config::Store::at(Some(folder.join("config.json")));
+        let control = Control::new(Queue::start(|| Ok(Unfinished(mock))), store, true, true);
+        assert!(control.start_full(false).is_err());
+        assert!(control.full().is_some() && control.config.get().fans_full);
+        control.end_full().unwrap();
+        assert_eq!(
+            *written.lock().unwrap(),
+            [Write::Fan(FanMode::Maximum), Write::Fan(FanMode::Automatic)]
+        );
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -1364,7 +1537,11 @@ mod tests {
 
     #[test]
     fn charging_to_full_once_gives_the_limit_back() {
-        let (control, written) = control();
+        let folder = crate::test_folder("charge-once");
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let store = config::Store::at(Some(folder.join("config.json")));
+        let control = Control::new(Queue::start(|| Ok(mock)), store, true, true);
         let power = |plugged| control.sample_switch(|s| s.power = Some((plugged, 60))).unwrap();
         let limit = |on, start, stop| Write::ChargeLimit { on, start, stop };
         control.charge_limit(Some((60, 80))).unwrap();
@@ -1390,6 +1567,94 @@ mod tests {
         control.charge_limit(None).unwrap();
         assert_eq!(control.config.get().charge_once, None);
         assert!(control.charge_once(true).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn charging_to_full_needs_a_saved_limit_first() {
+        let (control, written) = control();
+        assert!(control.charge_once(true).is_err());
+        assert!(written.lock().unwrap().is_empty());
+        assert_eq!(control.config.get().charge_once, None);
+    }
+
+    #[test]
+    fn charging_once_waits_before_reading_or_saving_its_limit() {
+        let folder = crate::test_folder("charge-lock");
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let store = config::Store::at(Some(folder.join("config.json")));
+        let control = Control::new(Queue::start(|| Ok(mock)), store, true, true);
+        let turn = control.turn();
+        thread::scope(|scope| {
+            let task = scope.spawn(|| control.charge_once(true));
+            thread::sleep(Duration::from_millis(100));
+            assert!(written.lock().unwrap().is_empty());
+            assert!(control.config.get().charge_once.is_none());
+            drop(turn);
+            task.join().unwrap().unwrap();
+        });
+        assert!(control.config.get().charge_once.is_some());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_restored_limit_is_not_turned_off_again_after_a_crash() {
+        let folder = crate::test_folder("charge-restart");
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let store = config::Store::at(Some(folder.join("config.json")));
+        let control = Control::new(Queue::start(|| Ok(mock)), store, true, true);
+        control
+            .config
+            .update(|c| c.charge_once = Some(ChargeOnce { start: 70, stop: 80, plugged: true }))
+            .unwrap();
+        control.reapply(Why::Start).unwrap();
+        assert!(written.lock().unwrap().is_empty());
+        assert_eq!(control.config.get().charge_once, None);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_failed_charge_read_never_turns_a_restored_limit_off() {
+        struct FailsFirstChargeRead(Mock, std::sync::atomic::AtomicBool);
+        impl Firmware for FailsFirstChargeRead {
+            fn read(&self, command: Read) -> Result<crate::firmware::Block, Error> {
+                self.0.read(command)
+            }
+            fn query(&self, command: Query) -> Result<crate::firmware::Block, Error> {
+                if matches!(command, Query::ChargeLimit) && self.1.swap(false, Ordering::Relaxed) {
+                    Err(Error::Timeout)
+                } else {
+                    self.0.query(command)
+                }
+            }
+            fn write(&self, command: Write) -> Result<(), Error> {
+                self.0.write(command)
+            }
+            fn report_keys(&self) -> Result<(), Error> {
+                self.0.report_keys()
+            }
+        }
+        let folder = crate::test_folder("charge-read-failure");
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let store = config::Store::at(Some(folder.join("config.json")));
+        let firmware = FailsFirstChargeRead(mock, std::sync::atomic::AtomicBool::new(true));
+        let control = Control::new(Queue::start(|| Ok(firmware)), store, true, true);
+        control
+            .config
+            .update(|c| {
+                c.charge_once = Some(ChargeOnce { start: 70, stop: 80, plugged: true });
+            })
+            .unwrap();
+        assert!(control.reapply(Why::Start).is_err());
+        assert!(written.lock().unwrap().is_empty());
+        assert!(control.config.get().charge_once.is_some());
+        control.reapply(Why::Start).unwrap();
+        assert!(written.lock().unwrap().is_empty());
+        assert!(control.config.get().charge_once.is_none());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -1404,6 +1669,52 @@ mod tests {
             assert!(later.join().unwrap().is_ok());
         });
         assert_eq!(*written.lock().unwrap(), [Write::Power(PowerMode::Quiet)]);
+    }
+
+    #[test]
+    fn restoring_a_power_mode_waits_for_a_gpu_switch() {
+        let (control, written) = control();
+        let _ = control.config.update(|c| c.power_mode = Some(PowerMode::Quiet));
+        let switching = control.gpu_turn.lock().unwrap();
+        thread::scope(|scope| {
+            let later = scope.spawn(|| control.reapply(Why::Start));
+            thread::sleep(Duration::from_millis(100));
+            assert!(written.lock().unwrap().is_empty());
+            drop(switching);
+            later.join().unwrap().unwrap();
+        });
+        assert_eq!(*written.lock().unwrap(), [Write::Power(PowerMode::Quiet)]);
+    }
+
+    #[test]
+    fn restoring_does_not_write_when_an_earlier_gpu_helper_is_busy() {
+        let (control, written) = control();
+        let _ = control.config.update(|c| c.power_mode = Some(PowerMode::Quiet));
+        let result = control.reapply_with(Why::Start, || Err::<(), _>("GPU busy".into()));
+        assert_eq!(result, Err("GPU busy".into()));
+        assert!(written.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_unfinished_gpu_helper_keeps_modes_and_polling_waiting() {
+        let turn = Arc::new(Mutex::new(()));
+        let busy = Arc::new(AtomicBool::new(true));
+        let finished = Arc::new(AtomicBool::new(false));
+        let (started, waiting) = std::sync::mpsc::channel();
+        let (own_turn, own_busy, own_finished) = (turn.clone(), busy.clone(), finished.clone());
+        let worker = thread::spawn(move || {
+            wait_for_gpu(own_turn, own_busy, || {
+                let _ = started.send(());
+                own_finished.load(Ordering::Relaxed)
+            });
+        });
+        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(turn.try_lock().is_err());
+        assert!(busy.load(Ordering::Relaxed));
+        finished.store(true, Ordering::Relaxed);
+        worker.join().unwrap();
+        assert!(!busy.load(Ordering::Relaxed));
+        assert!(turn.try_lock().is_ok());
     }
 
     #[test]
@@ -1483,6 +1794,42 @@ mod tests {
         assert_eq!(*written.lock().unwrap(), all);
         let now = control.config.get();
         assert_eq!(Profile::from_now("A".into(), &now, None), profile);
+    }
+
+    #[test]
+    fn a_screen_only_profile_does_not_resend_the_fans() {
+        let (control, written) = control();
+        control.remember(|sent| sent.1 = Some(FanMode::Maximum));
+        let profile = Profile { screen_pct: Some(40), ..Profile::default() };
+        control.apply(&profile, false, true).unwrap();
+        assert_eq!(control.screen_pct(), Some(40));
+        assert!(written.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_export_never_overwrites_an_existing_backup() {
+        let folder = crate::test_folder("export");
+        let old = folder.join("control-center-settings.json");
+        std::fs::write(&old, b"older backup").unwrap();
+        let path = export_to(&folder, &Config::default()).unwrap();
+        assert_eq!(path.file_name().unwrap(), "control-center-settings-1.json");
+        assert_eq!(std::fs::read(old).unwrap(), b"older backup");
+        assert_eq!(
+            config::parse_backup(&std::fs::read_to_string(path).unwrap()),
+            Ok(Config::default())
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_refused_gpu_switch_does_not_resend_an_unselected_fan() {
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true, false);
+        control.remember(|sent| sent.1 = Some(FanMode::Maximum));
+        let profile = Profile { power_mode: Some(PowerMode::Quiet), ..Profile::default() };
+        assert!(control.apply(&profile, false, false).is_err());
+        assert!(written.lock().unwrap().is_empty());
     }
 
     #[test]

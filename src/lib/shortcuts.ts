@@ -35,6 +35,14 @@ export const pressed = (e: Press): ShortcutKeys => ({
 export const sameKeys = (a: ShortcutKeys, b: ShortcutKeys) =>
   a.key === b.key && a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift && a.win === b.win;
 
+/** Do not record until Windows has released the existing shortcuts. */
+export async function pauseForRecording(pause: (on: boolean) => Promise<void>, stillHere: () => boolean): Promise<boolean> {
+  await pause(true);
+  if (stillHere()) return true;
+  await pause(false);
+  return false;
+}
+
 export function actionName(action: ShortcutAction): string {
   switch (action.kind) {
     case 'mode': return MODES.find((mode) => mode.id === action.mode)?.name ?? action.mode;
@@ -46,6 +54,7 @@ export function actionName(action: ShortcutAction): string {
     case 'light-switch': return strings.lightSwitch;
     case 'profile': return strings.shortcutProfile(action.name);
     case 'window': return strings.openApp;
+    case 'overlay': return strings.shortcutOverlay;
     case 'open': return action.target || strings.shortcutOpen;
     case 'type': return action.text ? `${strings.shortcutType}: ${action.text}` : strings.shortcutType;
   }
@@ -59,7 +68,7 @@ export function choices(profiles: readonly string[]): { group: string; actions: 
     { group: groups.fans, actions: [{ kind: 'fan', mode: 'automatic' }, { kind: 'fan', mode: 'maximum' }, { kind: 'fan', mode: 'custom' }, { kind: 'full-speed' }] },
     { group: groups.light, actions: [{ kind: 'light-up' }, { kind: 'light-down' }, { kind: 'light-switch' }] },
     { group: groups.profiles, actions: profiles.map((name) => ({ kind: 'profile' as const, name })) },
-    { group: groups.more, actions: [{ kind: 'window' }, { kind: 'open', target: '' }, { kind: 'type', text: '' }] },
+    { group: groups.more, actions: [{ kind: 'window' }, { kind: 'overlay' }, { kind: 'open', target: '' }, { kind: 'type', text: '' }] },
   ];
   return all.filter(({ actions }) => actions.length > 0);
 }

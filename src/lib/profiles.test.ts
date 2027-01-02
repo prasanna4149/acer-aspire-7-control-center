@@ -5,7 +5,7 @@ import { inUse, type Now } from './profiles';
 
 const now: Now = {
   power_mode: 'quiet', fan_mode: 'custom', curve: null, refresh_hz: 60, screen_pct: 40, boost: null, charge: { on: true, start: 60, stop: 80 },
-  light: { colour: 'rose', zones: null, custom: null, own: [], brightness: 2, breathing: null, effect: null, sleep_s: null, restore: true },
+  light: { colour: 'rose', zones: null, custom: null, own: [], brightness: 2, breathing: null, effect: null, sleep_s: null, restore: true, one_zone: null },
 };
 const empty: Profile = {
   name: 'A', power_mode: null, fan_mode: null, curve: null, refresh_hz: null, screen_pct: null, boost: null, charge: null, mouse: null,

@@ -1,5 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
 import * as ipc from '../ipc';
+import { gpuIsOn } from '../format';
 import { live } from './live.svelte';
 import type { FanMode, PowerMode, Profile } from '../ipc';
 
@@ -57,7 +58,7 @@ class Controls {
 
   /** As after a restart, which always brings the GPU back. */
   readonly gpuIsLeftOn = $derived(
-    this.powerMode === 'power-saving' && live.now?.capabilities?.nvidia_off === true && !live.now.gpu_switching && live.now.gpu?.state !== 'off',
+    this.powerMode === 'power-saving' && live.now?.capabilities?.nvidia_off === true && !live.now.gpu_switching && gpuIsOn(live.now.gpu),
   );
 
   turnGpuOn(): Promise<void> {

@@ -47,7 +47,17 @@ impl Screen {
                 let _ = DeleteDC(memory);
                 return None;
             };
+            if bitmap.is_invalid() || pixels.is_null() {
+                let _ = DeleteObject(bitmap.into());
+                let _ = DeleteDC(memory);
+                return None;
+            }
             let before = SelectObject(memory, bitmap.into());
+            if before.is_invalid() {
+                let _ = DeleteObject(bitmap.into());
+                let _ = DeleteDC(memory);
+                return None;
+            }
             SetStretchBltMode(memory, COLORONCOLOR);
             Some(Self { memory, bitmap, before, pixels: pixels.cast() })
         }
@@ -69,7 +79,9 @@ impl Screen {
             if !worked.as_bool() {
                 return None;
             }
-            let _ = GdiFlush();
+            if !GdiFlush().as_bool() {
+                return None;
+            }
             std::slice::from_raw_parts(self.pixels, WIDTH * HEIGHT * 4)
         };
         Some(thirds(pixels))

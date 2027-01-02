@@ -1,6 +1,6 @@
 //! "Problem report": facts about the laptop and the end of the log, as text to read first and then to
-//! copy. The app sends it nowhere. It is meant for a public page, so what is not wanted there is
-//! taken out of the log again, even though `os/log.rs` should never get it.
+//! copy. The app sends it nowhere. Log entries are reduced to fixed summaries so old free text is
+//! not included in a public report.
 
 use crate::{
     config::{self, Config},
@@ -11,7 +11,6 @@ use std::{fmt::Debug, fs, path::PathBuf};
 const HIDDEN: &str = "<hidden>";
 /// Fits in GitHub's field of 65,536 characters with room to spare.
 const LINES: usize = 120;
-const LONGEST: usize = 300;
 /// A name this short is only hidden as a whole word, or "Al" would spoil every "also".
 const SHORT_NAME: usize = 3;
 /// A profile may be called "Quiet". The log's own words tell nobody anything.
@@ -56,10 +55,11 @@ pub fn write(facts: &Facts, private: &[String]) -> String {
     lines.push(String::new());
     lines.extend(settings(config));
     lines.push(String::new());
-    lines.push("End of the log:".into());
-    let log = tail(&facts.log, private);
+    lines.push("Recent events (details omitted):".into());
+    let log = tail(&facts.log);
     lines.extend(if log.is_empty() { vec!["(empty)".into()] } else { log });
     // A fence keeps the lines apart on GitHub, so nothing inside may end it.
+    let lines = lines.into_iter().map(|line| clean(&line, private)).collect::<Vec<_>>();
     format!("```text\n{}\n```\n", lines.join("\n").replace('`', "'"))
 }
 
@@ -104,11 +104,58 @@ fn chosen(value: Option<impl Debug>) -> String {
     value.map_or("not chosen".into(), |value| format!("{value:?}"))
 }
 
-/// The last lines, cleaned. Cut only afterwards, so that no half of a name is left.
-fn tail(log: &str, private: &[String]) -> Vec<String> {
+/// Only fixed summaries are copied: old logs may contain names that are no longer in the settings.
+fn tail(log: &str) -> Vec<String> {
     let lines: Vec<_> = log.lines().filter(|line| !line.trim().is_empty()).collect();
     let from = lines.len().saturating_sub(LINES);
-    lines[from..].iter().map(|line| clean(line, private).chars().take(LONGEST).collect()).collect()
+    lines[from..].iter().map(|line| event(line)).collect()
+}
+
+fn event(line: &str) -> String {
+    let bytes = line.as_bytes();
+    let stamp = bytes.get(..20).filter(|b| {
+        b.iter().enumerate().all(|(i, ch)| match i {
+            4 | 7 => *ch == b'-',
+            10 | 19 => *ch == b' ',
+            13 | 16 => *ch == b':',
+            _ => ch.is_ascii_digit(),
+        })
+    });
+    let text = if stamp.is_some() { &line[20..] } else { line };
+    let summary = if text.starts_with("started:") {
+        "App started"
+    } else if text == "ended" {
+        "App ended"
+    } else if text.starts_with("crashed:") {
+        "App crashed"
+    } else if text == "woke up" {
+        "Windows resumed"
+    } else if text.starts_with("settings put back:") {
+        "Settings restored"
+    } else if text.starts_with("sent Power(") {
+        "Power mode command sent"
+    } else if text.starts_with("sent Fan(") || text.starts_with("sent FanCurve(") {
+        "Fan command sent"
+    } else if text.starts_with("sent ChargeLimit") {
+        "Charging limit command sent"
+    } else if text.starts_with("sent ") {
+        "Firmware command sent"
+    } else if text.contains("failed") || text.contains("cannot be read") {
+        "An operation failed"
+    } else if text.starts_with("rule for ") {
+        "A rule changed settings"
+    } else if text.starts_with("switching the NVIDIA GPU") || text.starts_with("the NVIDIA GPU is")
+    {
+        "GPU switch event"
+    } else if text.starts_with("hot:") || text.starts_with("too hot,") {
+        "Temperature warning"
+    } else {
+        "Other event"
+    };
+    stamp.map_or_else(
+        || summary.to_owned(),
+        |stamp| format!("{}{}", String::from_utf8_lossy(stamp), summary),
+    )
 }
 
 /// This run's log, and the one before it in case this one has just begun.
@@ -130,8 +177,27 @@ pub fn private_words(config: &Config) -> Vec<String> {
 fn words(config: &Config, others: impl IntoIterator<Item = String>) -> Vec<String> {
     let own = |name: &&String| !OWN_WORDS.contains(&name.trim().to_lowercase().as_str());
     let profiles = config.profiles.iter().map(|p| &p.name);
-    let names = profiles.chain(config.mouse_profiles.iter().map(|p| &p.name)).filter(own).cloned();
-    let mut words: Vec<_> = others.into_iter().chain(names).map(|w| w.trim().to_owned()).collect();
+    let names = profiles
+        .chain(config.mouse_profiles.iter().map(|p| &p.name))
+        .chain(config.light.own.iter().map(|colour| &colour.name))
+        .filter(own)
+        .cloned();
+    let shortcuts = config.shortcuts.iter().filter_map(|shortcut| match &shortcut.action {
+        crate::shortcuts::Action::Open { target } => Some(target.clone()),
+        crate::shortcuts::Action::Type { text } => Some(text.clone()),
+        _ => None,
+    });
+    let programs = config.rules.iter().filter_map(|rule| match &rule.when {
+        crate::when::When::Program { path } => Some(path.clone()),
+        _ => None,
+    });
+    let mut words: Vec<_> = others
+        .into_iter()
+        .chain(names)
+        .chain(shortcuts)
+        .chain(programs)
+        .map(|w| w.trim().to_owned())
+        .collect();
     words.retain(|word| !word.is_empty());
     // The longest first: "Jo Doe" before "Jo".
     words.sort_by_key(|word| std::cmp::Reverse(word.chars().count()));
@@ -314,16 +380,19 @@ mod tests {
     }
 
     #[test]
-    fn the_end_of_the_log_is_cut_after_cleaning() {
+    fn the_log_uses_only_fixed_summaries() {
         let log = (0..500).map(|n| format!("line {n}\r\n\r\n")).collect::<String>();
-        let lines = tail(&log, &[]);
-        assert_eq!((lines.len(), lines[0].as_str()), (LINES, "line 380"));
-        assert_eq!(lines.last().unwrap(), "line 499");
-        // The name lies across the cut.
-        let line = format!("{}Jo Doe", "é".repeat(LONGEST - 4));
-        let cut = &tail(&line, &private())[0];
-        assert!(cut.chars().count() == LONGEST && !cut.contains("Jo"), "{cut}");
-        assert!(tail("", &[]).is_empty());
+        let lines = tail(&log);
+        assert_eq!((lines.len(), lines[0].as_str()), (LINES, "Other event"));
+        assert_eq!(lines.last().unwrap(), "Other event");
+        let old = "2027-01-02 03:04:05 crashed: private message from a deleted profile";
+        assert_eq!(tail(old), ["2027-01-02 03:04:05 App crashed"]);
+        assert_eq!(
+            event("2027-01-02 03:04:05 sent Power(Quiet)"),
+            "2027-01-02 03:04:05 Power mode command sent"
+        );
+        assert!(!event("an old secret failed").contains("secret"));
+        assert!(tail("").is_empty());
     }
 
     #[test]
@@ -342,6 +411,30 @@ mod tests {
     }
 
     #[test]
+    fn colours_shortcut_text_and_programs_are_private_too() {
+        use crate::{
+            config::OwnColour,
+            shortcuts::{Action, Keys, Shortcut},
+            when::{Rule, When},
+        };
+        let mut config = Config::default();
+        config.light.own.push(OwnColour { name: "Private colour".into(), zones: [[0; 3]; 3] });
+        config.shortcuts.push(Shortcut {
+            keys: Keys::default(),
+            action: Action::Type { text: "Private words".into() },
+            on: false,
+        });
+        config.rules.push(Rule {
+            id: 1,
+            when: When::Program { path: "SecretGame.exe".into() },
+            profile: "A".into(),
+        });
+        let private = words(&config, []);
+        let text = clean("Private colour Private words SecretGame.exe", &private);
+        assert!(!text.contains("Private") && !text.contains("SecretGame"));
+    }
+
+    #[test]
     fn a_whole_report() {
         let system = crate::os::system::read();
         let config = Config { mouse_profiles: Vec::<MouseProfile>::new(), ..Config::default() };
@@ -350,7 +443,7 @@ mod tests {
             Facts { system: &system, build: "26H2".into(), known: true, config: &config, log };
         let text = write(&facts, &private());
         assert!(text.starts_with("```text\nControl Center problem report\nApp: "));
-        assert!(text.ends_with("2027-01-02 03:04:05 <hidden> '''\n```\n"), "{text}");
+        assert!(text.ends_with("2027-01-02 03:04:05 Other event\n```\n"), "{text}");
         for name in ["USERNAME", "COMPUTERNAME"] {
             let Ok(name) = std::env::var(name) else { continue };
             // A build machine may have a user called "user".

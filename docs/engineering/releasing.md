@@ -29,6 +29,7 @@ Not submitted yet. `packaging/winget/` has the three manifests (schema 1.12.0) w
 1. Download `ControlCenter-<version>-setup.exe` from the release page, and compare it with `SHA256SUMS.txt`.
 2. `powershell -ExecutionPolicy Bypass -File packaging\winget\fill.ps1 -Version <version> -Installer <the file>`. It checks the name and the
    signature, fills in both values, and runs `winget validate`. The result is in `packaging/winget/out/` (not in git).
+   It refuses to overwrite an existing output folder for that version.
 3. Send that folder as a pull request to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), by hand, one version each time.
    The name `prasanna4149.ControlCenter` cannot easily be changed after the first one.
 
@@ -54,6 +55,7 @@ first, or the file copied by hand.
 ## What the installer also does
 - Warns on another laptop model, and goes on: the app only shows readings there.
 - Makes the two tasks that switch the NVIDIA GPU without a question. Removing the app removes them.
+  If a different task already uses either name, the helper leaves both alone; the app falls back to asking for permission.
 
 ## Signing
 Free, with an own certificate: `CN=Control Center (self-signed)`, valid until 1 January 2032, thumbprint

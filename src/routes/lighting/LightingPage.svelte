@@ -17,7 +17,8 @@
 
   const pose = new Pose([0.05, 0.86]);
   const shape = { kind: 'keyboard', spread: 0, ...COLD } as const;
-  const names = [...Object.keys(PRESETS), 'custom'] as ColourName[];
+  const one = $derived(light.now.one_zone === true);
+  const names = $derived(([...Object.keys(PRESETS), 'custom'] as ColourName[]).filter((name) => !(one && name === 'tricolour')));
   const LEVELS = [0, 1, 2, 3, 4].map((id) => ({ id, name: id ? String(id) : strings.off }));
   const SLEEP = [0, 30, 60, 300, 900].map((id) => ({ id, name: strings.sleepName(id) }));
   const RAINBOW = 'linear-gradient(100deg, #ff3d59, #ffb241, #48e08a, #4785ff, #a64aff)';
@@ -31,7 +32,7 @@
   // Nothing is marked until one is chosen: the laptop does not report it.
   type Choice = Effect | 'still' | 'breathe';
   const chosen: Choice | null = $derived(light.now.effect ?? (light.now.breathing ? 'breathe' : light.now.breathing === false || light.now.colour ? 'still' : null));
-  const moving: Choice[] = $derived(['still', ...(live.now?.capabilities?.breathing ? (['breathe'] as const) : []), ...MOVING]);
+  const moving: Choice[] = $derived(['still', ...(live.now?.capabilities?.breathing ? (['breathe'] as const) : []), ...MOVING.filter((effect) => !(one && effect === 'wave'))]);
   const kinds: [string, Choice[]][] = $derived([[strings.effectKinds.moving, moving], [strings.effectKinds.following, FOLLOWING]]);
   const about = (choice: Choice) => (choice === 'still' ? strings.still : choice === 'breathe' ? strings.breathe : strings.effects[choice]);
   const pick = (choice: Choice) => (choice === 'breathe' ? light.setBreathing(true) : choice === 'still' ? light.setEffect(null) : light.setEffect(choice));
@@ -78,9 +79,9 @@
     draw={(ctx) => drawScene(ctx, camera(pose.shot, shape), { ...shape, look, lightTheme: theme.shown === 'light' })} />
 </div>
 <Notice />
-<Card title={strings.colour} aside={strings.threeZones}>
+<Card title={strings.colour} aside={one ? strings.oneZone : strings.threeZones}>
   <fieldset disabled={live.watchOnly}>
-  <div class="colours" role="group" aria-label={strings.colour}>
+  <div class="colours" role="group" aria-label={strings.colour} style:grid-template-columns="repeat({names.length}, minmax(0, 1fr))">
     {#each names as name (name)}
       <button aria-pressed={light.now.colour === name && !(name === 'custom' && mine)} onclick={() => light.setColour(name)}><i style:background={paint(name)}></i>{strings.colourNames[name]}</button>
     {/each}
@@ -95,9 +96,13 @@
   {/if}
   {#if light.now.colour === 'custom'}
     <div class="zones">
-      {#each strings.zoneNames as zone, i (zone)}
-        <label>{zone}<input type="color" aria-label={strings.zoneColour(zone)} value={light.custom[i]} onchange={(e) => light.setZone(i, e.currentTarget.value)} /></label>
-      {/each}
+      {#if one}
+        <label>{strings.oneColour}<input type="color" aria-label={strings.oneColour} value={light.custom[0]} onchange={(e) => light.setColour('custom', [e.currentTarget.value, e.currentTarget.value, e.currentTarget.value])} /></label>
+      {:else}
+        {#each strings.zoneNames as zone, i (zone)}
+          <label>{zone}<input type="color" aria-label={strings.zoneColour(zone)} value={light.custom[i]} onchange={(e) => light.setZone(i, e.currentTarget.value)} /></label>
+        {/each}
+      {/if}
       {#if mine}
         <button class="text" onclick={() => light.deleteOwn(mine.name)}>{strings.deleteColour(mine.name)}</button>
       {:else}
@@ -105,6 +110,16 @@
       {/if}
     </div>
   {/if}
+  <div class="check">
+    {#if light.checking}
+      <span role="status">{strings.zoneQuestion}</span>
+      <button class="text" onclick={() => light.answerZones(false)}>{strings.zoneThree}</button>
+      <button class="text" onclick={() => light.answerZones(true)}>{strings.zoneOne}</button>
+    {:else}
+      <span>{strings.zoneCheckWhy}</span>
+      <button class="text" disabled={light.now.brightness === 0} onclick={() => light.startZoneCheck()}>{strings.zoneCheck}</button>
+    {/if}
+  </div>
   </fieldset>
 </Card>
 <Card title={strings.effect} aside={chosen ? about(chosen).text : ''}>
@@ -141,6 +156,8 @@
   .own span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   form { display: contents; }
   .zones { grid-template-columns: repeat(3, 1fr) minmax(150px, 1.2fr) auto; align-items: end; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .check span { margin-right: auto; }
   input[type='text'] { padding: 0 12px; border-radius: 10px; background: var(--well); color: var(--text); font-size: 13px; cursor: text; }
   .text { height: 34px; padding: 0 14px; border-radius: 10px; background: var(--well); color: var(--sub); font-size: 13px; }
   .text:hover:not(:disabled) { color: var(--text); }

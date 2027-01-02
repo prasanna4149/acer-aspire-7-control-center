@@ -120,6 +120,8 @@ The laptop forgets the fan curve, so Custom always means: curve first, then the 
 change. Modes, curve, light, key locks and the charge limit are sent under one lock, so two changes never mix. Switching the NVIDIA GPU
 has a lock of its own, because it takes many seconds and Windows may ask first. Every mode change waits for a switch under way,
 so the mode chosen last is the one that stays.
+GPU helpers also share a named Windows mutex. If a request fails or times out, modes wait and GPU
+polling stays paused until that mutex can be taken again. The Windows behavior still needs a laptop test.
 
 ## Full speed for a while
 The button (a minute) and the heat rule (from 95 °C for 5 s, until below 80 °C for a minute) both put the fans on Maximum for a
@@ -158,11 +160,20 @@ until the charger is back. Without permission the power mode stays, and the othe
 app runs a due rule waits, and acts once the old app is closed. A rule that failed is tried once more after 30 s, never
 with a question, and not if anything was changed in between, also the refresh rate. The second try waits for the old app too.
 
+Mouse settings that cannot go back because the mouse is not plugged in are saved as owed. While the
+mouse is there again they are sent, every 30 s until a reading shows them. A value that is no longer
+what the rule had set was chosen later, and stays.
+
+A pending rule turn is saved before it changes settings. If that save fails, the rule waits and retries;
+this keeps crash recovery from relying on a state that never reached disk. A saved pending turn also
+distinguishes the rule's own changes from later manual changes after a crash.
+
 ## Mouse
 `mouse/memory.rs` turns bytes into settings and back, and holds the list of bits the app may change. `mouse/link.rs` is the
 only owner of the channel: one action at a time, and no save while the maker's program runs. A save reads the block,
 changes only the known bits, stores it and reads it again. The first backup (`mouse-backup.bin`) has to exist before
 any save, and the values from before the last save are in `mouse-undo.json`. Both are in `%APPDATA%\ControlCenter`.
+Undo and restore put back only the known bits; unknown bits stay as the mouse reports them at that time.
 Light is shown live without storing it. Nothing is stored until **Save to mouse** is pressed. Mouse profiles are in
 `config.json`. With `CC_MOCK=1` a pretend mouse answers, made from the recorded memory.
 
@@ -196,8 +207,10 @@ field, fan curve, profiles and rules). With `CC_MOCK=1` it is `config-sample.jso
 `history.csv` is next to it: temperatures, load, watts and fan speeds of 7 days, about 0.5 MB. `battery.csv` holds the battery health. Neither is part of an export.
 The keyboard light in it is sent again when the app opens, unless that is switched off or the old app runs.
 The file is forced to the disk before it replaces the old one. Each good start keeps a copy, `config.good.json`. A
-settings file that cannot be read is kept as `config.broken.json`; the copy is used instead, or else the defaults, and a popup says so.
+settings file that cannot be read is kept as `config.broken.json`, or a numbered `config.broken-1.json`
+and so on when an earlier broken file exists; the copy is used instead, or else the defaults, and a popup says so.
 Settings can be exported to the Downloads folder and imported again; a bad file changes nothing.
+An export uses a new numbered filename when an earlier backup already exists.
 
 ## Log and crashes
 `%APPDATA%\ControlCenter\app.log`: start, version, model known or not, changes sent, failures, waking, charger, rules, GPU

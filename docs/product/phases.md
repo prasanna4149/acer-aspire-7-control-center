@@ -206,6 +206,7 @@ Checked without the app:
 - [x] N9, N10, N12 The average, one line a day, and the limit that comes back (tests)
 - [x] N11 NVIDIA names the programs here; the Windows choice for a test program was set, read back and removed
 - [x] New and changed pages looked at with sample data, in dark and light between them, and as another laptop
+- [x] After the review: all pages again in dark and light at 1024 and 1440, the shortcut recorder and list, both popups, the "+" dialog, the program chooser and the tray number (2 Jan 2027, sample data)
 
 To be tried with version 0.4.0 installed:
 - [ ] N1 Watts compared with a second tool
@@ -227,6 +228,8 @@ To be tried with version 0.4.0 installed:
 - [ ] N17 Save, choose and delete an own colour
 - [ ] N19 A shortcut for a mode, a fan mode, the light and a profile, and one that another program already has
 - [ ] N22 Open a file, and type a text into Notepad
+- [ ] A shortcut shows and hides the readings over games
+- [ ] Zone check: one or three colours on the keyboard, and the light is as before afterwards
 - [ ] N24 Each entry of the tray menu, and Cancel on Power saving
 - [ ] N25 The number in the tray on a dark and a light taskbar
 - [ ] N23 Switch on "New version", wait 3 minutes after a start, and read the log
