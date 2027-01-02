@@ -171,7 +171,7 @@ pub struct Facts {
     /// The programs of the rules that run, in small letters.
     pub programs: HashSet<String>,
     /// The newest temperature, and when it was read.
-    pub hottest: Option<(Instant, u32)>,
+    pub hottest: Option<(Instant, u32, bool)>,
 }
 
 /// What one rule needs to know of the past.
@@ -219,14 +219,22 @@ struct Heat {
 impl Heat {
     fn check(
         &mut self,
-        reading: Option<(Instant, u32)>,
+        reading: Option<(Instant, u32, bool)>,
         on: bool,
         limit_c: u32,
         long: Duration,
     ) -> bool {
-        let Some((at, temp_c)) = reading.filter(|(at, _)| Some(*at) != self.read) else {
+        let Some((at, temp_c, complete)) = reading else {
+            self.since = None;
             return on;
         };
+        if on && !complete {
+            self.since = None;
+            return on;
+        }
+        if Some(at) == self.read {
+            return on;
+        }
         if self.read.is_some_and(|read| at.duration_since(read) > GAP) {
             self.since = None;
         }
@@ -314,6 +322,35 @@ impl Watch {
         Step::Turn { from, to }
     }
 
+    /// A change that is still settling already invalidates a deferred action.
+    pub fn still_wins(&self, winner: Option<u32>, facts: &Facts) -> bool {
+        if self.next.is_some() || self.winner != winner {
+            return false;
+        }
+        for entry in &self.memory {
+            match &entry.when {
+                When::Screen if facts.screen.is_none() => return false,
+                When::Program { path }
+                    if entry.on && !facts.programs.contains(&path.to_lowercase()) =>
+                {
+                    return false;
+                }
+                When::Hot { .. }
+                    if facts.hottest.is_none_or(|(at, _, complete)| {
+                        !complete || at.elapsed() > Duration::from_secs(15)
+                    }) =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+            if Some(entry.id) == winner {
+                return entry.on;
+            }
+        }
+        winner.is_none()
+    }
+
     pub fn holds(&self, id: u32) -> bool {
         self.memory.iter().any(|m| m.id == id && m.on)
     }
@@ -371,7 +408,7 @@ mod tests {
         fn heat(&mut self, temp_c: u32, seconds: usize) -> Vec<Option<u32>> {
             (0..seconds / 5)
                 .flat_map(|_| {
-                    let hottest = Some((self.now, temp_c));
+                    let hottest = Some((self.now, temp_c, true));
                     self.stay(&Facts { hottest, ..Facts::default() }, 5)
                 })
                 .collect()
@@ -471,6 +508,38 @@ mod tests {
     }
 
     #[test]
+    fn an_expiring_rule_cannot_retry_during_debounce() {
+        let list = vec![rule(7, When::Battery)];
+        let mut watch = Watch::new(list.clone(), None);
+        let mut facts = Facts::default();
+        watch.step(&list, &facts, Instant::now());
+        assert!(watch.still_wins(Some(7), &facts));
+        facts.plugged_in = true;
+        watch.step(&list, &facts, Instant::now());
+        assert!(!watch.still_wins(Some(7), &facts));
+    }
+
+    #[test]
+    fn missing_channels_interrupt_cooling_but_allow_hot_rules() {
+        let mut heat = Heat::default();
+        let start = Instant::now();
+        let mut check = |s, t, complete, on| {
+            heat.check(
+                Some((start + Duration::from_secs(s), t, complete)),
+                on,
+                85,
+                Duration::from_secs(10),
+            )
+        };
+        assert!(!check(0, 97, false, false));
+        assert!(check(10, 97, false, false));
+        assert!(check(11, 60, true, true));
+        assert!(check(21, 60, false, true));
+        assert!(check(22, 60, true, true));
+        assert!(!check(32, 60, true, true));
+    }
+
+    #[test]
     fn hot_needs_minutes_and_ends_when_it_stays_cool() {
         let mut run = Run::new(vec![rule(1, When::Hot { temp_c: 85, minutes: 3 })], None);
         run.stay(&Facts::default(), 1);
@@ -490,7 +559,8 @@ mod tests {
         assert!(run.heat(90, 170).is_empty());
         // No new reading, no change.
         assert!(
-            run.stay(&Facts { hottest: Some((run.now, 90)), ..Facts::default() }, 99).is_empty()
+            run.stay(&Facts { hottest: Some((run.now, 90, true)), ..Facts::default() }, 99)
+                .is_empty()
         );
     }
 

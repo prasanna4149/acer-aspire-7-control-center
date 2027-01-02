@@ -84,13 +84,23 @@ fn outcome(code: u32) -> Result<(), String> {
 
 /// Switches with admin rights and waits. Only with `may_ask` may Windows ask for them.
 pub fn request(on: bool, may_ask: bool) -> Result<(), String> {
-    if let Some(code) = gpu_task::run(on) {
+    request_with(may_ask, gpu_task::run(on), || {
+        elevate::run(&format!("{ARGUMENT} {}", if on { "on" } else { "off" }))
+    })
+}
+
+fn request_with(
+    may_ask: bool,
+    task: Option<u32>,
+    ask: impl FnOnce() -> Result<u32, String>,
+) -> Result<(), String> {
+    if let Some(code) = task {
         return outcome(code);
     }
     if !may_ask {
         return Err("switching the NVIDIA GPU needs your permission".into());
     }
-    outcome(elevate::run(&format!("{ARGUMENT} {}", if on { "on" } else { "off" }))?)
+    outcome(ask()?)
 }
 
 /// The elevated side. Returns the exit code.
@@ -99,6 +109,8 @@ pub fn helper(on: bool) -> i32 {
         return Failure::OtherLaptop as i32;
     }
     let Ok(_guard) = SwitchGuard::take() else { return Failure::Busy as i32 };
+    // Real serializes each DLL operation. Keep the switch lock while Windows
+    // settles, but allow sensor reads between DLL calls.
     let Ok(firmware) = Real::load() else { return Failure::Library as i32 };
     let result = if on { turn_on(&firmware) } else { turn_off(&firmware) };
     result.err().map_or(0, |failure| failure as i32)
@@ -110,10 +122,22 @@ pub struct SwitchGuard(HANDLE);
 
 impl SwitchGuard {
     pub fn take() -> Result<Self, String> {
+        Self::named(w!("Global\\ControlCenterNvidiaSwitch"), 0)
+    }
+
+    pub(crate) fn owner() -> Result<Self, String> {
+        Self::named(w!("Global\\ControlCenterFirmwareOwner"), 0)
+    }
+
+    pub(crate) fn firmware() -> Result<Self, String> {
+        Self::named(w!("Global\\ControlCenterFirmwareAccess"), 500)
+    }
+
+    fn named(name: PCWSTR, wait_ms: u32) -> Result<Self, String> {
         // SAFETY: a named mutex shared by the app and its helpers; handles are closed below.
-        let handle = unsafe { CreateMutexW(None, false, w!("Global\\ControlCenterNvidiaSwitch")) }
+        let handle = unsafe { CreateMutexW(None, false, name) }
             .map_err(|_| "the GPU switch lock is unavailable".to_owned())?;
-        let state = unsafe { WaitForSingleObject(handle, 0) };
+        let state = unsafe { WaitForSingleObject(handle, wait_ms) };
         if acquired(state) {
             Ok(Self(handle))
         } else {
@@ -210,6 +234,17 @@ fn enable(id: &str) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn denied_permission_and_uncertain_tasks_never_fall_through_to_another_switch() {
+        assert!(request_with(false, None, || panic!()).is_err());
+        assert_eq!(
+            request_with(true, None, || Err("permission denied".into())),
+            Err("permission denied".into())
+        );
+        assert!(request_with(true, Some(UNFINISHED), || panic!()).is_err());
+        assert_eq!(request_with(false, Some(0), || panic!()), Ok(()));
+    }
 
     #[test]
     fn every_exit_code_has_words() {

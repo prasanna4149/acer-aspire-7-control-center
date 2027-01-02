@@ -2,6 +2,7 @@
 //! Arguments are enums or are checked here, so the UI cannot send anything else.
 //! With `CC_MOCK=1` nothing on the laptop or in Windows is changed.
 
+pub mod application;
 pub mod automatic;
 pub mod devices;
 pub mod help;
@@ -20,6 +21,7 @@ use crate::{
         decode,
         queue::Queue,
     },
+    gpu_switch::{Gate, Intent},
     health::{Day, Health},
     history::{History, Sample},
     live::{Latest, Live},
@@ -79,11 +81,19 @@ pub struct SampleSwitches {
     /// Charger and battery level, when set with `sample_power`.
     pub power: Option<(bool, u8)>,
     pub screen_pct: u8,
+    pub refresh_hz: u32,
 }
 
 impl Default for SampleSwitches {
     fn default() -> Self {
-        Self { touchpad: true, camera: true, airplane: false, power: None, screen_pct: 80 }
+        Self {
+            touchpad: true,
+            camera: true,
+            airplane: false,
+            power: None,
+            screen_pct: 80,
+            refresh_hz: 60,
+        }
     }
 }
 
@@ -111,6 +121,7 @@ pub struct FullNow {
 
 /// What the commands and the live loop work with.
 pub struct Control {
+    pub application: application::Application,
     pub firmware: Queue,
     pub config: crate::config::Store,
     /// True with `CC_MOCK=1`.
@@ -121,6 +132,7 @@ pub struct Control {
     awake_since: Mutex<Instant>,
     /// Set while the GPU is switched, so the live loop lets go of the NVIDIA driver.
     pub gpu_busy: Arc<AtomicBool>,
+    pub gpu_gate: Gate,
     /// Set after a change, so the live loop reads the slow values again at once.
     pub changed: AtomicBool,
     /// The modes sent since the app started. The laptop reports neither.
@@ -136,18 +148,20 @@ pub struct Control {
     /// The external mouse, for profiles. Empty in tests.
     pub mouse: OnceLock<devices::Port>,
     /// The hotter chip, as the live loop last read it.
-    hottest: Mutex<Option<(Instant, u32)>>,
+    hottest: Mutex<Option<(Instant, u32, bool)>>,
 }
 
 impl Control {
     pub fn new(firmware: Queue, config: config::Store, sample: bool, known: bool) -> Self {
         Self {
+            application: application::Application::open(&config, sample),
             firmware,
             config,
             sample,
             known,
             awake_since: Mutex::new(Instant::now()),
             gpu_busy: Default::default(),
+            gpu_gate: Gate::default(),
             changed: Default::default(),
             sent: Default::default(),
             full: Default::default(),
@@ -318,11 +332,17 @@ impl Control {
                 result = step;
             }
         };
+        let recovery = self.application.latest().filter(|r| why == Why::Start && r.interrupted());
         let writes = if self.known { actions::reapply_writes(&config, why) } else { Vec::new() };
         if why != Why::Start || config.light.restore {
             self.glow.repaint();
         }
         for write in writes {
+            if recovery.as_ref().is_some_and(|r| r.hold_write(write))
+                && !(matches!(write, Write::Fan(_)) && config.fans_full)
+            {
+                continue;
+            }
             let sent = match write {
                 Write::Fan(mode) => self.follow_fans(Some(mode), config.curve),
                 _ => self.send(write),
@@ -398,6 +418,8 @@ impl Control {
                         None
                     }
                 }
+            } else if recovery.as_ref().is_some_and(application::Report::hold_charge) {
+                None
             } else {
                 current.charge
             };
@@ -425,7 +447,12 @@ impl Control {
     /// Does nothing when the GPU already is as wanted. Without the tasks of
     /// `gpu_task` Windows has to ask for permission, which `may_ask` allows. Keep the answer until the
     /// mode is sent, so that the next change cannot overtake this one.
-    fn switch_gpu(&self, on: bool, may_ask: bool) -> Result<MutexGuard<'_, ()>, String> {
+    fn switch_gpu(
+        &self,
+        on: bool,
+        may_ask: bool,
+        intent: Intent,
+    ) -> Result<MutexGuard<'_, ()>, String> {
         if !self.known {
             return Err(Error::OtherLaptop.to_string());
         }
@@ -437,7 +464,15 @@ impl Control {
             // A helper may outlive a timed-out request or even the previous app process.
             drop(nvidia_power::SwitchGuard::take()?);
         }
+        if matches!(intent, Intent::Manual) {
+            self.gpu_gate.clear();
+        }
         if as_wanted() {
+            if let Intent::Retry(id) = intent
+                && !self.gpu_gate.cancel(id)
+            {
+                return Err("GPU request expired or cancelled".into());
+            }
             return Ok(one);
         }
         if !on {
@@ -446,23 +481,43 @@ impl Control {
                 return Err("this laptop cannot switch the NVIDIA GPU off".into());
             }
         }
-        self.gpu_busy.store(true, Ordering::Relaxed);
-        self.mark_changed();
-        // One round of the live loop, so that it has closed the driver.
-        thread::sleep(Duration::from_millis(1500));
+        let released = self.gpu_gate.wait(Duration::from_secs(5), || {
+            self.gpu_busy.store(true, Ordering::Release);
+            self.mark_changed();
+        });
+        let ready = released.and_then(|_| {
+            if on {
+                return Ok(());
+            }
+            if !self.firmware.health().connected {
+                return Err(Error::Disconnected.to_string());
+            }
+            self.gpu_gate.authorize(intent, crate::gpu::workload, crate::os::ask::gpu_off)
+        });
+        if let Err(error) = ready {
+            self.gpu_busy.store(false, Ordering::Release);
+            self.mark_changed();
+            return Err(error);
+        }
         let way = if on { "on" } else { "off" };
         log::line(format!("switching the NVIDIA GPU {way}"));
         let result = log::failed("the switch", nvidia_power::request(on, may_ask));
         if result.is_ok() {
             log::line(format!("the NVIDIA GPU is {way}"));
         }
-        if result.is_err() {
+        if result.is_err() && nvidia_power::SwitchGuard::take().is_err() {
             let (turn, busy) = (self.gpu_turn.clone(), self.gpu_busy.clone());
-            let _ = thread::Builder::new().spawn(move || {
-                wait_for_gpu(turn, busy, || nvidia_power::SwitchGuard::take().is_ok());
-            });
+            if thread::Builder::new()
+                .spawn(move || {
+                    wait_for_gpu(turn, busy, || nvidia_power::SwitchGuard::take().is_ok());
+                })
+                .is_err()
+                && nvidia_power::SwitchGuard::take().is_ok()
+            {
+                self.gpu_busy.store(false, Ordering::Release);
+            }
         } else {
-            self.gpu_busy.store(false, Ordering::Relaxed);
+            self.gpu_busy.store(false, Ordering::Release);
         }
         self.mark_changed();
         result.map(|()| one)
@@ -471,7 +526,7 @@ impl Control {
     /// An `Ok` text is a warning: the laptop mode changed, something after it did not.
     pub fn power_mode(&self, mode: PowerMode, may_ask: bool) -> Result<Option<String>, String> {
         // First, so that a refused permission leaves the mode as it was.
-        let _gpu = self.switch_gpu(mode != PowerMode::PowerSaving, may_ask)?;
+        let _gpu = self.switch_gpu(mode != PowerMode::PowerSaving, may_ask, Intent::Manual)?;
         let _turn = self.turn();
         let result = self.send_mode(mode);
         // The laptop may have put its own curve back.
@@ -605,6 +660,19 @@ impl Control {
         self.config.update(|c| c.fan_mode = Some(mode))
     }
 
+    /// Check again under the write lock so a concurrent choice or rescue wins.
+    pub fn fallback_fans(&self) -> Result<bool, String> {
+        let _turn = self.turn();
+        if !self.known || self.full().is_some() || self.sent().1 != Some(FanMode::Custom) {
+            return Ok(false);
+        }
+        self.send_fans(FanMode::Automatic, None)?;
+        self.config
+            .update(|c| c.fan_mode = Some(FanMode::Automatic))
+            .map_err(|why| format!("Automatic was sent but could not be saved. {why}"))?;
+        Ok(true)
+    }
+
     /// Checks and sends a curve, and turns on the mode that follows it.
     fn fan_curve(&self, curve: Curve) -> Result<(), String> {
         SafeCurve::new(curve)?;
@@ -649,71 +717,6 @@ impl Control {
         }
     }
 
-    /// Sets every part the profile has. All are tried, and every failure is reported.
-    /// What needs permission comes late, so that the rest does not wait for the answer.
-    /// Fans at full speed stay so for a rule; only the user (`by_hand`) ends that.
-    pub fn apply(&self, profile: &Profile, may_ask: bool, by_hand: bool) -> Result<(), String> {
-        let mouse = self.mouse_of(profile);
-        self.apply_with(profile, mouse.as_ref(), may_ask, by_hand)
-    }
-
-    /// `mouse` are the settings for the external mouse, in place of the name in the profile.
-    pub fn apply_with(
-        &self,
-        profile: &Profile,
-        mouse: Option<&crate::mouse::Settings>,
-        may_ask: bool,
-        by_hand: bool,
-    ) -> Result<(), String> {
-        let extras = self.apply_extras(profile, by_hand);
-        let light = self.apply_light(profile);
-        let screen = match profile.refresh_hz {
-            Some(hz) if !self.sample => display::set_refresh_hz(hz),
-            _ => Ok(()),
-        };
-        let gpu = match profile.power_mode {
-            Some(mode) => self.switch_gpu(mode != PowerMode::PowerSaving, may_ask).map(Some),
-            None => Ok(None),
-        };
-        let turn = self.turn();
-        let mode = match profile.power_mode {
-            // Without permission the mode stays as it was.
-            Some(mode) if gpu.is_ok() => {
-                self.send_mode(mode).and_then(|warning| warning.map_or(Ok(()), Err))
-            }
-            _ => Ok(()),
-        };
-        // Also without a fan mode of its own: the mode change may have reset the curve.
-        let curve = profile.curve.or(self.config.get().curve);
-        let chosen = profile.fan_mode.or(self.sent().1);
-        let fans = match (profile.fan_mode, profile.power_mode, chosen) {
-            (None, None, _) => Ok(()),
-            (None, Some(_), _) if gpu.is_err() => Ok(()),
-            (fan, _, chosen) => {
-                let sent = match fan {
-                    Some(fan) if by_hand => self.send_fans(fan, curve),
-                    _ => self.follow_fans(chosen, curve),
-                };
-                match chosen {
-                    Some(fan) => sent.and_then(|()| {
-                        self.config.update(|c| {
-                            c.curve = curve;
-                            c.fan_mode = Some(fan);
-                        })
-                    }),
-                    None => sent,
-                }
-            }
-        };
-        drop(turn);
-        // Last, because it takes a few seconds.
-        let mouse = self.apply_mouse(mouse, by_hand);
-        self.mark_changed();
-        // The fans first: they may have gone to Automatic, and a popup has little room.
-        let failed = [fans.err(), gpu.err(), mode.err(), light.err(), screen.err()];
-        joined(failed.into_iter().chain([extras.err(), mouse.err()])).map_or(Ok(()), Err)
-    }
-
     fn apply_light(&self, profile: &Profile) -> Result<(), String> {
         let parts = profile.light;
         if parts == Default::default() {
@@ -745,7 +748,7 @@ impl Control {
     /// Changes one profile to the choices in use now, or adds it.
     fn keep_as(&self, name: String) -> Result<(), String> {
         let config = self.config.get();
-        let mut profile = Profile::from_now(name, &config, display::refresh_hz());
+        let mut profile = Profile::from_now(name, &config, self.profile_rate());
         if let Some(old) = profiles::find(&config, &profile.name) {
             profile = profile.with_extras_of(old, &self.extras_now(&config));
         }
@@ -911,7 +914,7 @@ fn wait_for_gpu(turn: Arc<Mutex<()>>, busy: Arc<AtomicBool>, mut free: impl FnMu
     while !free() {
         thread::sleep(Duration::from_millis(250));
     }
-    busy.store(false, Ordering::Relaxed);
+    busy.store(false, Ordering::Release);
 }
 
 /// All the messages there are, as one.
@@ -1008,8 +1011,17 @@ pub fn set_power_mode(
 }
 
 #[tauri::command(async)]
+pub fn cancel_gpu_switch(control: State<'_, Control>, id: u64) -> Result<(), String> {
+    if !control.gpu_gate.cancel(id) {
+        return Err("That request is no longer pending.".into());
+    }
+    control.mark_changed();
+    Ok(())
+}
+
+#[tauri::command(async)]
 pub fn turn_gpu_on(control: State<'_, Control>) -> Result<(), String> {
-    control.switch_gpu(true, true).map(drop)
+    control.switch_gpu(true, true, Intent::Manual).map(drop)
 }
 
 #[tauri::command(async)]
@@ -1096,10 +1108,31 @@ pub fn apply_profile(
     app: AppHandle,
     control: State<'_, Control>,
     name: String,
-) -> Result<(), String> {
+) -> Result<application::Report, String> {
     let config = control.config.get();
     let profile = profiles::find(&config, &name).ok_or("this profile is gone")?;
-    tell(&app, control.apply(profile, true, true))
+    let result =
+        control.run_profile(profile, control.mouse_of(profile).as_ref(), true, Intent::Manual);
+    let _ = app.emit("config:changed", ());
+    result
+}
+
+#[tauri::command(async)]
+pub fn dismiss_profile_result(control: State<'_, Control>, id: u64) -> Result<(), String> {
+    control.application.dismiss(id)?;
+    control.mark_changed();
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn retry_profile(
+    app: AppHandle,
+    control: State<'_, Control>,
+    id: u64,
+) -> Result<application::Report, String> {
+    let result = control.retry_profile(id);
+    let _ = app.emit("config:changed", ());
+    result
 }
 
 #[tauri::command(async)]
@@ -1112,7 +1145,7 @@ pub fn set_rules(control: State<'_, Control>, rules: Vec<Rule>) -> Result<(), St
 
 #[tauri::command(async)]
 pub fn set_refresh_rate(control: State<'_, Control>, hz: u32) -> Result<(), String> {
-    if control.sample { Ok(()) } else { log::failed("refresh rate", display::set_refresh_hz(hz)) }
+    log::failed("refresh rate", control.set_rate(hz))
 }
 
 #[tauri::command(async)]
@@ -1416,6 +1449,21 @@ mod tests {
     }
 
     #[test]
+    fn fallback_respects_full_speed_and_newer_choices() {
+        let (control, written) = control();
+        let _ = control.fan_curve(STRONG);
+        control.start_full(true).unwrap();
+        written.lock().unwrap().clear();
+        assert_eq!(control.fallback_fans(), Ok(false));
+        assert!(written.lock().unwrap().is_empty());
+        control.end_full().unwrap();
+        let _ = control.fan_mode(FanMode::Maximum);
+        written.lock().unwrap().clear();
+        assert_eq!(control.fallback_fans(), Ok(false));
+        assert!(written.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn full_speed_goes_back_to_the_choice() {
         let folder = crate::test_folder("full-speed");
         let mock = Mock::default();
@@ -1504,7 +1552,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_choice_ends_full_speed_but_a_rule_does_not() {
+    fn only_an_explicit_fan_choice_ends_thermal_rescue() {
         let (control, written) = control();
         control.start_full(true).unwrap();
         // The button does not make a minute out of it.
@@ -1515,7 +1563,7 @@ mod tests {
         let _ = control.apply(&profile, false, false);
         assert_eq!((control.full(), control.sent().1), (Some(Full::Hot), mode));
         let _ = control.apply(&profile, true, true);
-        assert_eq!(control.full(), None);
+        assert_eq!(control.full(), Some(Full::Hot));
         control.start_full(true).unwrap();
         let _ = control.fan_mode(FanMode::Automatic);
         assert_eq!((control.full(), control.config.get().fans_full), (None, false));
@@ -1775,7 +1823,11 @@ mod tests {
 
     #[test]
     fn a_profile_sends_only_its_own_parts() {
-        let (control, written) = control();
+        let mock = Mock::default();
+        let written = mock.written.clone();
+        let path = crate::test_folder("profile-parts").join("config.json");
+        let control =
+            Control::new(Queue::start(|| Ok(mock)), config::Store::at(Some(path)), true, true);
         let mut profile = Profile { name: "A".into(), ..Profile::default() };
         control.apply(&profile, true, true).unwrap();
         assert!(written.lock().unwrap().is_empty());
@@ -1783,7 +1835,7 @@ mod tests {
         profile.fan_mode = Some(FanMode::Custom);
         profile.curve = Some(STRONG);
         profile.light.brightness = Some(Brightness::Two);
-        let _ = control.apply(&profile, true, true);
+        control.apply(&profile, true, true).unwrap();
         let all = [
             Write::Brightness(Brightness::Two),
             Write::Backlight(true),
@@ -1924,8 +1976,10 @@ mod tests {
                 for second in (5..=35).step_by(5) {
                     thread::sleep(Duration::from_secs(5));
                     let fans = decode::sensors(&firmware.read(Read::Sensors).unwrap());
-                    println!("{mode:?} {second} s: {} C, {:?}", fans.hottest(), monitor.poll());
-                    assert!(fans.hottest() < 90, "too hot");
+                    fans.cpu.temp_c.expect("missing CPU temperature");
+                    let hottest = fans.hottest().unwrap();
+                    println!("{mode:?} {second} s: {hottest} C, {:?}", monitor.poll());
+                    assert!(hottest < 90, "too hot");
                 }
             }
         });
@@ -1980,7 +2034,8 @@ mod tests {
             thread::sleep(Duration::from_secs(STEP_S));
             let fans = decode::sensors(&firmware.read(Read::Sensors).unwrap());
             println!("{phase},{second},{fans:?},{:?}", monitor.poll());
-            fans.hottest()
+            fans.cpu.temp_c.expect("missing CPU temperature");
+            fans.hottest().unwrap()
         };
         // `CC_FANS=restore` only puts the saved settings back, after a run that was cut off.
         let rest_s = if wanted == "restore" { 0 } else { cool_s.min(120) };

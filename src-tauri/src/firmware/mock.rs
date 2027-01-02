@@ -46,6 +46,8 @@ pub struct Mock {
     pub drops_curve: bool,
     /// How often the next calls to report the keys fail.
     pub keys_fail: AtomicU8,
+    #[cfg(test)]
+    pub reject_auto_once: std::sync::atomic::AtomicBool,
 }
 
 impl Firmware for Mock {
@@ -78,6 +80,12 @@ impl Firmware for Mock {
     }
 
     fn write(&self, command: Write) -> Result<(), Error> {
+        #[cfg(test)]
+        if command == Write::Fan(super::commands::FanMode::Automatic)
+            && self.reject_auto_once.swap(false, Ordering::Relaxed)
+        {
+            return Err(Error::Rejected { command: 0, code: -1 });
+        }
         if let (Write::ChargeLimit { on, start, stop }, Ok(mut limit)) =
             (command, self.limit.lock())
         {

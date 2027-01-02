@@ -56,8 +56,12 @@ Tests sit next to the code they test. Recorded readings are in `src-tauri/src/fi
 
 ## Rules
 1. **The UI never touches hardware.** It calls typed commands in `ipc.rs`.
-2. **One firmware thread.** All DLL calls go through one queue, one at a time, with a 5 s timeout. A
-   request nobody waits for any more is dropped. One that had started may still finish, and the message says so.
+2. **One firmware owner.** The desktop queues typed requests to an unelevated child over inherited pipes.
+   The child checks the laptop model. Named Windows mutexes protect ownership and serialize DLL calls
+   with the GPU helper. The child response deadline is four seconds inside a five-second caller timeout.
+   Stale requests expire. A new owner waits for the previous one to exit. Reconnection backs off to 30 s.
+   Writes pause until ownership and required readbacks succeed. A timeout leaves the outcome uncertain
+   for settings the laptop cannot report. Recovery never replays that request.
 3. **Firmware behind a trait.** `Real` uses the DLL; `Mock` replays recorded readings, so the UI and
    tests run without touching the laptop. Start the app with `CC_MOCK=1` to use it.
 4. **Commands are enums.** Only listed commands can be sent. Reads and writes are separate types.
@@ -77,6 +81,9 @@ Tests sit next to the code they test. Recorded readings are in `src-tauri/src/fi
 | Window open | every 2 s, behind other windows every 3 s, every second while full speed counts down | every 2 s while the GPU is awake; after 5 idle readings, a 30 s rest so it can sleep |
 | Window minimised or tray only | every 5 s if the 90 °C warning, full fans from 95 °C or Custom fan mode is on, otherwise every 10 s for the charts | never asked |
 
+Both polling paths follow the [sensor validity rules](../hardware/sensors-and-fans.md#r1-validation-policy).
+A missing temperature cannot prove cooling. History leaves a gap for an unavailable channel.
+
 Reading NVML can keep the GPU awake, so the app checks the device power state first. That check does not
 wake it.
 
@@ -85,7 +92,7 @@ readings it makes one line a minute (averages, and the highest temperatures) for
 the rest at exit, so a crash loses 10 minutes at most. Lines older than 7 days are left out, and damaged ones are skipped. A chart of
 a day or a week gets at most 700 points, each the average of 3 or 15 minutes, with the highest temperature kept.
 
-Five failed sensor reads in a row give a popup, once until a read works. With an own fan curve the fans go to Automatic
+Five consecutive reads missing required temperatures give a popup, once until a read works. With an own fan curve the fans go to Automatic
 first; if that fails, or Custom is chosen while there are still no temperatures, it is tried again after every 15 more reads. Reads within 30 s of a start or waking do not count.
 
 ## Windows
@@ -120,6 +127,7 @@ The laptop forgets the fan curve, so Custom always means: curve first, then the 
 change. Modes, curve, light, key locks and the charge limit are sent under one lock, so two changes never mix. Switching the NVIDIA GPU
 has a lock of its own, because it takes many seconds and Windows may ask first. Every mode change waits for a switch under way,
 so the mode chosen last is the one that stays.
+Manual GPU shutdown asks for confirmation with fresh workload information. The driver must acknowledge release within five seconds.
 GPU helpers also share a named Windows mutex. If a request fails or times out, modes wait and GPU
 polling stays paused until that mutex can be taken again. The Windows behavior still needs a laptop test.
 
@@ -156,9 +164,17 @@ chosen is empty and left alone. "In use" is worked out by comparing and never st
 `rules.rs` looks once a second at what the rules in the list ask for (programs every 4 s), on its own thread, because a profile may open the
 Windows permission question and the keys have to keep working. A new source has to last 3 s. A rule acts only when
 the source changes, also if it changed while the app was closed; editing a rule does not act. Low battery lasts
-until the charger is back. Without permission the power mode stays, and the other parts are still set. While the old
-app runs a due rule waits, and acts once the old app is closed. A rule that failed is tried once more after 30 s, never
-with a question, and not if anything was changed in between, also the refresh rate. The second try waits for the old app too.
+until the charger is back. While the original utility runs, a due rule waits. Rules never ask for elevation.
+If NVIDIA is busy or its workload is unknown, the entire profile waits before the first change.
+Every 30 s the rule can try again if its ID, winner, inputs and settings still match.
+Cancelling in the main window or flyout invalidates that request.
+
+Profile preflight and per-setting results live in `ipc/application.rs`. A failure stops subsequent
+steps except cooling needed after a power change. Only brightness, refresh rate and charge limits
+can be restored, and only when the value still matches this attempt. Modes offers a retry for
+eligible manual failures during the same session. The latest report is stored next to settings in
+`config.profile.json` or `config-sample.profile.json`. It contains the profile name, outcomes,
+diagnostics and relevant prior values. Restart flags interrupted work for review. Dismiss removes the report.
 
 Mouse settings that cannot go back because the mouse is not plugged in are saved as owed. While the
 mouse is there again they are sent, every 30 s until a reading shows them. A value that is no longer
@@ -198,8 +214,12 @@ installer, which takes it from the old Control Center (`installer.nsh`), see [re
 
 ## Living with the old app
 `FnKey.exe` re-applies its own settings. If it is running, say on the pages with controls that it may change
-them back. "Old Control Center off" denies running `AddFn.exe`, the file that starts it, and closes `FnKey.exe`
-if it still appears. Every vendor file stays in place and the vendor service keeps running.
+them back. "Old Control Center off" denies running `AddFn.exe`, the file that starts it, and asks the verified Store helper to close.
+The watcher checks the package family, Store origin and exact registered executable path on one
+open process handle. It checks window ownership and process liveness before posting WM_CLOSE.
+It tracks the PID and creation time across polls to avoid repeated requests. An unknown match
+produces a warning. If a verified helper stays open, the user can close it manually.
+Sample mode and unrecognized laptops never send the request. Every vendor file stays in place and the vendor service keeps running.
 
 ## Data
 `%APPDATA%\ControlCenter\config.json` (theme, "follow the charger" and the last values sent, with a `version`

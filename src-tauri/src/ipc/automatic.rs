@@ -1,13 +1,13 @@
 //! What profiles can have besides modes, light and refresh rate, and what the rules need to know.
 
-use super::{Control, joined, tell};
+use super::{Control, tell};
 use crate::{
-    config::{ChargeChoice, ChargeOnce},
+    config::ChargeChoice,
     firmware::commands::FanMode,
     layers::Parts,
     mouse,
     os::{
-        brightness, display, log,
+        brightness,
         programs::{self, Program},
     },
     profiles::{self, Extra, Extras, Profile},
@@ -19,14 +19,12 @@ use tauri::{AppHandle, State, WebviewWindow};
 const FULL: ChargeChoice = ChargeChoice { on: false, start: 95, stop: 100 };
 
 impl Control {
-    pub fn note_heat(&self, temp_c: Option<u32>) {
-        if let Some(temp_c) = temp_c {
-            *self.hottest.lock().unwrap_or_else(PoisonError::into_inner) =
-                Some((Instant::now(), temp_c));
-        }
+    pub fn note_heat(&self, temp_c: Option<u32>, complete: bool) {
+        *self.hottest.lock().unwrap_or_else(PoisonError::into_inner) =
+            temp_c.map(|t| (Instant::now(), t, complete));
     }
 
-    pub fn hottest(&self) -> Option<(Instant, u32)> {
+    pub fn hottest(&self) -> Option<(Instant, u32, bool)> {
         *self.hottest.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -49,7 +47,7 @@ impl Control {
     pub fn parts_now(&self, with_mouse: bool) -> Parts {
         let config = self.config.get();
         let extras = self.extras_now(&config);
-        let now = Profile::from_now(String::new(), &config, display::refresh_hz());
+        let now = Profile::from_now(String::new(), &config, self.profile_rate());
         let now = Profile {
             // As at the end of full speed: without a choice the laptop is on Automatic.
             fan_mode: now.fan_mode.or(Some(FanMode::Automatic)),
@@ -69,58 +67,6 @@ impl Control {
         let name = profile.mouse.as_ref()?;
         let all = self.config.get().mouse_profiles;
         all.into_iter().find(|m| m.name == *name).map(|m| m.settings)
-    }
-
-    /// Without the GPU, these wait for nothing.
-    pub(super) fn apply_extras(&self, profile: &Profile, by_hand: bool) -> Result<(), String> {
-        let screen = match profile.screen_pct {
-            Some(pct) if self.sample => self.sample_switch(|s| s.screen_pct = pct.min(100)),
-            Some(pct) => brightness::set(pct).map_err(|e| format!("Screen brightness: {e}")),
-            None => Ok(()),
-        };
-        let boost = match profile.boost {
-            Some(boost) if boost != self.config.get().boost => {
-                self.set_boost(boost).map_err(|e| format!("Boost: {e}"))
-            }
-            _ => Ok(()),
-        };
-        let charge = match profile.charge {
-            Some(charge) => {
-                self.apply_charge(charge, by_hand).map_err(|e| format!("Charging: {e}"))
-            }
-            None => Ok(()),
-        };
-        joined([screen.err(), boost.err(), charge.err()]).map_or(Ok(()), Err)
-    }
-
-    fn apply_charge(&self, choice: ChargeChoice, by_hand: bool) -> Result<(), String> {
-        let _turn = self.turn();
-        // "Once to 100%" was asked for by the user, so a rule only changes what comes after it.
-        if let Some(once) = self.config.get().charge_once.filter(|_| !by_hand) {
-            let (start, stop, plugged) = (choice.start, choice.stop, once.plugged);
-            return self.config.update(|c| {
-                c.charge = Some(choice);
-                c.charge_once = choice.on.then_some(ChargeOnce { start, stop, plugged });
-            });
-        }
-        let now = self.query_charge_limit()?;
-        let same = now.on == choice.on
-            && (!choice.on || (now.start_pct, now.stop_pct) == (choice.start, choice.stop));
-        if same {
-            return self.config.update(|c| (c.charge, c.charge_once) = (Some(choice), None));
-        }
-        self.charge_limit_locked(choice.on.then_some((choice.start, choice.stop))).map(drop)
-    }
-
-    /// Only said when the user is there: the other parts of a rule have worked.
-    pub(super) fn apply_mouse(
-        &self,
-        settings: Option<&mouse::Settings>,
-        by_hand: bool,
-    ) -> Result<(), String> {
-        let (Some(port), Some(settings)) = (self.mouse.get(), settings) else { return Ok(()) };
-        let result = log::failed("the mouse of a profile", port.put(settings));
-        if by_hand { result.map_err(|e| format!("Mouse: {e}")) } else { Ok(()) }
     }
 
     fn change_profile(&self, name: &str, change: impl FnOnce(&mut Profile)) -> Result<(), String> {
@@ -202,8 +148,9 @@ mod tests {
     fn control() -> (Control, Arc<Mutex<Vec<Write>>>) {
         let mock = Mock::default();
         let written = mock.written.clone();
-        // No folder: nothing is saved, which the changes report.
-        let control = Control::new(Queue::start(|| Ok(mock)), config::Store::at(None), true, true);
+        let path = crate::test_folder("profile-extras").join("config.json");
+        let control =
+            Control::new(Queue::start(|| Ok(mock)), config::Store::at(Some(path)), true, true);
         (control, written)
     }
 
@@ -231,7 +178,7 @@ mod tests {
             mouse: Some("M".into()),
             ..Profile::default()
         };
-        let _ = control.apply(&profile, false, true);
+        control.apply(&profile, false, true).unwrap();
         let now = control.parts_now(true);
         assert_eq!(now.mouse(&now), Some(settings));
         assert_eq!((control.screen_pct(), control.config.get().boost), (Some(35), boost));
@@ -242,7 +189,7 @@ mod tests {
         let _ = control.apply(&profile, false, false);
         assert_eq!(written.lock().unwrap().len(), 1);
 
-        let _ = control.apply_with(&before.profile(), before.mouse(&now).as_ref(), false, false);
+        control.apply_with(&before.profile(), before.mouse(&now).as_ref(), false, false).unwrap();
         assert_eq!(control.parts_now(true).mouse(&now), before.mouse(&now));
         assert_eq!(
             (control.screen_pct(), control.config.get().boost),
@@ -266,22 +213,13 @@ mod tests {
         control.charge_once(false).unwrap();
         let last = Write::ChargeLimit { on: true, start: 50, stop: 60 };
         assert_eq!(written.lock().unwrap().last(), Some(&last));
-        // By hand it ends that.
+        // Applying a profile also preserves the pending restoration.
         control.charge_once(true).unwrap();
         let _ = control.apply(&profile(charge(true, 70, 80)), false, true);
+        assert_eq!(control.config.get().charge_once.map(|o| (o.start, o.stop)), Some((50, 60)));
+        control.charge_once(false).unwrap();
         assert_eq!(control.config.get().charge_once, None);
         std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_mouse_that_is_not_there_is_no_failure() {
-        let (control, _) = control();
-        let desk = Desk::new(true);
-        let _ = control.mouse.set(desk.port(|| ()));
-        let settings = control.mouse.get().unwrap().read().unwrap();
-        desk.pull_cable();
-        assert_eq!(control.apply_mouse(Some(&settings), true), Ok(()));
-        assert_eq!(control.mouse.get().unwrap().read(), None);
     }
 
     #[test]

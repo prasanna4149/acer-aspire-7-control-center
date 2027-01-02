@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Live } from '../ipc';
-import { HISTORY_MS, addSample, calm, extremes, gapFor, runs, scaleOf, toSample, withKept, type Sample } from './history';
+import { HISTORY_MS, sensorState, addSample, calm, extremes, gapFor, runs, scaleOf, toSample, withKept, type Sample } from './history';
 
 const sample = (time: number, cpuTemp: number | null): Sample => ({
   time, cpuTemp, gpuTemp: null, cpuLoad: null, gpuLoad: null, cpuWatts: null, gpuWatts: null, cpuFan: null, gpuFan: null,
@@ -65,4 +65,13 @@ test('a sleeping GPU has no temperature', () => {
   const fan = { temp_c: 46, fan_rpm: 2000, duty_pct: 28 };
   const live = { fans: { cpu: fan, gpu: fan }, gpu: { state: 'asleep' }, cpu: null } as Live;
   expect(toSample(live, 0)).toMatchObject({ cpuTemp: 46, gpuTemp: null, gpuLoad: null, gpuWatts: null, gpuFan: 2000 });
+});
+
+test('cached temperatures expire without turning a stopped fan into a gap', () => {
+  const fan = { temp_c: null, fan_rpm: 0, duty_pct: 0 };
+  const live = { sampled_at: 1000, fans: { cpu: fan, gpu: { ...fan, temp_c: 96 } } } as Live;
+  expect(sensorState(live, 1000)).toBe('valid');
+  expect(sensorState(live, 6000)).toBe('stale');
+  expect(sensorState({ ...live, fans: null }, 1000)).toBe('unavailable');
+  expect(toSample(live, 1000)).toMatchObject({ cpuTemp: null, gpuTemp: 96, cpuFan: 0 });
 });

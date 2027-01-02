@@ -19,6 +19,9 @@ class SettingsStore {
   }
 
   inUse(profile: Profile): boolean {
+    const attempt = live.now?.profile_result;
+    if (attempt?.name === profile.name && (attempt.interrupted || attempt.running ||
+        attempt.rows.some((r) => ['Failed', 'Unknown', 'Restored'].includes(r.status) || (r.status === 'Skipped' && r.part !== 'Gpu')))) return false;
     return inUse(profile, {
       power_mode: controls.powerMode,
       fan_mode: controls.fanMode,

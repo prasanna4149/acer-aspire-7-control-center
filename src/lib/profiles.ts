@@ -1,5 +1,5 @@
 import { DEFAULT_CURVE } from './curve';
-import type { Boost, ChargeChoice, Curve, FanMode, Light, PowerMode, Profile } from './ipc';
+import type { Boost, ChargeChoice, Curve, FanMode, Light, PowerMode, Profile, ProfileResult } from './ipc';
 import { MODES } from './modes';
 import { strings } from './strings';
 
@@ -56,4 +56,15 @@ export function summary(profile: Profile): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+export function profileIssue(result: ProfileResult): string | null {
+  if (result.interrupted) return 'Profile interrupted. Review the last attempt in Modes before making changes.';
+  if (result.running) return null;
+  const failed = result.rows.filter((r) => r.status === 'Failed' || r.status === 'Unknown');
+  if (failed.length) return failed.map((r) => r.detail).join(' ');
+  if (result.rows.some((r) => r.status === 'Restored' || (r.status === 'Skipped' && r.part !== 'Gpu'))) {
+    return 'Some settings were restored or skipped. Review the last attempt in Modes.';
+  }
+  return null;
 }

@@ -115,7 +115,7 @@
       {/each}
       {#each FANS as id (id)}
         {const now = $derived(live.now?.fans?.[id])}
-        {#if now}<circle class={['now', id]} cx={x(now.temp_c)} cy={y(now.duty_pct)} r="4.5"><title>{strings.nowAt(names[id], now.temp_c, now.duty_pct)}</title></circle>{/if}
+        {#if now?.temp_c != null}<circle class={['now', id]} cx={x(now.temp_c)} cy={y(now.duty_pct)} r="4.5"><title>{strings.nowAt(names[id], now.temp_c, now.duty_pct)}</title></circle>{/if}
       {/each}
       {#each [FIRST, LAST] as end (end.temp_c)}<circle class={['end', fan]} cx={x(end.temp_c)} cy={y(end.duty_pct)} r="3.5" />{/each}
       {#each [0, 1] as const as index (index)}

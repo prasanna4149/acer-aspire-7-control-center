@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { Sample } from './stores/history';
 
 export interface FanReading {
-  temp_c: number;
+  temp_c: number | null;
   fan_rpm: number;
   duty_pct: number;
 }
@@ -17,7 +17,7 @@ export interface GpuReadings {
   memory_total_mb: number;
   /** Why it runs slower than it could. Only under load. */
   slow: 'heat' | 'power' | null;
-  apps: GpuApp[];
+  apps: GpuApp[] | null;
 }
 
 /** A program that runs on the NVIDIA GPU and so keeps it awake. */
@@ -88,7 +88,27 @@ export interface Light {
   one_zone: boolean | null;
 }
 
+export interface ProfileResult {
+  id: number;
+  name: string;
+  manual: boolean;
+  running: boolean;
+  interrupted: boolean;
+  retry: boolean;
+  before_brightness: number | null;
+  before_hz: number | null;
+  before_charge: ChargeChoice | null;
+  rows: {
+    part: 'Gpu' | 'Brightness' | 'Refresh' | 'Boost' | 'Charging' | 'Lighting' | 'Power' | 'Fans' | 'Mouse';
+    status: 'Applied' | 'Verified' | 'Skipped' | 'Failed' | 'Unknown' | 'Restored';
+    detail: string;
+  }[];
+}
+
 export interface Live {
+  profile_result: ProfileResult | null;
+  firmware: { connected: boolean; last_read_ms: number | null; uncertain: boolean; readback_matches: boolean | null; generation: number; problem: string | null };
+  sampled_at: number;
   fans: { cpu: FanReading; gpu: FanReading } | null;
   fans_error: string | null;
   /** `power_w` is for the whole chip, and empty where Windows does not measure it. */
@@ -102,7 +122,9 @@ export interface Live {
   capabilities: { nvidia_off: boolean; gpu_switch: boolean; breathing: boolean } | null;
   /** The NVIDIA GPU is being switched, or Windows is asking about it. */
   gpu_switching: boolean;
+  gpu_pending: { id: number; reason: string } | null;
   old_app_running: boolean;
+  old_app_notice: string | null;
   /** False on another laptop model: the app only watches it. */
   known_laptop: boolean;
   refresh_hz: number | null;
@@ -347,6 +369,7 @@ export const getConfig = () => invoke<Config>('get_config');
 export const setTheme = (theme: NonNullable<Config['theme']>) => invoke<void>('set_theme', { theme });
 /** Answers with a warning when the laptop mode changed but the Windows one did not. */
 export const setPowerMode = (mode: PowerMode) => invoke<string | null>('set_power_mode', { mode });
+export const cancelGpuSwitch = (id: number) => invoke<void>('cancel_gpu_switch', { id });
 export const turnGpuOn = () => invoke<void>('turn_gpu_on');
 export const setFanMode = (mode: FanMode) => invoke<void>('set_fan_mode', { mode });
 /** Both fans at full speed for a minute, or back to the chosen mode. */
@@ -360,7 +383,9 @@ export const saveProfile = (name: string) => invoke<void>('save_profile', { name
 export const updateProfile = (name: string) => invoke<void>('update_profile', { name });
 export const renameProfile = (name: string, to: string) => invoke<void>('rename_profile', { name, to });
 export const deleteProfile = (name: string) => invoke<void>('delete_profile', { name });
-export const applyProfile = (name: string) => invoke<void>('apply_profile', { name });
+export const applyProfile = (name: string) => invoke<ProfileResult>('apply_profile', { name });
+export const dismissProfileResult = (id: number) => invoke<void>('dismiss_profile_result', { id });
+export const retryProfile = (id: number) => invoke<ProfileResult>('retry_profile', { id });
 export const setRules = (rules: Rule[]) => invoke<void>('set_rules', { rules });
 export const setProfilePart = (name: string, part: Extra, on: boolean) => invoke<void>('set_profile_part', { name, part, on });
 export const setProfileMouse = (name: string, mouse: string | null) => invoke<void>('set_profile_mouse', { name, mouse });

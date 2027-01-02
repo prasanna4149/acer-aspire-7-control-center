@@ -21,6 +21,15 @@ export interface Sample {
 export const SPANS = [1, 5, 15, 30, 1440, 7 * 1440] as const;
 export const HISTORY_MS = 30 * 60 * 1000;
 
+/** A watched window normally receives an update every two to three seconds. */
+export const MISSED_MS = 5000;
+
+export function sensorState(live: Live, now: number): 'valid' | 'unavailable' | 'stale' {
+  const age = now - live.sampled_at;
+  if (age < 0 || age >= MISSED_MS) return 'stale';
+  return live.fans ? 'valid' : 'unavailable';
+}
+
 /** The temperature stays empty while the NVIDIA GPU sleeps: there is no reading to show. */
 export function toSample(live: Live, time: number): Sample {
   return {

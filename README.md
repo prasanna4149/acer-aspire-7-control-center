@@ -27,6 +27,7 @@ Fan control with a custom fan curve, power modes, RGB keyboard light, battery ch
 This app does the daily work of the Control Center that comes with the laptop, in a small and modern program:
 
 - **Small:** a 2 MB installer, about 6 MB of memory in the tray and about 185 MB with the window open.
+- **In development** [0.4.2](docs/releases/0.4.2.md) adds driver recovery, GPU workload checks and a report for partially applied profiles.
 - **Careful:** safety limits for the fans that cannot be switched off.
 - **Private:** the app sends nothing to the internet, unless you switch on the notice about new versions. Then it asks GitHub once a day for the newest version. No account, no ads.
 
@@ -83,7 +84,7 @@ on such a laptop yourself, the <a href="docs/hardware/README.md">hardware notes<
 <summary><b>Can I remove the old Control Center?</b></summary>
 <br>
 Not tried yet. From version 0.4.1 the setup file brings the DLL and the background service that the app needs, but removing the
-old app and installing after that has not been tested. You can switch the old app itself off in Settings.
+old app and installing after that has not been tested. In Settings, **Old Control Center off** blocks startup and asks the verified CLEVO utility to exit. If a warning appears, check which app is still running.
 </details>
 
 <details>

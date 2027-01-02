@@ -1,5 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
 import * as ipc from '../ipc';
+import { profileIssue } from '../profiles';
 import { gpuIsOn } from '../format';
 import { live } from './live.svelte';
 import type { FanMode, PowerMode, Profile } from '../ipc';
@@ -37,7 +38,19 @@ class Controls {
   }
 
   applyProfile(profile: Profile): Promise<void> {
-    return this.#ask(profile.power_mode, () => this.write(PROFILE, () => ipc.applyProfile(profile.name)));
+    return this.#ask(profile.power_mode, () => this.#profile(() => ipc.applyProfile(profile.name)));
+  }
+
+  retryProfile(id: number): Promise<void> {
+    return this.#profile(() => ipc.retryProfile(id));
+  }
+
+  #profile(send: () => Promise<ipc.ProfileResult>): Promise<void> {
+    return this.write(PROFILE, async () => {
+      const result = await send();
+      if (live.now) live.now = { ...live.now, profile_result: result };
+      this.error = profileIssue(result);
+    });
   }
 
   agree(): void {
@@ -48,7 +61,8 @@ class Controls {
   /** Warns first when the mode closes programs, also before the first reading says what the laptop can do. */
   #ask(mode: PowerMode | null, action: () => Promise<void>): Promise<void> {
     const closesPrograms = mode === 'power-saving' && live.now?.capabilities?.nvidia_off !== false && live.now?.gpu?.state !== 'off';
-    if (!closesPrograms) return action();
+    // Real switches are confirmed by the backend against a fresh process list.
+    if (!live.now?.sample || !closesPrograms) return action();
     this.asking = action;
     return Promise.resolve();
   }
@@ -60,6 +74,10 @@ class Controls {
   readonly gpuIsLeftOn = $derived(
     this.powerMode === 'power-saving' && live.now?.capabilities?.nvidia_off === true && !live.now.gpu_switching && gpuIsOn(live.now.gpu),
   );
+
+  cancelGpuSwitch(id: number): Promise<void> {
+    return this.write('mode', () => ipc.cancelGpuSwitch(id));
+  }
 
   turnGpuOn(): Promise<void> {
     return this.write('mode', () => ipc.turnGpuOn());

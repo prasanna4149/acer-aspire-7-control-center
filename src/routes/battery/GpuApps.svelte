@@ -7,9 +7,9 @@
   import { strings } from '../../lib/strings';
 
   const gpu = $derived(live.now?.gpu);
-  const apps = $derived(gpu?.state === 'awake' ? gpu.apps : []);
+  const apps = $derived(gpu?.state === 'awake' ? gpu.apps ?? [] : []);
   const line = $derived(
-    gpu?.state === 'asleep' ? strings.gpuSleeps : gpu?.state === 'off' ? strings.gpuOffNotice : gpu?.state !== 'awake' ? strings.noData : apps.length ? strings.gpuAppsWhy : strings.gpuAppsNone,
+    gpu?.state === 'asleep' ? strings.gpuSleeps : gpu?.state === 'off' ? strings.gpuOffNotice : gpu?.state !== 'awake' || gpu.apps === null ? strings.noData : apps.length ? strings.gpuAppsWhy : strings.gpuAppsNone,
   );
   /** Shown at once; the next reading of the GPU can take half a minute. */
   let chosen = $state<Record<string, boolean>>({});

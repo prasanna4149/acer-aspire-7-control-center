@@ -1,4 +1,4 @@
-//! Calls the vendor DLL. Only used from the firmware thread in `queue.rs`.
+//! Calls the vendor DLL. Owned by the firmware child or the elevated GPU helper.
 
 use super::{
     Block, Error, Firmware,
@@ -30,8 +30,14 @@ pub struct Real {
     _library: Library,
 }
 
+// Covers the desktop and the separate elevated GPU helper, one DLL call at a time.
+fn ownership() -> Result<crate::os::nvidia_power::SwitchGuard, Error> {
+    crate::os::nvidia_power::SwitchGuard::firmware().map_err(|_| Error::Disconnected)
+}
+
 impl Real {
     pub fn load() -> Result<Self, Error> {
+        let _owner = ownership()?;
         let path = dll_path()?;
         let fail = |e: libloading::Error| Error::Library(e.to_string());
         // SAFETY: full path to the known vendor DLL, and the signatures match docs/hardware/README.md.
@@ -49,6 +55,7 @@ impl Real {
 
 impl Firmware for Real {
     fn read(&self, command: Read) -> Result<Block, Error> {
+        let _owner = ownership()?;
         let mut out = [0; ROOM];
         // SAFETY: the buffer is much larger than the reply.
         let code = unsafe { (self.get_buffer)(command as i32, out.as_mut_ptr()) };
@@ -56,6 +63,7 @@ impl Firmware for Real {
     }
 
     fn query(&self, function: Query) -> Result<Block, Error> {
+        let _owner = ownership()?;
         let mut input: Block = [0; 256];
         input[0] = function as u8;
         let mut out = [0; ROOM];
@@ -65,6 +73,7 @@ impl Firmware for Real {
     }
 
     fn write(&self, command: Write) -> Result<(), Error> {
+        let _owner = ownership()?;
         let (number, data) = command.encode();
         let mut out = [0; ROOM];
         let code = if number == SETTING || number == LIGHT || number == CAMERA {
@@ -87,6 +96,7 @@ impl Firmware for Real {
     }
 
     fn report_keys(&self) -> Result<(), Error> {
+        let _owner = ownership()?;
         let mut out = [0; ROOM / 4];
         // SAFETY: the DLL writes one number; the buffer has room to spare.
         let code = unsafe { (self.get_integer)(REPORT_KEYS, out.as_mut_ptr()) };

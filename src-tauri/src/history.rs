@@ -165,11 +165,7 @@ impl History {
         Self { recent: Mutex::default(), week: Mutex::new(week) }
     }
 
-    pub fn add(&self, sample: Sample) {
-        self.add_at(now(), sample);
-    }
-
-    fn add_at(&self, time: u64, sample: Sample) {
+    pub fn add_at(&self, time: u64, sample: Sample) {
         let sample = Sample { time, ..sample };
         self.week().add(sample.clone());
         let mut all = self.recent();
@@ -277,7 +273,7 @@ fn write(path: &Path, text: &str, all: bool) -> io::Result<()> {
     config::replace(path, text.as_bytes())
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
 
