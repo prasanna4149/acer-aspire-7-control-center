@@ -76,7 +76,7 @@ The zone check on the Lighting page, and a shortcut that shows or hides the read
 ### D. Before and after a release
 | What | What is open |
 |---|---|
-| **P2 winget** | 0.4.0 is released, and `fill.ps1` made a manifest that `winget validate` accepts. Open: the owner's yes for the name `prasanna4149.ControlCenter` and for sending it in. It may be refused: without the vendor DLL the app has no readings on their test computer, and the certificate is our own |
+| **P2 winget** | 0.4.0 was [sent to Microsoft](https://github.com/microsoft/winget-pkgs/pull/525815) on 2 January 2027. Open: the owner signs their Contributor License Agreement, then their tests and review. It may be refused: without the vendor DLL the app has no readings on their test computer, and the certificate is our own |
 | **P1 Signing that Windows accepts** | Ask SignPath first, because the installer copies the vendor DLL |
 | **P3 Other versions of this laptop** | Names and drawings have to follow what the laptop reports. Needs an owner of such a laptop |
 
@@ -157,7 +157,7 @@ The owner can check this once on the Lighting page.
 | No. | What | Why, and what is known | Size |
 |---|---|---|---|
 | P1 | **Signing that Windows accepts** | SignPath Foundation signs free for open-source projects that are public and built automatically. It allows no closed component; our installer copies the vendor DLL from the laptop, so ask them first | M |
-| P2 | **winget** (`winget install ...`) | The files and steps are ready: [releasing.md](../engineering/releasing.md). Not sent in. Without the vendor DLL the app has no readings, and the own certificate may be stopped in winget's tests | S |
+| P2 | **winget** (`winget install ...`) | 0.4.0 was sent in on 2 January 2027 and is not accepted yet: [releasing.md](../engineering/releasing.md). Without the vendor DLL the app has no readings, and the own certificate may be stopped in winget's tests | S |
 | P3 | **Other versions of this laptop** | The A715-79G is also sold with other processors and with the RTX 3050. Names and drawings must follow what the laptop reports | M |
 
 ## 3. Not possible or not wanted
