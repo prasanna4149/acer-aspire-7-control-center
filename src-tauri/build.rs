@@ -7,8 +7,7 @@ fn main() {
     tauri_build::build()
 }
 
-/// Puts the vendor DLL next to the program for runs from this folder. It is not in git; a build without
-/// it works too (see `installer.nsh`).
+/// Puts the vendor DLL next to the program for runs from this folder.
 fn vendor_dll() {
     const DLL: &str = "../vendor/InsydeDCHU.dll";
     println!("cargo:rerun-if-changed={DLL}");

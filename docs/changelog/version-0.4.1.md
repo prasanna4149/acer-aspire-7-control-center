@@ -9,7 +9,7 @@
 ## 2. Installer
 - A build on a computer with the vendor files in `vendor/` now packs `InsydeDCHU.dll` and the two driver packages. On this
   laptop model it installs the drivers when one is missing. The owner has permission to ship the files.
-- The files are not in git, so **the installer built on GitHub does not contain them** and still needs the old Control Center.
+- The files are now in git, so the installer built on GitHub holds them too. The workflow stops if it does not.
   See [releasing](../engineering/releasing.md).
 
 ## 3. Cooling

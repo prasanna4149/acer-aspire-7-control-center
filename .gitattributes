@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# The vendor files are signed: git must not change a byte of them.
+vendor/*.dll binary
+vendor/drivers/** binary

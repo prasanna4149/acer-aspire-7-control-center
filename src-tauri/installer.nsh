@@ -1,6 +1,5 @@
-; What the installer does besides copying the app. The vendor's DLL and drivers are not in git. A build on a computer
-; that has them in `vendor/` packs them into the installer. Without them the build warns, and the installer takes the
-; DLL from the old Control Center on the laptop, a folder that only admins can change.
+; What the installer does besides copying the app. It packs the vendor's DLL and drivers from `vendor/`. Without a DLL
+; of its own it takes the one from the old Control Center on the laptop, a folder that only admins can change.
 
 !define VENDOR_DLL "InsydeDCHU.dll"
 !define VENDOR_DIR "${__FILEDIR__}\..\vendor"
