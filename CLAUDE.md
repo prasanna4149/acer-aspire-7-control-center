@@ -22,7 +22,7 @@ vendor Control Center. Stack: Tauri 2 (Rust) + Svelte 5 (TypeScript). Progress i
 - Ask before the first write of each kind to the hardware, change one thing at a time, and restore it.
 - Never send unknown commands or raw embedded controller writes.
 - Never control the owner's mouse or keyboard with scripts. A script once left the Alt key stuck.
-- The files in `vendor/` are committed and shipped: the owner has permission (2 January 2027). Do not change them.
+- The files in `vendor/` are committed and shipped. Do not change them.
 - `docs/data` holds readings from a personal laptop: check it before sharing.
 - Show only features this laptop has (`docs/product/old-app-checklist.md`).
 
