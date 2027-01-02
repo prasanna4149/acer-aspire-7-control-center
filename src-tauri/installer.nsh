@@ -1,7 +1,9 @@
-; What the installer does besides copying the app. The vendor's DLL may not be published, so it is not in the
-; installer: it is taken from the old Control Center on this laptop, a folder that only admins can change.
+; What the installer does besides copying the app. The vendor's DLL and drivers are not in git. A build on a computer
+; that has them in `vendor/` packs them into the installer. Without them the build warns, and the installer takes the
+; DLL from the old Control Center on the laptop, a folder that only admins can change.
 
 !define VENDOR_DLL "InsydeDCHU.dll"
+!define VENDOR_DIR "${__FILEDIR__}\..\vendor"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
 ; The same two names as in `os/system.rs`. The app itself also sends nothing to another model.
@@ -18,8 +20,35 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  ${If} ${FileExists} "$PROGRAMFILES32\ControlCenter\DCHU\${VENDOR_DLL}"
+  SetOutPath "$INSTDIR"
+  File /nonfatal "${VENDOR_DIR}\${VENDOR_DLL}"
+  ${IfNot} ${FileExists} "$INSTDIR\${VENDOR_DLL}"
+  ${AndIf} ${FileExists} "$PROGRAMFILES32\ControlCenter\DCHU\${VENDOR_DLL}"
     CopyFiles /SILENT "$PROGRAMFILES32\ControlCenter\DCHU\${VENDOR_DLL}" "$INSTDIR\${VENDOR_DLL}"
+  ${EndIf}
+  ; The two drivers under the DLL, the second with the service that reports the Fn keys. Only on this laptop, and only
+  ; when one of them is missing. $R8 and $R9 still hold the model from before the install.
+  ReadRegStr $R6 HKLM "SYSTEM\CurrentControlSet\Services\AcpiBridge" "ImagePath"
+  ReadRegStr $R7 HKLM "SYSTEM\CurrentControlSet\Services\CCDCHUService" "ImagePath"
+  ${If} $R8 == "${LAPTOP}"
+  ${OrIf} $R9 == "${LAPTOP}"
+    ${If} $R6 == ""
+    ${OrIf} $R7 == ""
+      InitPluginsDir
+      SetOutPath "$PLUGINSDIR\drivers"
+      File /nonfatal /r "${VENDOR_DIR}\drivers\*.*"
+      SetOutPath "$INSTDIR"
+      ${If} ${FileExists} "$PLUGINSDIR\drivers\*.*"
+        ; Sysnative: this installer is 32-bit, and pnputil exists only as 64-bit.
+        nsExec::ExecToLog '"$WINDIR\Sysnative\pnputil.exe" /add-driver "$PLUGINSDIR\drivers\*.inf" /subdirs /install'
+        Pop $R6
+        ${If} $R6 == 3010
+          MessageBox MB_OK|MB_ICONINFORMATION "Restart Windows to finish setting up the laptop drivers." /SD IDOK
+        ${ElseIf} $R6 != 0
+          MessageBox MB_OK|MB_ICONEXCLAMATION "The laptop drivers could not be installed (code $R6). Restart Windows and run this installer again." /SD IDOK
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
   ${IfNot} ${FileExists} "$INSTDIR\${VENDOR_DLL}"
     MessageBox MB_OK|MB_ICONEXCLAMATION "${VENDOR_DLL} was not found, so the app cannot reach the laptop yet.$\n$\nInstall the old Control Center from Acer and run this installer again, or copy the file to:$\n$INSTDIR" /SD IDOK

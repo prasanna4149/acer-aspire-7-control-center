@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DEFAULT_CURVE, FIRST, HOT, LAST, allowed, lowest, place } from '../../lib/curve';
+  import { DEFAULT_CURVE, FIRST, HOT, LAST, PRESETS, allowed, lowest, place } from '../../lib/curve';
   import Card from '../../lib/components/Card.svelte';
   import Segment from '../../lib/components/Segment.svelte';
   import * as ipc from '../../lib/ipc';
@@ -11,6 +11,7 @@
 
   const FANS = ['cpu', 'gpu'] as const;
   const names = { cpu: strings.cpuFan, gpu: strings.gpuFan };
+  const READY = (['quiet', 'balanced', 'cool'] as const).map((id) => ({ id, name: strings.presets[id] }));
 
   let fan = $state<'cpu' | 'gpu'>('cpu');
   let stored = $state.raw<Curve | null>(null);
@@ -26,6 +27,8 @@
   let draft = $state.raw<Curve | null>(null);
   const shown = $derived(draft ?? saved);
   const changed = $derived(!!draft && JSON.stringify(draft) !== JSON.stringify(saved));
+
+  const ready = $derived(READY.find(({ id }) => JSON.stringify(PRESETS[id]) === JSON.stringify(shown))?.id ?? null);
 
   let width = $state(600);
   let svg = $state<SVGSVGElement>();
@@ -91,6 +94,7 @@
 <p>{strings.curveWhy}</p>
 
 {#if shown}
+  <div class="ready"><Segment label={strings.readyCurves} options={READY} value={ready} choose={(id) => (draft = PRESETS[id])} /></div>
   <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
     <svg bind:this={svg} {width} {height} role="group" aria-label={strings.curveChart}>
       <defs><linearGradient id="under" x2="0" y2="1"><stop stop-color="var(--{fan})" stop-opacity=".34" /><stop offset="1" stop-color="var(--{fan})" stop-opacity=".02" /></linearGradient>
@@ -150,6 +154,7 @@
 
 <style>
   p { margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .ready { display: flex; margin-top: 12px; }
   .chart { position: relative; flex: 1; min-height: clamp(220px, 36vh, 420px); margin-top: 16px; }
   svg { position: absolute; inset: 0; display: block; overflow: visible; }
   text { font: 11px var(--font-body); fill: var(--muted); font-variant-numeric: tabular-nums; }

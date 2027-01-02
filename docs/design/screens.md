@@ -57,7 +57,7 @@ What is on each screen. How it looks is in [DESIGN.md](DESIGN.md).
 - Fan curve: 40 to 100 °C by 0 to 100%. One fan is edited at a time, the other stays as a dashed
   line, because both often have points in the same place. Two points move by dragging, with the arrow keys (Shift
   for steps of 5) or as numbers, with guide lines to both scales. The red area is not allowed; a point stops at its edge. Rings show both fans now.
-- Nothing is sent until "Apply", which also turns Custom on. "Undo" goes back, "Reset" puts in the laptop's own curve.
+- Nothing is sent until "Apply", which also turns Custom on. "Undo" goes back, "Reset" puts in the laptop's own curve. "Quiet", "Balanced" and "Cool" draw a ready curve; it also waits for "Apply".
 
 ### Rules and profiles
 One list "When ... then profile"; the first that holds wins, and rows move up and down. "+" on a profile adds screen brightness, boost,
