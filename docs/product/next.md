@@ -68,7 +68,6 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 ### C. To build
 | What | What it needs | Size |
 |---|---|---|
-| **N27 More languages** | Not started. A language setting, a second word file (Hindi first), and a check that no word is missing. Some words are in Rust and have to move or be translated there: tray menu, a message box, popups and error texts. Somebody who speaks the language has to read it | M |
 | **Three zones or one** | Other projects call this keyboard a single zone. Let the owner show three colours once and say how many there are | S |
 | **Shortcut for the readings over games** | `overlay::toggle` is ready; the list of shortcut actions does not have it yet | S |
 
@@ -151,7 +150,6 @@ The app should let the owner test this once.
 | N24 | **Right-click menu in the tray:** modes, fans, profiles, exit | **Built in 0.4.0**. To be tried on the laptop | [others] | S |
 | N25 | **Temperature in the tray icon** | **Built in 0.4.0**. To be tried on the laptop | [others] | S |
 | N26 | **Small readings on top of games:** temperature, watts, load | **Built in 0.4.0**, without FPS, because FPS needs rights a normal account here has not. To be tried with a game | [others] | L |
-| N27 | **More languages** | All words are in one file already. Hindi would be a good first one | [code] | M |
 | N28 | **Problem report** | **Built in 0.4.0**. To be tried on the laptop | [idea] | S after F2 |
 | N29 | **Blue light and colour profile** | **Built in 0.4.0**. To be tried on the laptop | [idea] | S |
 | N31 | **BIOS version with a link to Acer** | **Built in 0.4.0**. To be tried on the laptop | [others] | S |
@@ -173,13 +171,14 @@ The app should let the owner test this once.
 | Direct writes to the embedded controller | can damage the laptop |
 | "Quiet Plus" power mode of the old app | this laptop reports that it has none (feature block, byte 17, bit 7) |
 | The old app's fan cleaning command | not known if this laptop has it; N8 does the same with a tested mode |
+| More languages (N27) | dropped by the owner on 2 January 2027: the app stays in English |
 
 ## 4. Order
 | Phase | Content | Numbers |
 |---|---|---|
 | 7 Strong base | done: see part 1 | F1 to F16 |
 | 8 Power, heat, battery, light and automatic | built, to be tried on the laptop | N1 to N4, N6 to N26, N28, N29, N31, P2; N5 is open |
-| Later | | N27, P1, P3 |
+| Later | | P1, P3 |
 
 ## 5. Where this comes from
 - Our own code and measurements on this laptop, 1 January 2027. Only reads; no setting was changed. On 2 January also the writes named in [phase 8](../changelog/phase-8-power-heat.md).
