@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import * as ipc from '../ipc';
 import type { MouseSettings, MouseStage, MouseStatus } from '../ipc';
 import { strings } from '../strings';
@@ -48,7 +49,10 @@ class MouseStore {
     void look();
     if (this.status) void this.read();
     const timer = setInterval(look, 2000);
+    // A profile changed what is in the mouse.
+    const told = listen('mouse:changed', () => this.status && this.read()).catch(() => () => undefined);
     return () => {
+      void told.then((stop) => stop());
       clearInterval(timer);
       this.#endPreview();
     };

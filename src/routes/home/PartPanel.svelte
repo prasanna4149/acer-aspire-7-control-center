@@ -2,7 +2,7 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Rows from '../../lib/components/Rows.svelte';
   import { PART_INFO } from '../../lib/components/pages';
-  import { batteryHealth, batteryState, chipName, gb, ghz, gpuRest, wh } from '../../lib/format';
+  import { batteryHealth, batteryState, batteryTime, chipName, gb, ghz, gpuRest, wh } from '../../lib/format';
   import type { System } from '../../lib/ipc';
   import { light } from '../../lib/stores/light.svelte';
   import { live } from '../../lib/stores/live.svelte';
@@ -32,6 +32,7 @@
           rows: [
             [strings.load, now?.cpu && `${now.cpu.load_pct}%`],
             [strings.clock, now?.cpu && ghz(now.cpu.clock_mhz)],
+            [strings.cpuPower, now?.cpu?.power_w != null && strings.watts(now.cpu.power_w)],
             [strings.cores, system && String(system.cpu.cores.reduce((a, b) => a + b, 0))],
             [strings.threads, system && String(system.cpu.threads)],
             [strings.cpuFan, fans && strings.rpm(fans.cpu.fan_rpm)],
@@ -43,7 +44,7 @@
           rows: [
             [strings.load, asleep ? asleep : gpu && `${gpu.load_pct}%`],
             [strings.clock, asleep ? asleep : gpu && ghz(gpu.clock_mhz)],
-            [strings.gpuPower, asleep ? asleep : gpu && `${gpu.power_w.toFixed(1)} W`],
+            [strings.gpuPower, asleep ? asleep : gpu && strings.watts(gpu.power_w)],
             [strings.gpuMemory, asleep ? asleep : gpu && `${gb(gpu.memory_used_mb)} / ${gb(gpu.memory_total_mb)} GB`],
             [strings.gpuFan, fans && strings.rpm(fans.gpu.fan_rpm)],
           ],
@@ -74,6 +75,7 @@
         return {
           title: strings.batteryLevel, value: battery ? `${battery.level_pct}%` : strings.noData, note: battery ? batteryState(battery) : '',
           rows: [
+            ...(batteryTime(now) ? [[strings.timeLeft, batteryTime(now).replace('about ', '').replace(' left', '')] as const] : []),
             [strings.stored, energy(battery?.stored_mwh)],
             [strings.current, energy(battery?.full_mwh)],
             [strings.whenNew, energy(battery?.design_mwh)],
@@ -87,7 +89,7 @@
         return {
           title: strings.keyboardBacklight, value: strings.threeZones, note: light.summary,
           rows: [
-            [strings.breathing, light.now.breathing !== null && (light.now.breathing ? strings.on : strings.off)],
+            [strings.effect, light.now.effect ? strings.effects[light.now.effect].name : light.now.breathing !== null && (light.now.breathing ? strings.breathe.name : strings.still.name)],
             [strings.sleepTimer, light.now.sleep_s !== null && strings.sleepName(light.now.sleep_s)],
           ],
         };

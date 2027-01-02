@@ -21,19 +21,25 @@ The keyboard cannot report any of this, so the app shows only what it has sent.
 A full light setup, in the old app's order: brightness, breathing, three colours, light on, sleep timer.
 After breathing is switched off, send the colours again. After setting the timer, send the brightness again.
 
-**Built-in effects:** send one 32-bit value to command `103`. Old mode number → value [code]:
+**Built-in effects:** send one 32-bit value to command `103`. Each was shown for 8 s on 2 January 2027 and watched by the owner:
+only Random and breathing do something, although every call returns 103. Old mode number → value:
 
-| Mode | Value | Name in A7 Control Studio, not tried here |
+| Mode | Value | Name in A7 Control Studio, and what it does here |
 |---|---|---|
-| 0 | `0x70000000` | Random |
-| 3 | `0x33000000` | Cycle (it sends `0x33010000`) |
-| 4 | `0xB0000000` | Wave |
-| 5 | `0x80000000` | Dance |
-| 6 | `0x90000000` | Tempo. N-Glow7 calls it a colour cycle |
-| 7 | `0xA0000000` | Flash |
+| 0 | `0x70000000` | Random: **works** |
+| 3 | `0x33000000` | Cycle (it sends `0x33010000`, not tried): nothing |
+| 4 | `0xB0000000` | Wave: nothing |
+| 5 | `0x80000000` | Dance: nothing |
+| 6 | `0x90000000` | Tempo: nothing |
+| 7 | `0xA0000000` | Flash: nothing |
 | breathing | `0x1002A000` | Breathing (tested, works; the app uses function 63 instead) |
 
-Only breathing has been seen on this keyboard. Try the others one at a time and write down what they do.
+## Moving colours from the app
+Measured on 2 January 2027: one colour takes 6.3 ms (11 ms at most). 15 changes a second in three zones looked smooth, used 23% of one
+processor thread, and sensor reads still took 43 to 51 ms. So `effects.rs` sends only zones that changed, 4 to 10 times a second, and
+stands still on battery and when nobody uses the laptop.
+
+The light cannot be read: `ReadAppSettings`, page 2, offset `0x50` stays 1 with the light on and off.
 
 ## Keyboard page in the old app, and the write test
 

@@ -1,26 +1,40 @@
 //! Windows itself: readings, and the settings in `power` and `display`. Admin rights are asked only through `elevate`.
 
+pub mod ask;
 pub mod autostart;
 pub mod battery;
+pub mod boost;
+pub mod brightness;
 pub mod camera;
 pub mod cpu;
 pub mod devices;
 pub mod display;
 pub mod drives;
 pub mod elevate;
+pub mod gpu_choice;
 pub mod gpu_task;
+pub mod hotkeys;
+pub mod https;
+pub mod idle;
 pub mod key_events;
+pub mod links;
 pub mod log;
 pub mod memory;
 pub mod nvidia_power;
 pub mod old_app;
+pub mod overlay_window;
 pub mod pointer;
 pub mod power;
 pub mod process;
+pub mod programs;
 pub mod radios;
+pub mod reach;
 pub mod restart;
 pub mod resume;
+pub mod screen;
+pub mod sound;
 pub mod system;
+pub mod taskbar;
 pub mod touchpad;
 
 use std::{fs::File, os::windows::io::AsRawHandle};

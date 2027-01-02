@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import type { Live } from '../ipc';
-import { HISTORY_MS, addSample, calm, extremes, runs, toSample, withKept, type Sample } from './history';
+import { HISTORY_MS, addSample, calm, extremes, gapFor, runs, scaleOf, toSample, withKept, type Sample } from './history';
 
 const sample = (time: number, cpuTemp: number | null): Sample => ({
-  time, cpuTemp, gpuTemp: null, cpuLoad: null, gpuLoad: null,
+  time, cpuTemp, gpuTemp: null, cpuLoad: null, gpuLoad: null, cpuWatts: null, gpuWatts: null, cpuFan: null, gpuFan: null,
 });
 
 test('keeps only the last thirty minutes', () => {
@@ -33,6 +33,24 @@ test('the highest and average value leave out missing readings', () => {
   expect(extremes([sample(1, 50)], 'gpuTemp')).toBeNull();
 });
 
+test('the highest of a long span is the highest reading, not the highest average', () => {
+  expect(extremes([{ ...sample(1, 50), cpuTempMax: 93 }, sample(2, 60)], 'cpuTemp')).toEqual({ max: 93, average: 55 });
+});
+
+test('a day has a point every 3 minutes and a week every 15', () => {
+  const minutes = (...at: number[]) => at.map((n) => sample(n * 60_000, 50));
+  expect(runs(minutes(0, 3, 9), 'cpuTemp', gapFor(1440))).toHaveLength(1);
+  expect(runs(minutes(0, 3, 12), 'cpuTemp', gapFor(1440))).toHaveLength(2);
+  expect(runs(minutes(0, 15, 45, 90), 'cpuTemp', gapFor(7 * 1440))).toHaveLength(2);
+});
+
+test('the scale of power and fan speed starts at 0 and has room for the highest value', () => {
+  expect(scaleOf('power', [])).toEqual({ low: 0, high: 20, marks: [0, 10, 20] });
+  expect(scaleOf('power', [33, 7])).toEqual({ low: 0, high: 40, marks: [0, 20, 40] });
+  expect(scaleOf('fan', [2300, 5600])).toEqual({ low: 0, high: 6000, marks: [0, 2000, 4000, 6000] });
+  expect(scaleOf('temp', [44, 61])).toEqual({ low: 40, high: 70, marks: [40, 50, 60, 70] });
+});
+
 test('a calm line keeps the newest value and averages the rest', () => {
   const run = [0, 400, 1000, 1400, 1600].map((time, i) => ({ time, value: 50 + i * 2 }));
   expect(calm(run, 1000)).toEqual([{ time: 200, value: 51 }, { time: 1200, value: 55 }, { time: 1600, value: 58 }]);
@@ -46,5 +64,5 @@ test('time without readings splits the line', () => {
 test('a sleeping GPU has no temperature', () => {
   const fan = { temp_c: 46, fan_rpm: 2000, duty_pct: 28 };
   const live = { fans: { cpu: fan, gpu: fan }, gpu: { state: 'asleep' }, cpu: null } as Live;
-  expect(toSample(live, 0)).toMatchObject({ cpuTemp: 46, gpuTemp: null, gpuLoad: null });
+  expect(toSample(live, 0)).toMatchObject({ cpuTemp: 46, gpuTemp: null, gpuLoad: null, gpuWatts: null, gpuFan: 2000 });
 });

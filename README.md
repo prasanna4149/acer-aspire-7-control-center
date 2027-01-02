@@ -28,7 +28,7 @@ This app does the daily work of the Control Center that comes with the laptop, i
 
 - **Small:** a 2 MB installer, about 6 MB of memory in the tray and about 185 MB with the window open.
 - **Careful:** safety limits for the fans that cannot be switched off.
-- **Private:** the app sends nothing to the internet. No account, no ads.
+- **Private:** the app sends nothing to the internet, unless you switch on the notice about new versions. Then it asks GitHub once a day for the newest version. No account, no ads.
 
 ## Features
 | | |
@@ -37,7 +37,7 @@ This app does the daily work of the Control Center that comes with the laptop, i
 | **Power modes** | Quiet, Power saving (turns the NVIDIA GPU off), Entertainment and Performance, also with Fn+3 |
 | **Keyboard light** | Colours in three zones, brightness, breathing and a sleep timer |
 | **Battery** | Charge limit, such as stop at 80%, and battery health |
-| **Live readings** | CPU and GPU temperature, load, clock and fan speed, with charts up to 30 minutes |
+| **Live readings** | CPU and GPU temperature, load, clock, watts and fan speed, with charts from a minute to 7 days |
 | **Profiles** | Save your settings and switch by hand, or automatically on charger, on battery or at low battery |
 | **Screen** | 60 or 144 Hz, or follow the charger |
 | **Keys** | Fn keys with small popups, Fn lock, Windows key lock, swap Windows and Fn |
@@ -49,7 +49,7 @@ The readings in these pictures are sample data.
 
 | Fan curve | Keyboard light |
 |---|---|
-| <img src="docs/images/fan-curve.webp" alt="Custom fan curve editor for the CPU and GPU fan of the Acer Aspire 7"> | <img src="docs/images/keyboard-light.webp" alt="RGB keyboard backlight colours, brightness, breathing effect and sleep timer"> |
+| <img src="docs/images/fan-curve.webp" alt="Custom fan curve editor for the CPU and GPU fan of the Acer Aspire 7"> | <img src="docs/images/keyboard-light.webp" alt="RGB keyboard backlight colours, brightness and light effects"> |
 | **Power modes and profiles** | **Battery charge limit** |
 | <img src="docs/images/power-modes.webp" alt="Quiet, Power saving, Entertainment and Performance modes with automatic profiles"> | <img src="docs/images/battery-charge-limit.webp" alt="Battery charge limit from 70 to 80 percent and battery health"> |
 | **Mouse settings** | **System information** |
@@ -74,7 +74,7 @@ The release page explains updating, removing, checking the download, and what to
 <details>
 <summary><b>Does it work on other Acer Aspire 7 or Clevo laptops?</b></summary>
 <br>
-It was tested on the A715-79G only. Other models can use different firmware commands, so there the app only watches: readings, but no changes. If you work
+It was tested on the A715-79G only. Other models can use different firmware commands, so the app makes no firmware changes there. Windows and external mouse settings can still be changed. If you work
 on such a laptop yourself, the <a href="docs/hardware/README.md">hardware notes</a> may help you.
 </details>
 

@@ -25,7 +25,7 @@ Details in [the devices doc](../devices/external-mouse-and-keyboard.md).
 ## Leave out
 - CPU overclocking (Intel XTU). The i5-210H is not an unlocked chip, so there is little to tune.
 - GPU overclocking: the old app itself logs "NotSupportGPUOC" here.
-- Online updater, install and cleanup tools, benchmarks, sound boost, colour profiles,
+- Online updater (only a notice, if switched on), install and cleanup tools, benchmarks, sound boost, colour profiles,
   light bar, logo light, per-key RGB, third fan. None are needed for this laptop.
 
 ## Running next to the old app

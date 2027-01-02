@@ -1,17 +1,18 @@
 import { SvelteSet } from 'svelte/reactivity';
 import * as ipc from '../ipc';
+import { gpuIsOn } from '../format';
 import { live } from './live.svelte';
 import type { FanMode, PowerMode, Profile } from '../ipc';
 
 /** Things that can change at the same time. Within one, a second click is ignored until the first is done. */
 export type Group =
   | 'mode' | 'fans' | 'light' | 'screen' | 'charging' | 'keys' | 'touchpad' | 'camera' | 'airplane'
-  | 'profiles' | 'mouse-profiles' | 'input' | 'autostart' | 'old-app' | 'backup' | ipc.Option;
+  | 'profiles' | 'mouse-profiles' | 'input' | 'autostart' | 'old-app' | 'backup' | 'boost' | 'gpu-app' | 'shortcuts' | 'link' | 'overlay' | ipc.Option;
 
 /** All a profile can set. */
-const PROFILE: Group[] = ['mode', 'fans', 'light', 'screen'];
+const PROFILE: Group[] = ['mode', 'fans', 'light', 'screen', 'boost', 'charging'];
 /** All an imported backup can set. */
-export const BACKUP: Group[] = [...PROFILE, 'charging', 'keys', 'profiles', 'mouse-profiles', 'backup'];
+export const BACKUP: Group[] = [...PROFILE, 'keys', 'profiles', 'mouse-profiles', 'overlay', 'shortcuts', 'backup'];
 
 /** What was sent since the app started. The laptop reports none of it, so nothing is guessed. */
 class Controls {
@@ -57,7 +58,7 @@ class Controls {
 
   /** As after a restart, which always brings the GPU back. */
   readonly gpuIsLeftOn = $derived(
-    this.powerMode === 'power-saving' && live.now?.capabilities?.nvidia_off === true && !live.now.gpu_switching && live.now.gpu?.state !== 'off',
+    this.powerMode === 'power-saving' && live.now?.capabilities?.nvidia_off === true && !live.now.gpu_switching && gpuIsOn(live.now.gpu),
   );
 
   turnGpuOn(): Promise<void> {
@@ -69,6 +70,11 @@ class Controls {
       await ipc.setFanMode(mode);
       this.fanMode = mode;
     });
+  }
+
+  /** For a minute. Off also ends it when the laptop was too hot. */
+  setFullSpeed(on: boolean): Promise<void> {
+    return this.write('fans', () => ipc.setFullSpeed(on));
   }
 
   setRefreshRate(hz: number): Promise<void> {

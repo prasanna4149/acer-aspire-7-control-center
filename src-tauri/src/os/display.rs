@@ -97,6 +97,16 @@ fn mode(screen: &HSTRING, index: ENUM_DISPLAY_SETTINGS_MODE) -> Option<DEVMODEW>
     unsafe { EnumDisplaySettingsW(screen, index, &mut mode).as_bool().then_some(mode) }
 }
 
+/// Whether another screen is in use next to the laptop's own, or instead of it. `None` while all are off.
+pub fn has_external() -> Option<bool> {
+    external(screens())
+}
+
+fn external(screens: Vec<(Technology, HSTRING)>) -> Option<bool> {
+    let count = screens.len();
+    (count > 0).then(|| count > usize::from(own(screens).is_some()))
+}
+
 pub fn refresh_hz() -> Option<u32> {
     mode(&own(screens())?, ENUM_CURRENT_SETTINGS).map(|m| m.dmDisplayFrequency)
 }
@@ -174,6 +184,18 @@ mod tests {
         // The lid is closed.
         assert_eq!(list(&[HDMI]), None);
         assert_eq!(list(&[HDMI, OTHER]), None);
+        assert_eq!(list(&[]), None);
+    }
+
+    #[test]
+    fn another_screen_counts_also_with_the_lid_closed() {
+        let list = |kinds: &[Technology]| {
+            external(kinds.iter().map(|kind| (*kind, HSTRING::new())).collect())
+        };
+        assert_eq!(list(&[INTERNAL]), Some(false));
+        assert_eq!(list(&[OTHER]), Some(false));
+        assert_eq!(list(&[HDMI, INTERNAL]), Some(true));
+        assert_eq!(list(&[HDMI]), Some(true));
         assert_eq!(list(&[]), None);
     }
 

@@ -10,3 +10,6 @@ vendor/drivers/
 
 # Raw readings from a personal laptop
 docs/data/
+
+# Filled-in winget manifests
+packaging/winget/out/

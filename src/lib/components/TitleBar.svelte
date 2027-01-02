@@ -10,6 +10,7 @@
   import Logo from '../art/Logo.svelte';
   import { batteryState } from '../format';
   import { live } from '../stores/live.svelte';
+  import { settings } from '../stores/settings.svelte';
   import { theme } from '../stores/theme.svelte';
   import { view } from '../stores/view.svelte';
   import { strings } from '../strings';
@@ -22,6 +23,7 @@
   <div class="brand" data-tauri-drag-region><Logo />{strings.appName}</div>
   <button class="find" onclick={onfind}><Search size={15} strokeWidth={1.75} />{strings.find}<kbd>Ctrl K</kbd></button>
   <div class="right" data-tauri-drag-region>
+    {#if settings.newVersion}<button class="tag new" title={strings.openRelease} onclick={() => settings.open('release')}><i></i>{strings.newVersionShort(settings.newVersion)}</button>{/if}
     {#if live.now?.old_app_running}<span class="tag" role="status" title={strings.oldAppWhy}><i></i>{strings.oldApp}</span>{/if}
     {#if live.now?.sample}<span class="tag" title={strings.sampleWhy}><i></i>{strings.sample}</span>{/if}
     {#if battery && view.page !== 'home'}
@@ -51,6 +53,9 @@
   .right { display: flex; align-items: center; justify-content: flex-end; gap: 12px; height: 100%; font-size: 13px; white-space: nowrap; }
   .tag { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sub); }
   .tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+  .new { min-height: 32px; padding: 0 8px; border-radius: var(--small); }
+  .new:hover { background: var(--panel); color: var(--text); }
+  .new i { background: var(--accent); }
   .battery { padding: 4px 8px; border-radius: var(--small); }
   .battery :global(svg) { color: var(--sub); }
   .battery b { font: 600 16px/1 var(--font-num); }

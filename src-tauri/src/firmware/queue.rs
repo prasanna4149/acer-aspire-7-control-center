@@ -3,7 +3,7 @@
 
 use super::{
     Block, Error, Firmware,
-    commands::{Query, Read, Write},
+    commands::{Query, Read, Write, Zone},
 };
 use crate::os::log;
 use std::{
@@ -23,6 +23,8 @@ enum Request {
     Read(Read),
     Query(Query),
     Write(Write),
+    /// A colour of a moving light: many a second, so the log keeps quiet about them.
+    Paint(Zone, [u8; 3]),
     ReportKeys,
 }
 
@@ -35,7 +37,7 @@ impl Request {
     /// What the log says about it. Nothing for a read: there is one every second.
     fn change(&self) -> Option<String> {
         match self {
-            Self::Read(_) | Self::Query(_) => None,
+            Self::Read(_) | Self::Query(_) | Self::Paint(..) => None,
             Self::Write(command) => Some(format!("{command:?}")),
             Self::ReportKeys => Some("ReportKeys".into()),
         }
@@ -92,6 +94,9 @@ impl Queue {
                     (Ok(f), Request::Read(command)) => f.read(command),
                     (Ok(f), Request::Query(function)) => f.query(function),
                     (Ok(f), Request::Write(command)) => f.write(command).map(|()| [0; 256]),
+                    (Ok(f), Request::Paint(zone, rgb)) => {
+                        f.write(Write::Colour(zone, rgb)).map(|()| [0; 256])
+                    }
                     (Ok(f), Request::ReportKeys) => f.report_keys().map(|()| [0; 256]),
                     (Err(e), _) => Err(e.clone()),
                 };
@@ -118,6 +123,10 @@ impl Queue {
 
     pub fn write(&self, command: Write) -> Result<(), Error> {
         self.ask(Request::Write(command)).map(drop)
+    }
+
+    pub fn paint(&self, zone: Zone, rgb: [u8; 3]) -> Result<(), Error> {
+        self.ask(Request::Paint(zone, rgb)).map(drop)
     }
 
     /// Tried a few times, because right after a start the firmware may not be ready.

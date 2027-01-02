@@ -70,12 +70,12 @@
 
   interface Callout { name: string; value: string; note: string; go: Part; at: readonly [number, number, number]; right: boolean; y: number; colour: string }
   const callouts: Callout[] = $derived.by(() => {
-    const { colour, brightness } = light.now;
+    const { brightness } = light.now;
     const health = batteryHealth(battery);
     const sticks = system?.memory.sticks ?? [];
     const load = (n: number | undefined) => (n === undefined ? '' : strings.loadOf(n));
     return [
-      { name: strings.parts.lighting, value: brightness === 0 ? strings.off : colour ? strings.colourNames[colour] : strings.lightNotSet, note: brightness ? strings.levelOf(brightness) : '', go: 'lighting', at: [19, 86, cam.top + 2], right: false, y: 0.3, colour: '#e8ecf8' },
+      { name: strings.parts.lighting, value: brightness === 0 ? strings.off : light.name ?? strings.lightNotSet, note: brightness ? strings.levelOf(brightness) : '', go: 'lighting', at: [19, 86, cam.top + 2], right: false, y: 0.3, colour: '#e8ecf8' },
       { name: strings.parts.gpu, value: chipName(system?.graphics.find(isNvidia)?.name ?? '').replace(' Laptop', '') || strings.noData, note: rest ?? load(gpu?.load_pct), go: 'gpu', at: [247, 92, -2], right: true, y: 0.46, colour: '#69c5ff' },
       { name: strings.parts.cpu, value: system ? chipName(system.cpu.name) : strings.noData, note: load(live.now?.cpu?.load_pct), go: 'cpu', at: [105, 92, -2], right: false, y: 0.56, colour: '#ff8544' },
       { name: strings.parts.battery, value: health === null ? strings.noData : `${health}%`, note: health === null ? '' : strings.health, go: 'battery', at: [91, 186, -2], right: false, y: 0.8, colour: '#55dca7' },

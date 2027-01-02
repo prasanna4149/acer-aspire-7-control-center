@@ -8,6 +8,7 @@
   import Notice from '../../lib/components/Notice.svelte';
   import Segment from '../../lib/components/Segment.svelte';
   import Toggle from '../../lib/components/Toggle.svelte';
+  import OverlayCard from './OverlayCard.svelte';
   import * as ipc from '../../lib/ipc';
   import { MODES } from '../../lib/modes';
   import { BACKUP, type Group } from '../../lib/stores/controls.svelte';
@@ -15,6 +16,8 @@
   import { settings } from '../../lib/stores/settings.svelte';
   import { theme } from '../../lib/stores/theme.svelte';
   import { strings } from '../../lib/strings';
+  import Shortcuts from './Shortcuts.svelte';
+  import HelpCard from './HelpCard.svelte';
 
   const THEMES = (['dark', 'light', 'windows'] as const).map((id) => ({ id, name: strings.themes[id] }));
   const config = $derived(settings.config);
@@ -67,6 +70,7 @@
     <Card title={strings.startup}>
       <Toggle label={strings.startWithWindows} on={now?.autostart} set={(on) => write('autostart', () => ipc.setAutostart(on))} />
       <Toggle label={strings.keepInTray} hint={strings.keepInTrayWhy} on={config?.keep_in_tray} set={(on) => void settings.set('keep_in_tray', on)} />
+      <Toggle label={strings.trayTemp} hint={strings.trayTempWhy} on={config?.tray_temp} set={(on) => void settings.set('tray_temp', on)} />
       <Toggle label={strings.restoreAfterSleep} hint={strings.restoreAfterSleepWhy} on={config?.restore_after_sleep} set={(on) => void settings.set('restore_after_sleep', on)} />
       <Toggle label={strings.oldAppOff} hint={strings.oldAppOffWhy} on={live.watchOnly && !now?.old_app_blocked ? null : now?.old_app_blocked} set={(off) => write('old-app', () => ipc.setOldApp(off))} />
     </Card>
@@ -76,10 +80,10 @@
         <input bind:this={picker} type="file" accept=".json,application/json" hidden onchange={picked} />
         <button class="btn" onclick={exported}><Download size={16} />{strings.exportButton}</button>
         <button class="btn" onclick={() => picker?.click()}><Upload size={16} />{strings.importButton}</button>
-        <button class="btn" onclick={() => write('backup', () => ipc.openLogs())}>{strings.logsFolder}</button>
       </div>
       <p role="status">{message}</p>
     </Card>
+    <HelpCard />
   </div>
   <div>
     <Card title={strings.keys}>
@@ -92,9 +96,12 @@
       <Toggle label={strings.notifyMode} on={config?.notify_mode} set={(on) => void settings.set('notify_mode', on)} />
       <Toggle label={strings.notifyLocks} on={config?.notify_locks} set={(on) => void settings.set('notify_locks', on)} />
       <Toggle label={strings.warnHeat} on={config?.warn_heat} set={(on) => void settings.set('warn_heat', on)} />
+      <Toggle label={strings.fullWhenHot} hint={strings.fullWhenHotWhy} on={live.watchOnly ? null : config?.full_when_hot} set={(on) => void settings.set('full_when_hot', on)} />
     </Card>
   </div>
 </div>
+<OverlayCard />
+<Shortcuts />
 {#await getVersion() then version}<p class="version">{strings.version(version)}</p>{/await}
 <Dialog open={file !== null} title={strings.importTitle} yes={strings.importButton} onyes={() => load(file ?? '')} onclose={() => (file = null)}><p>{strings.importConfirm}</p></Dialog>
 

@@ -9,21 +9,31 @@
   import PageHead from '../../lib/components/PageHead.svelte';
   import Segment from '../../lib/components/Segment.svelte';
   import Stat from '../../lib/components/Stat.svelte';
-  import { batteryHealth, batteryState, wh } from '../../lib/format';
+  import { batteryHealth, batteryState, batteryTime, wh } from '../../lib/format';
+  import * as ipc from '../../lib/ipc';
   import { controls } from '../../lib/stores/controls.svelte';
   import { live } from '../../lib/stores/live.svelte';
+  import { settings } from '../../lib/stores/settings.svelte';
   import { strings } from '../../lib/strings';
+  import GpuApps from './GpuApps.svelte';
+  import HealthChart from './HealthChart.svelte';
 
   const pose = new Pose([0.3, 0.8]);
   const battery = $derived(live.now?.battery ?? null);
   const limit = $derived(live.now?.charge_limit ?? null);
+
+  const time = $derived(batteryTime(live.now));
+  const once = $derived(settings.config?.charge_once ?? null);
+  let days = $state.raw<ipc.BatteryDay[]>([]);
+  void ipc.getBatteryDays().then((kept) => (days = kept), () => undefined);
+  const chargeOnce = (on: boolean) => void settings.write('charging', () => ipc.setChargeOnce(on));
 
   const KINDS = ['full', 'recommended', 'custom'] as const;
   /** Open until Full or Recommended is chosen, also when the values are still the recommended ones. */
   let choosing = $state(false);
   const recommended = $derived(!!limit?.on && limit.start_pct === 70 && limit.stop_pct === 80);
   const chosen = $derived(
-    limit === null ? null : choosing ? 'custom' : !limit.on ? 'full' : recommended ? 'recommended' : 'custom',
+    limit === null || once ? null : choosing ? 'custom' : !limit.on ? 'full' : recommended ? 'recommended' : 'custom',
   );
   function choose(kind: (typeof KINDS)[number]) {
     choosing = kind === 'custom';
@@ -41,7 +51,7 @@
   <section style:--tone={tone}>
     <div class="level">
       <strong><span class="sr">{strings.batteryLevel}</span>{battery.level_pct}<small>%</small></strong>
-      <p>{#if battery.plugged_in}<Plug size={18} strokeWidth={1.75} />{/if}{batteryState(battery)}</p>
+      <p>{#if battery.plugged_in}<Plug size={18} strokeWidth={1.75} />{/if}{batteryState(battery)}{#if time}<span class="time">{time}</span>{/if}</p>
     </div>
     <div class="model"><Turntable label={strings.batteryModel} {pose} draw={(ctx) => drawPart(ctx, 'battery', pose.shot, battery.level_pct)} /></div>
     <div class="facts">
@@ -67,6 +77,8 @@
             <button aria-pressed={chosen === kind} onclick={() => choose(kind)}><b>{strings.limits[kind].name}</b><small>{strings.limits[kind].text}</small></button>
           {/each}
         </div>
+        {#if once}<div class="once"><p>{strings.chargeOnceOn(once.start, once.stop)}</p><button class="btn" onclick={() => chargeOnce(false)}>{strings.chargeOnceStop}</button></div>
+        {:else if limit.on}<div class="once"><p>{strings.chargeOnceWhy}</p><button class="btn" onclick={() => chargeOnce(true)}>{strings.chargeOnce}</button></div>{/if}
         {#if chosen === 'custom'}
           <div class="custom">
             <span>{strings.startBelow}</span>
@@ -87,7 +99,9 @@
           <Meter value={100} tone="var(--muted)" height={8} />
         </div>
       </div>
+      {#if days.length > 1}<HealthChart {days} />{:else}<p class="none">{strings.healthStarts}</p>{/if}
     </Card>
+    <div class="apps"><GpuApps /></div>
   </div>
 {:else if live.now}<p>{strings.noData}</p>{/if}
 
@@ -96,7 +110,7 @@
   section::before { content: ''; position: absolute; inset: -40px 0; z-index: -1; background: radial-gradient(ellipse 36% 46% at 54% 52%, color-mix(in srgb, var(--tone) 24%, transparent), transparent); }
   strong { display: block; font: 600 clamp(120px, 26vh, 260px)/0.82 var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; transform: skewX(-8deg); transform-origin: 0 100%; color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 25%, var(--text)) 12%, var(--tone) 92%); background-clip: text; padding: 0 0.06em 0.04em 0; }
   strong small { margin-left: 0.06em; font-size: 0.36em; letter-spacing: 0; }
-  .level p { display: flex; align-items: center; gap: 8px; margin: 14px 0 0 4px; font-size: 16px; color: var(--sub); }
+  .level p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0 4px; font-size: 16px; color: var(--sub); }
   .level p :global(svg) { color: var(--tone); }
   .model { position: relative; height: 100%; min-width: 0; }
   .facts { display: grid; gap: clamp(10px, 2.4vh, 24px); min-width: 116px; }
@@ -119,6 +133,10 @@
   .health { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 28px; margin-top: 8px; }
   .health p { display: flex; justify-content: space-between; margin: 10px 0 6px; font-size: 12px; color: var(--sub); }
   .health p b { font: 600 16px/1.2 var(--font-num); color: var(--text); }
-  .none { margin-top: 12px; color: var(--muted); }
+  .none { margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .time { color: var(--text); }
+  .once { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; font-size: 13px; color: var(--sub); }
+  .once button { flex: none; }
+  .apps { grid-column: 1 / -1; display: grid; }
   @media (max-width: 1160px) { .cards { grid-template-columns: 1fr; } }
 </style>

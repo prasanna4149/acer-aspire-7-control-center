@@ -1,9 +1,10 @@
 //! NVIDIA readings. Asking the driver keeps the GPU awake, so its power state is checked first,
 //! and an idle GPU is left alone for a while so that it can fall asleep.
 
-use crate::os::{devices, nvidia_power};
+use crate::os::{devices, gpu_choice, nvidia_power, process};
 use nvml_wrapper::{
-    Nvml,
+    Device, Nvml,
+    bitmasks::device::ThrottleReasons,
     enum_wrappers::device::{Clock, TemperatureSensor},
     error::NvmlError,
 };
@@ -32,8 +33,43 @@ impl Gpu {
         nvidia_power::is_off() || !devices::nvidia_is_awake()
     }
 
+    /// As the last look found it.
+    pub fn rests(&self) -> bool {
+        matches!(self, Self::Asleep | Self::Off)
+    }
+
     pub fn load_pct(&self) -> Option<u32> {
         if let Self::Awake(now) = self { Some(now.load_pct) } else { None }
+    }
+
+    pub fn power_w(&self) -> Option<f32> {
+        if let Self::Awake(now) = self { Some(now.power_w) } else { None }
+    }
+}
+
+/// Why the GPU runs slower than it could.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Slow {
+    Heat,
+    Power,
+}
+
+/// With little to do a low clock is no problem.
+const BUSY_PCT: u32 = 50;
+
+/// Heat first, because the user can do something about it. Other reasons say nothing useful.
+fn why_slow(load_pct: u32, reasons: ThrottleReasons) -> Option<Slow> {
+    const HEAT: ThrottleReasons =
+        ThrottleReasons::SW_THERMAL_SLOWDOWN.union(ThrottleReasons::HW_THERMAL_SLOWDOWN);
+    const POWER: ThrottleReasons =
+        ThrottleReasons::SW_POWER_CAP.union(ThrottleReasons::HW_POWER_BRAKE_SLOWDOWN);
+    if load_pct < BUSY_PCT {
+        None
+    } else if reasons.intersects(HEAT) {
+        Some(Slow::Heat)
+    } else {
+        reasons.intersects(POWER).then_some(Slow::Power)
     }
 }
 
@@ -45,6 +81,38 @@ pub struct Readings {
     power_w: f32,
     memory_used_mb: u64,
     memory_total_mb: u64,
+    slow: Option<Slow>,
+    /// What runs on the GPU, and so keeps it awake.
+    apps: Vec<App>,
+}
+
+/// A program on the GPU, once for all its processes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct App {
+    name: String,
+    /// Empty when Windows does not tell it, or has no choice for this program.
+    path: Option<String>,
+    /// Windows gives it the Intel chip from its next start on.
+    intel: bool,
+}
+
+fn apps(device: &Device) -> Vec<App> {
+    let graphics = device.running_graphics_processes().unwrap_or_default();
+    let compute = device.running_compute_processes().unwrap_or_default();
+    let mut apps: Vec<App> = Vec::new();
+    for id in graphics.iter().chain(&compute).map(|p| p.pid) {
+        let path = process::path_of(id);
+        let file = path.as_deref().and_then(|p| p.rsplit('\\').next()).map(str::to_owned);
+        // A program that has just ended has no name any more.
+        let Some(name) = file.or_else(|| process::name_of(id)) else { continue };
+        let path = path.filter(|p| gpu_choice::can_choose(p));
+        if !apps.iter().any(|app| app.name == name && app.path == path) {
+            let intel = path.as_deref().is_some_and(gpu_choice::is_intel);
+            apps.push(App { name, path, intel });
+        }
+    }
+    apps.sort_by_key(|app| app.name.to_lowercase());
+    apps
 }
 
 pub struct Monitor {
@@ -59,7 +127,8 @@ impl Monitor {
         Self { nvml: None, last: Gpu::Unknown, next_read: Instant::now(), idle_reads: 0 }
     }
 
-    pub fn poll(&mut self) -> Gpu {
+    /// `with_apps`: also which programs run on the GPU.
+    pub fn poll(&mut self, with_apps: bool) -> Gpu {
         if nvidia_power::is_off() {
             self.release();
             self.last = Gpu::Off;
@@ -70,7 +139,7 @@ impl Monitor {
             self.next_read = Instant::now();
             self.last = Gpu::Asleep;
         } else if Instant::now() >= self.next_read {
-            self.last = self.read().map_or(Gpu::Unknown, Gpu::Awake);
+            self.last = self.read(with_apps).map_or(Gpu::Unknown, Gpu::Awake);
             self.next_read = Instant::now() + self.pause();
         }
         self.last.clone()
@@ -94,7 +163,7 @@ impl Monitor {
         REST
     }
 
-    fn read(&mut self) -> Result<Readings, NvmlError> {
+    fn read(&mut self, with_apps: bool) -> Result<Readings, NvmlError> {
         let nvml = match self.nvml.take() {
             Some(nvml) => nvml,
             None => Nvml::init()?,
@@ -102,13 +171,32 @@ impl Monitor {
         let nvml = self.nvml.insert(nvml);
         let device = nvml.device_by_index(0)?;
         let memory = device.memory_info()?;
+        let load_pct = device.utilization_rates()?.gpu;
         Ok(Readings {
             temp_c: device.temperature(TemperatureSensor::Gpu)?,
-            load_pct: device.utilization_rates()?.gpu,
+            load_pct,
             clock_mhz: device.clock_info(Clock::Graphics)?,
             power_w: device.power_usage()? as f32 / 1000.0,
             memory_used_mb: memory.used >> 20,
             memory_total_mb: memory.total >> 20,
+            // Not every driver answers this. The other readings still count.
+            apps: if with_apps { apps(&device) } else { Vec::new() },
+            slow: device.current_throttle_reasons().ok().and_then(|why| why_slow(load_pct, why)),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_why_the_gpu_is_slow_only_under_load() {
+        let (heat, power) = (ThrottleReasons::SW_THERMAL_SLOWDOWN, ThrottleReasons::SW_POWER_CAP);
+        assert_eq!(why_slow(99, heat | power), Some(Slow::Heat));
+        assert_eq!(why_slow(99, power), Some(Slow::Power));
+        assert_eq!(why_slow(99, ThrottleReasons::empty()), None);
+        assert_eq!(why_slow(99, ThrottleReasons::GPU_IDLE), None);
+        assert_eq!(why_slow(10, heat), None);
     }
 }

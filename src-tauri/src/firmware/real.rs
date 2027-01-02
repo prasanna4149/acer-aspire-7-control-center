@@ -126,4 +126,106 @@ mod tests {
     fn real_laptop_reports_keys() {
         assert_eq!(Real::load().unwrap().report_keys(), Ok(()));
     }
+
+    /// Puts the owner's light back, also after a failure.
+    struct Back(Real);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let light = crate::config::Store::open(false).get().light;
+            println!("restoring the saved light");
+            for write in crate::ipc::restore_writes(&light) {
+                println!("{write:?}: {:?}", self.0.write(write));
+            }
+        }
+    }
+
+    fn processor_time() -> std::time::Duration {
+        use windows::Win32::{Foundation::FILETIME, System::Threading};
+        let mut times = [FILETIME::default(); 4];
+        let [a, b, kernel, user] = &mut times;
+        // SAFETY: four places for four times of this process.
+        unsafe {
+            Threading::GetProcessTimes(Threading::GetCurrentProcess(), a, b, kernel, user).unwrap();
+        }
+        let of = |t: &FILETIME| (u64::from(t.dwHighDateTime) << 32) + u64::from(t.dwLowDateTime);
+        std::time::Duration::from_nanos((of(kernel) + of(user)) * 100)
+    }
+
+    /// 0 is said to mean that the light is off.
+    fn saved_light(real: &Real) -> (i32, u8) {
+        type ReadSettings = unsafe extern "system" fn(i32, i32, i32, *mut u8) -> i32;
+        let mut out = [0xee; ROOM];
+        // SAFETY: the signature is in docs/hardware/README.md, and the buffer has room to spare.
+        let code = unsafe {
+            let read = real._library.get::<ReadSettings>(b"ReadAppSettings\0").unwrap();
+            read(2, 0x50, 1, out.as_mut_ptr())
+        };
+        (code, out[0])
+    }
+
+    #[test]
+    #[ignore = "needs the laptop"]
+    fn real_saved_light() {
+        println!("{:?}", saved_light(&Real::load().unwrap()));
+    }
+
+    /// Shows each built-in effect for some seconds. Somebody has to watch the keyboard.
+    #[test]
+    #[ignore = "changes the keyboard light and needs somebody to watch it"]
+    fn real_light_effects() {
+        use super::super::commands::BuiltIn::{Cycle, Dance, Flash, Random, Tempo, Wave};
+        use std::{thread::sleep, time::Duration};
+        let back = Back(Real::load().unwrap());
+        for effect in [Wave, Cycle, Dance, Tempo, Flash, Random] {
+            back.0.write(Write::Backlight(false)).unwrap();
+            sleep(Duration::from_secs(1));
+            back.0.write(Write::Backlight(true)).unwrap();
+            println!("{effect:?}: {:?}", back.0.write(Write::BuiltIn(effect)));
+            sleep(Duration::from_secs(8));
+        }
+    }
+
+    /// How long colours take, and if the sensors still answer meanwhile.
+    #[test]
+    #[ignore = "changes the keyboard light"]
+    fn real_light_speed() {
+        use super::super::commands::{Brightness, Zone};
+        use std::{
+            thread::sleep,
+            time::{Duration, Instant},
+        };
+        let back = Back(Real::load().unwrap());
+        let real = &back.0;
+        println!("light on: {:?}", saved_light(real));
+        let processor = processor_time;
+        let (start, before) = (Instant::now(), processor());
+        let (mut slowest, mut total, mut count) = (Duration::ZERO, Duration::ZERO, 0u32);
+        let mut sensors = Vec::new();
+        while start.elapsed() < Duration::from_secs(10) {
+            let round = Instant::now();
+            let turn = (start.elapsed().as_millis() / 15 % 256) as u8;
+            for (zone, shift) in [(Zone::Left, 0u8), (Zone::Middle, 85), (Zone::Right, 170)] {
+                let at = turn.wrapping_add(shift);
+                let one = Instant::now();
+                real.write(Write::Colour(zone, [at, 255 - at, 120])).unwrap();
+                let took = one.elapsed();
+                (slowest, total, count) = (slowest.max(took), total + took, count + 1);
+            }
+            if count.is_multiple_of(90) {
+                let one = Instant::now();
+                real.read(Read::Sensors).unwrap();
+                sensors.push(one.elapsed());
+            }
+            sleep(Duration::from_millis(66).saturating_sub(round.elapsed()));
+        }
+        println!("{count} colours, {:?} each, slowest {slowest:?}", total / count);
+        println!("processor time {:?} in {:?}", processor() - before, start.elapsed());
+        println!("sensor reads {sensors:?}");
+        for level in [Brightness::Off, Brightness::Two] {
+            real.write(Write::Brightness(level)).unwrap();
+            real.write(Write::Backlight(level != Brightness::Off)).unwrap();
+            sleep(Duration::from_secs(1));
+            println!("{level:?}: {:?}", saved_light(real));
+        }
+    }
 }

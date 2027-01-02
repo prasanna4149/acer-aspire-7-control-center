@@ -10,7 +10,7 @@ body:
     attributes:
       label: Version of Control Center
       description: At the bottom of the Settings page
-      placeholder: 0.3.0
+      placeholder: 0.4.0
     validations:
       required: true
   - type: input
@@ -48,4 +48,4 @@ body:
     id: more
     attributes:
       label: Logs or pictures
-      description: Settings > Open logs folder
+      description: Settings > Problem report, then Copy

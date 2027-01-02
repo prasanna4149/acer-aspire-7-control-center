@@ -11,6 +11,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
     thread,
@@ -92,14 +93,26 @@ impl Link {
     /// Keeps the mouse as it was before this app changed anything. Does nothing when that is there already.
     pub fn back_up(&self) -> Result<(), String> {
         self.lock().with(|inner, wire| {
-            if inner.backup().is_ok() {
-                return Ok(());
+            let path = inner.file("mouse-backup.bin");
+            if path.try_exists().map_err(|e| format!("not saved: {e}"))? {
+                return inner.backup().map(drop).map_err(|_| {
+                    "the existing mouse backup cannot be read; it was left untouched".into()
+                });
             }
             let first = read_kept(wire)?;
             if first != read_kept(wire)? {
                 return Err("the mouse was read twice with different answers".into());
             }
-            write_file(&inner.file("mouse-backup.bin"), &first)?;
+            fs::create_dir_all(&inner.folder).map_err(|e| format!("not saved: {e}"))?;
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+                .map_err(|e| format!("not saved: {e}"))?;
+            file.write_all(&first)
+                .and_then(|()| file.sync_all())
+                .map_err(|e| format!("not saved: {e}"))?;
+            drop(file);
             inner.backup().map(drop)
         })
     }
@@ -107,7 +120,7 @@ impl Link {
     /// `shown` is what the app read before. What the mouse's own keys changed since then stays.
     pub fn save(&self, settings: &Settings, shown: &Settings) -> Result<Status, String> {
         self.lock().with(|inner, wire| {
-            if inner.undo().is_some_and(|u| !u.finished) {
+            if inner.undo()?.is_some_and(|u| !u.finished) {
                 return Err("the last change was cut off, so undo it first".into());
             }
             let old = read_all(wire)?;
@@ -142,7 +155,7 @@ impl Link {
     /// Puts back the values from before the last change. Doing it twice brings the change back.
     pub fn undo(&self) -> Result<Status, String> {
         self.lock().with(|inner, wire| {
-            let undo = inner.undo().ok_or("there is nothing to undo")?;
+            let undo = inner.undo()?.ok_or("there is nothing to undo")?;
             inner.put_back(wire, undo.blocks)
         })
     }
@@ -234,8 +247,17 @@ impl Inner {
         memory.ok_or_else(|| "there is no backup of the mouse yet".into())
     }
 
-    fn undo(&self) -> Option<Undo> {
-        serde_json::from_slice(&fs::read(self.file("mouse-undo.json")).ok()?).ok()
+    fn undo(&self) -> Result<Option<Undo>, String> {
+        let bytes = match fs::read(self.file("mouse-undo.json")) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => {
+                return Err("the mouse undo file cannot be read; it was left untouched".into());
+            }
+        };
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| "the mouse undo file cannot be read; it was left untouched".into())
     }
 
     fn keep_undo(&self, undo: &Undo) -> Result<(), String> {
@@ -247,9 +269,9 @@ impl Inner {
         Status {
             settings: memory::decode(memory),
             undo: match self.undo() {
-                None => UndoState::None,
-                Some(undo) if undo.finished => UndoState::Ready,
-                Some(_) => UndoState::Unfinished,
+                Ok(None) => UndoState::None,
+                Ok(Some(undo)) if undo.finished => UndoState::Ready,
+                Ok(Some(_)) | Err(_) => UndoState::Unfinished,
             },
             backup: self.backup().is_ok(),
             other_program: (self.busy)(),
@@ -258,7 +280,17 @@ impl Inner {
 
     fn put_back(&self, wire: &mut dyn Wire, blocks: Vec<(u16, Block)>) -> Result<Status, String> {
         check_mouse(wire)?;
-        let plan = blocks.into_iter().map(|(at, want)| Ok((at, read_block(wire, at)?, want)));
+        let plan = blocks.into_iter().map(|(at, want)| {
+            if usize::from(at) + 8 > SIZE || at < 8 || at % 8 != 0 {
+                return Err("this part of the mouse is never written".into());
+            }
+            let now = read_block(wire, at)?;
+            let wanted = std::array::from_fn(|i| {
+                let mask = memory::change_mask(usize::from(at) + i);
+                (now[i] & !mask) | (want[i] & mask)
+            });
+            Ok((at, now, wanted))
+        });
         let plan = plan.collect::<Result<Vec<_>, String>>()?;
         self.store(wire, &plan)?;
         Ok(self.status(&read_all(wire)?))
@@ -268,12 +300,18 @@ impl Inner {
     fn store(&self, wire: &mut dyn Wire, plan: &[(u16, Block, Block)]) -> Result<(), String> {
         self.free()?;
         self.backup()?;
-        if plan.iter().any(|(at, ..)| *at < 8 || at % 8 != 0) {
+        if plan.iter().any(|(at, now, want)| {
+            *at < 8
+                || at % 8 != 0
+                || usize::from(*at) + 8 > SIZE
+                || (0..8)
+                    .any(|i| (now[i] ^ want[i]) & !memory::change_mask(usize::from(*at) + i) != 0)
+        }) {
             return Err("this part of the mouse is never written".into());
         }
         let plan: Vec<_> = plan.iter().filter(|(_, now, want)| now != want).collect();
         // After a cut-off change the file has the good values, so it stays until they are back.
-        let mending = self.undo().is_some_and(|u| !u.finished);
+        let mending = self.undo()?.is_some_and(|u| !u.finished);
         let mut undo =
             Undo { finished: false, blocks: plan.iter().map(|(at, now, _)| (*at, *now)).collect() };
         if plan.is_empty() {
@@ -428,9 +466,7 @@ mod tests {
 
     impl Desk {
         fn new(name: &str) -> Self {
-            let folder =
-                std::env::temp_dir().join(format!("cc-mouse-{name}-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&folder);
+            let folder = crate::test_folder(&format!("mouse-{name}"));
             let mock = Mock::default();
             let copy = mock.clone();
             let open = Box::new(move || Ok(Box::new(copy.open()) as Box<dyn Wire>));
@@ -480,6 +516,30 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_backup_is_never_replaced() {
+        let desk = Desk::new("bad-backup");
+        let path = desk.folder.join("mouse-backup.bin");
+        fs::write(&path, b"older backup").unwrap();
+        assert!(desk.link.back_up().is_err());
+        assert_eq!(fs::read(path).unwrap(), b"older backup");
+        assert_eq!(desk.memory(), SAMPLE);
+    }
+
+    #[test]
+    fn an_unreadable_undo_is_never_replaced() {
+        let desk = Desk::new("bad-undo");
+        desk.link.back_up().unwrap();
+        let before = desk.link.read().unwrap().settings;
+        let path = desk.folder.join("mouse-undo.json");
+        fs::write(&path, b"older undo").unwrap();
+        let wanted = with_macro(before.clone());
+        assert!(desk.link.save(&wanted, &before).is_err());
+        assert!(desk.link.undo().is_err());
+        assert_eq!(fs::read(path).unwrap(), b"older undo");
+        assert_eq!(desk.memory(), SAMPLE);
+    }
+
+    #[test]
     fn what_the_mouse_changed_itself_stays() {
         let desk = Desk::new("keys");
         desk.link.back_up().unwrap();
@@ -491,6 +551,40 @@ mod tests {
         assert_eq!((saved.stage, saved.polling_hz), (1, 250));
         let chosen = desk.link.save(&Settings { stage: 4, ..saved.clone() }, &saved).unwrap();
         assert_eq!(chosen.settings.stage, 4);
+    }
+
+    #[test]
+    fn undo_keeps_unknown_bits_and_refuses_an_invalid_block() {
+        let desk = Desk::new("undo-bits");
+        desk.link.back_up().unwrap();
+        let before = desk.link.read().unwrap().settings;
+        let hz = if before.polling_hz == 250 { 500 } else { 250 };
+        desk.link.save(&Settings { polling_hz: hz, ..before.clone() }, &before).unwrap();
+        let unknown = {
+            let mut inside = desk.mock.inside.lock().unwrap();
+            inside.memory[0x18] ^= 0x80;
+            inside.memory[0x18] & 0x80
+        };
+        desk.link.undo().unwrap();
+        assert_eq!(desk.memory()[0x18] & 0x80, unknown);
+        desk.link
+            .lock()
+            .keep_undo(&Undo { finished: true, blocks: vec![(SIZE as u16, [0; 8])] })
+            .unwrap();
+        assert!(desk.link.undo().is_err());
+    }
+
+    #[test]
+    fn store_refuses_changes_to_unknown_bits() {
+        let desk = Desk::new("store-bits");
+        desk.link.back_up().unwrap();
+        let bytes = desk.memory();
+        let now: Block = bytes[0x18..0x20].try_into().unwrap();
+        let mut wanted = now;
+        wanted[0] ^= 0x80;
+        let result = desk.link.lock().with(|inner, wire| inner.store(wire, &[(0x18, now, wanted)]));
+        assert!(result.is_err());
+        assert_eq!(desk.memory(), bytes);
     }
 
     #[test]

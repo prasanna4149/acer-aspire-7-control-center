@@ -11,7 +11,7 @@ use std::{
 };
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree},
+        Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, HANDLE, HLOCAL, LocalFree},
         Security::{
             Authorization::ConvertSidToStringSidW, GetTokenInformation, TOKEN_QUERY, TOKEN_USER,
             TokenUser,
@@ -22,7 +22,7 @@ use windows::{
                 CoTaskMemFree, CoUninitialize,
             },
             TaskScheduler::{
-                IRegisteredTask, ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE,
+                IExecAction, IRegisteredTask, ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE,
                 TASK_LOGON_INTERACTIVE_TOKEN, TASK_STATE_READY, TASK_STATE_RUNNING, TaskScheduler,
             },
             Threading::{GetCurrentProcess, OpenProcessToken},
@@ -30,7 +30,7 @@ use windows::{
         },
         UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
     },
-    core::{BSTR, PWSTR},
+    core::{BSTR, Interface, PWSTR},
 };
 
 pub const ARGUMENT: &str = "--tasks";
@@ -46,12 +46,25 @@ fn name(on: bool) -> BSTR {
 /// Makes or removes both. Needs admin rights. Answers with the exit code.
 pub fn helper(make: bool) -> i32 {
     let result = with_folder(move |folder| {
-        for on in [false, true] {
-            // First away, so that nothing of an older or a foreign one stays.
+        let mut present = [false; 2];
+        for (index, on) in [false, true].into_iter().enumerate() {
+            // Never replace or remove another task that happens to have the same name.
             // SAFETY: plain COM calls with values that outlive them.
-            let _ = unsafe { folder.DeleteTask(&name(on), 0) };
+            match unsafe { folder.GetTask(&name(on)) } {
+                Ok(_) => {
+                    find(folder, on)?;
+                    present[index] = true;
+                }
+                Err(error) if error.code() == ERROR_FILE_NOT_FOUND.to_hresult() => {}
+                Err(error) => return Err(text(error)),
+            }
+        }
+        for (index, on) in [false, true].into_iter().enumerate() {
             if make {
                 create(folder, on)?;
+            } else if present[index] {
+                // SAFETY: both task names were checked above.
+                unsafe { folder.DeleteTask(&name(on), 0) }.map_err(text)?;
             }
         }
         Ok(())
@@ -122,16 +135,25 @@ fn create(folder: &ITaskFolder, on: bool) -> Result<(), String> {
 
 /// Windows does not start tasks on battery unless told so.
 fn definition(exe: &str, user: &str, on: bool) -> String {
-    let (action, way) = (action(exe, on), if on { "on" } else { "off" });
+    let action = action(exe, on);
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<RegistrationInfo><Description>Switches the NVIDIA GPU {way} for Control Center, without asking for permission each time.</Description></RegistrationInfo>
+<RegistrationInfo><Description>{}</Description></RegistrationInfo>
 <Principals><Principal id="A"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowStartOnDemand>true</AllowStartOnDemand><ExecutionTimeLimit>PT2M</ExecutionTimeLimit><Priority>5</Priority></Settings>
 <Actions Context="A"><Exec>{}{}</Exec></Actions>
 </Task>"#,
-        action[0], action[1]
+        description(on),
+        action[0],
+        action[1]
+    )
+}
+
+fn description(on: bool) -> String {
+    let way = if on { "on" } else { "off" };
+    format!(
+        "Switches the NVIDIA GPU {way} for Control Center, without asking for permission each time."
     )
 }
 
@@ -144,9 +166,20 @@ fn action(exe: &str, on: bool) -> [String; 2] {
     ]
 }
 
-fn does(xml: &str, exe: &str, on: bool) -> bool {
-    let xml = xml.to_lowercase();
-    action(exe, on).iter().all(|part| xml.contains(&part.to_lowercase()))
+fn does(
+    count: i32,
+    path: &str,
+    args: &str,
+    directory: &str,
+    detail: &str,
+    exe: &str,
+    on: bool,
+) -> bool {
+    count == 1
+        && path.eq_ignore_ascii_case(exe)
+        && args == format!("{} {}", nvidia_power::ARGUMENT, if on { "on" } else { "off" })
+        && directory.is_empty()
+        && detail == description(on)
 }
 
 /// Only a task that starts this very program, and switches the right way.
@@ -155,8 +188,30 @@ fn find(folder: &ITaskFolder, on: bool) -> Result<IRegisteredTask, String> {
     // SAFETY: plain COM calls with values that outlive them.
     unsafe {
         let task = folder.GetTask(&name(on)).map_err(text)?;
-        let found = task.Xml().map_err(text)?.to_string();
-        if does(&found, &exe.display().to_string(), on) {
+        let definition = task.Definition().map_err(text)?;
+        let info = definition.RegistrationInfo().map_err(text)?;
+        let mut detail = BSTR::new();
+        info.Description(&mut detail).map_err(text)?;
+        let actions = definition.Actions().map_err(text)?;
+        let mut count = 0;
+        actions.Count(&mut count).map_err(text)?;
+        if count != 1 {
+            return Err("made for something else".into());
+        }
+        let exec: IExecAction = actions.get_Item(1).and_then(|a| a.cast()).map_err(text)?;
+        let (mut path, mut args, mut directory) = (BSTR::new(), BSTR::new(), BSTR::new());
+        exec.Path(&mut path).map_err(text)?;
+        exec.Arguments(&mut args).map_err(text)?;
+        exec.WorkingDirectory(&mut directory).map_err(text)?;
+        if does(
+            count,
+            &path.to_string(),
+            &args.to_string(),
+            &directory.to_string(),
+            &detail.to_string(),
+            &exe.display().to_string(),
+            on,
+        ) {
             Ok(task)
         } else {
             Err("made for something else".into())
@@ -246,10 +301,23 @@ mod tests {
         assert!(xml.contains("<Arguments>--nvidia off</Arguments>"));
         assert!(xml.contains("<DisallowStartIfOnBatteries>false<"));
         assert_eq!(xml.matches("<Exec>").count(), 1);
-        let apart = xml.replace("</Command>", "</Command>\r\n      ");
-        assert!(does(&apart, r"c:\program files\a & b\APP.exe", false));
-        assert!(!does(&xml, r"C:\Program Files\A & B\app.exe", true));
-        assert!(!does(&xml, r"C:\Other\app.exe", false));
+        let exe = r"C:\Program Files\A & B\app.exe";
+        let detail = description(false);
+        assert!(does(
+            1,
+            r"c:\program files\a & b\APP.exe",
+            "--nvidia off",
+            "",
+            &detail,
+            exe,
+            false
+        ));
+        assert!(!does(2, exe, "--nvidia off", "", &detail, exe, false));
+        assert!(!does(1, exe, "--nvidia off extra", "", &detail, exe, false));
+        assert!(!does(1, exe, "--nvidia off", "C:\\", &detail, exe, false));
+        assert!(!does(1, exe, "--nvidia off", "", "foreign task", exe, false));
+        assert!(!does(1, exe, "--nvidia on", "", &detail, exe, false));
+        assert!(!does(1, r"C:\Other\app.exe", "--nvidia off", "", &detail, exe, false));
     }
 
     #[test]

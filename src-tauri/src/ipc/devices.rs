@@ -12,13 +12,60 @@ use crate::{
         pointer::{self, Input},
         process,
     },
+    profiles::forget_gone_mice,
 };
 use serde::Serialize;
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 use tauri::State;
 
+/// The way to the mouse for profiles and rules. All go through the one `Link`.
+pub struct Port {
+    link: Arc<Link>,
+    plugged_in: Box<dyn Fn() -> bool + Send + Sync>,
+    /// The Devices page shows what was in the mouse before.
+    changed: Box<dyn Fn() + Send + Sync>,
+}
+
+impl Port {
+    /// Quick: only looks at the list of devices.
+    pub fn is_plugged(&self) -> bool {
+        (self.plugged_in)()
+    }
+
+    /// `None` without the mouse, or when it does not answer.
+    pub fn read(&self) -> Option<Settings> {
+        if !(self.plugged_in)() {
+            return None;
+        }
+        self.link.read().ok().map(|status| status.settings)
+    }
+
+    /// Does nothing without the mouse, or when it has these settings already.
+    pub fn put(&self, settings: &Settings) -> Result<(), String> {
+        if !(self.plugged_in)() {
+            return Ok(());
+        }
+        settings.check()?;
+        // Does nothing when there is a backup already.
+        self.link.back_up()?;
+        let now = self.link.read()?.settings;
+        if now == *settings {
+            return Ok(());
+        }
+        let saved = self.link.save(settings, &now).map(drop);
+        (self.changed)();
+        saved
+    }
+}
+
 pub struct Desk {
-    mouse: Link,
+    mouse: Arc<Link>,
     /// Only in a sample run, where nothing in Windows or on USB changes.
     sample: Option<Mutex<Sample>>,
 }
@@ -26,6 +73,17 @@ pub struct Desk {
 struct Sample {
     input: Input,
     mock: Mock,
+}
+
+fn sample_folder() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir()
+        .join(format!("control-center-sample-mouse-{}-{nonce}-{sequence}", std::process::id()))
 }
 
 #[derive(Serialize)]
@@ -43,11 +101,10 @@ impl Desk {
             let open = || Usb::open().map(|usb| Box::new(usb) as Box<dyn Wire>);
             let folder = folder.join("ControlCenter");
             let mouse = Link::new(Box::new(open), folder, process::mouse_app_is_running);
-            return Self { mouse, sample: None };
+            return Self { mouse: Arc::new(mouse), sample: None };
         }
         // Each sample run starts with the recorded mouse, so files of an earlier one do not fit.
-        let folder = std::env::temp_dir().join("control-center-sample-mouse");
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = sample_folder();
         let mock = Mock::default();
         let copy = mock.clone();
         let mouse = Link::new(Box::new(move || Ok(Box::new(copy.open()))), folder, || false);
@@ -60,7 +117,27 @@ impl Desk {
             repeat_delay: 1,
             repeat_rate: 31,
         };
-        Self { mouse, sample: Some(Mutex::new(Sample { input, mock })) }
+        Self { mouse: Arc::new(mouse), sample: Some(Mutex::new(Sample { input, mock })) }
+    }
+
+    pub fn port(&self, changed: impl Fn() + Send + Sync + 'static) -> Port {
+        let mock = self.sample(|s| s.mock.clone());
+        let plugged_in = move || match &mock {
+            Some(mock) => mock.plugged_in(),
+            None => real::plugged_in().0,
+        };
+        let (link, plugged_in) = (self.mouse.clone(), Box::new(plugged_in));
+        Port { link, plugged_in, changed: Box::new(changed) }
+    }
+
+    #[cfg(test)]
+    pub fn plug_in(&self) {
+        self.sample(|s| s.mock.pull_after(None));
+    }
+
+    #[cfg(test)]
+    pub fn pull_cable(&self) {
+        self.sample(|s| s.mock.pull_after(Some(0)));
     }
 
     /// Ends a light preview that the page did not end itself.
@@ -131,7 +208,10 @@ pub fn set_mouse_profiles(
     profiles: Vec<MouseProfile>,
 ) -> Result<(), String> {
     mouse::check_profiles(&profiles)?;
-    control.config.update(|c| c.mouse_profiles = profiles)
+    control.config.update(|c| {
+        c.mouse_profiles = profiles;
+        forget_gone_mice(c);
+    })
 }
 
 #[tauri::command(async)]
@@ -153,4 +233,12 @@ pub fn set_input(desk: State<'_, Desk>, input: Input) -> Result<Input, String> {
 #[tauri::command]
 pub fn sample_cable(desk: State<'_, Desk>, pulled_after: Option<usize>) {
     desk.sample(|s| s.mock.pull_after(pulled_after));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sample_mouse_folders_are_distinct() {
+        assert_ne!(super::sample_folder(), super::sample_folder());
+    }
 }

@@ -9,7 +9,10 @@ use crate::{
     },
     ipc::{self, Control},
     os::{battery, gpu_task, log, nvidia_power, process},
+    overlay,
     panes::{self, Popup},
+    quick,
+    shortcuts::{self, Action, Keys},
 };
 use std::{
     sync::{
@@ -64,6 +67,8 @@ pub enum Event {
     Woke,
     Charger,
     Key(u16),
+    /// One of the user's own.
+    Shortcut(Keys),
 }
 
 pub struct Events(pub Sender<Event>);
@@ -159,7 +164,6 @@ impl Actions {
             Event::Start => {
                 self.report_keys();
                 self.reapply(Why::Start);
-                self.tell_about_gpu();
             }
             Event::Woke => {
                 thread::sleep(WAKE_PAUSE);
@@ -167,6 +171,64 @@ impl Actions {
                 self.reapply(Why::Woke);
             }
             Event::Charger => self.reapply(Why::Charger),
+            Event::Shortcut(keys) => self.shortcut(keys),
+        }
+    }
+
+    /// What a Fn key can do too goes the same way as from that key.
+    fn shortcut(&mut self, keys: Keys) {
+        let control = self.app.state::<Control>();
+        let config = control.config.get();
+        let Some(action) = shortcuts::find(&config.shortcuts, keys) else { return };
+        if *action == Action::Window {
+            return panes::open_main(&self.app);
+        }
+        // The app's own panel: nothing is sent to the laptop.
+        if *action == Action::Overlay {
+            if let Err(text) = overlay::toggle(&self.app) {
+                panes::popup(&self.app, Popup::Failed { text });
+            }
+            return;
+        }
+        if let Some(text) = quick::refusal(&control) {
+            return panes::popup(&self.app, Popup::Failed { text });
+        }
+        match action {
+            Action::Mode { mode } => self.choose_mode(&config, *mode),
+            Action::NextMode => self.key(key::NEXT_MODE),
+            Action::Fan { mode } => self.key(match mode {
+                FanMode::Automatic => key::FAN_AUTOMATIC,
+                FanMode::Maximum => key::FAN_MAXIMUM,
+                FanMode::Custom => key::FAN_CUSTOM,
+            }),
+            Action::LightUp => self.key(key::LIGHT_UP),
+            Action::LightDown => self.key(key::LIGHT_DOWN),
+            Action::LightSwitch => self.key(key::LIGHT_TOGGLE[0]),
+            Action::FullSpeed => quick::full_speed(&self.app),
+            Action::Window | Action::Overlay => {}
+            Action::Profile { .. } | Action::Open { .. } | Action::Type { .. } => {
+                quick::slow(&self.app, action, keys.key);
+            }
+        }
+    }
+
+    /// Sent like the one Fn+3 stops at, and never with a question from Windows.
+    fn choose_mode(&mut self, config: &Config, mode: PowerMode) {
+        let control = self.app.state::<Control>();
+        let gpu_off = !control.sample && nvidia_power::is_off();
+        let free = control.sample || gpu_task::is_ready();
+        let popup = match needs_permission(mode, gpu_off, free) {
+            false => {
+                self.mode = Some((mode, Instant::now() + MODE_PAUSE));
+                config.notify_mode.then_some(Popup::Mode { mode })
+            }
+            true if gpu_off => Some(Popup::OpenApp),
+            true => Some(Popup::Failed {
+                text: "Power saving needs permission from Windows. Choose it in the app".into(),
+            }),
+        };
+        if let Some(popup) = popup {
+            panes::popup(&self.app, popup);
         }
     }
 
@@ -181,27 +243,28 @@ impl Actions {
         }
     }
 
-    /// A restart always brings the NVIDIA GPU back. Switching it off closes programs, so that is left
-    /// to the user.
-    fn tell_about_gpu(&self) {
-        let control = self.app.state::<Control>();
-        let saving = control.sent().0 == Some(PowerMode::PowerSaving);
-        if saving && !control.sample && !nvidia_power::is_off() {
-            panes::popup(&self.app, Popup::GpuOn);
-        }
-    }
-
     fn reapply(&self, why: Why) {
-        let control = self.app.state::<Control>();
-        // While the old app runs it would change everything back.
-        if !control.sample && process::old_app_is_running() {
-            return;
-        }
-        log::line(format!("settings put back: {why:?}"));
-        if let Err(error) = log::failed("putting settings back", control.reapply(why)) {
-            panes::popup(&self.app, Popup::Failed { text: error });
-        }
-        control.mark_changed();
+        let app = self.app.clone();
+        thread::spawn(move || {
+            let control = app.state::<Control>();
+            // While the old app runs it would change everything back.
+            if !control.sample && process::old_app_is_running() {
+                return;
+            }
+            log::line(format!("settings put back: {why:?}"));
+            if let Err(error) = log::failed("putting settings back", control.reapply(why)) {
+                panes::popup(&app, Popup::Failed { text: error });
+            }
+            control.mark_changed();
+            // A restart brings NVIDIA back. Switching it off can close programs, so only say so.
+            if why == Why::Start
+                && control.sent().0 == Some(PowerMode::PowerSaving)
+                && !control.sample
+                && !nvidia_power::is_off()
+            {
+                panes::popup(&app, Popup::GpuOn);
+            }
+        });
     }
 
     fn key(&mut self, code: u16) {
@@ -351,6 +414,11 @@ fn after(current: Option<PowerMode>, gpu_off: bool, free: bool) -> Option<PowerM
     })
 }
 
+/// True when the mode switches the NVIDIA GPU and Windows would ask first.
+fn needs_permission(mode: PowerMode, gpu_off: bool, free: bool) -> bool {
+    !free && gpu_off != (mode == PowerMode::PowerSaving)
+}
+
 fn is_light_key(code: u16) -> bool {
     use key::*;
     [LIGHT_UP, LIGHT_DOWN, LIGHT_LOWER, LIGHT_HIGHER, LIGHT_SWITCH, LIGHT_CYCLE].contains(&code)
@@ -390,6 +458,16 @@ mod tests {
         assert_eq!(round(true), [Quiet, PowerSaving, Entertainment, Performance, Quiet]);
         assert_eq!(after(Some(PowerSaving), true, false), None);
         assert_eq!(after(Some(PowerSaving), true, true), Some(Entertainment));
+    }
+
+    #[test]
+    fn a_shortcut_for_a_mode_never_needs_admin_rights() {
+        use PowerMode::*;
+        assert!(!needs_permission(Quiet, false, false) && !needs_permission(Quiet, true, true));
+        assert!(
+            needs_permission(Quiet, true, false) && needs_permission(PowerSaving, false, false)
+        );
+        assert!(!needs_permission(PowerSaving, true, false));
     }
 
     #[test]
