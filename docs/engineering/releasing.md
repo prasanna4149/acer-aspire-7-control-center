@@ -24,7 +24,7 @@ A release has the installer, `ControlCenter.cer` and `SHA256SUMS.txt`. Steps to 
 [releases/install.md](../releases/install.md), which is added to the notes of each release.
 
 ## winget
-Not submitted yet; the manifest for 0.4.0 passed `winget validate` on 2 January 2027. `packaging/winget/` has the three manifests (schema 1.12.0) with `{version}` and `{sha256}` left open. After a release is
+0.4.0 was [sent in](https://github.com/microsoft/winget-pkgs/pull/525815) on 2 January 2027 and is not accepted yet. `packaging/winget/` has the three manifests (schema 1.12.0) with `{version}` and `{sha256}` left open. After a release is
 **published** (a draft has no public address):
 1. Download `ControlCenter-<version>-setup.exe` from the release page, and compare it with `SHA256SUMS.txt`.
 2. `powershell -ExecutionPolicy Bypass -File packaging\winget\fill.ps1 -Version <version> -Installer <the file>`. It checks the name and the
@@ -41,7 +41,7 @@ Not submitted yet; the manifest for 0.4.0 passed `winget validate` on 2 January 
 | an installer that works without the old app | It installs without error, also on another computer, but is then **not complete**: no `InsydeDCHU.dll`, so no temperatures or controls. A silent install does not say so; `InstallationNotes` does |
 
 It may be refused or held up: Microsoft does not know our certificate, so SmartScreen or Defender may stop it in their tests, and the
-app is for one laptop and needs another program first. Ask in winget-pkgs before the first pull request.
+app is for one laptop and needs another program first. The first pull request says both.
 
 ## The vendor DLL
 `InsydeDCHU.dll` may not be published, so it is not in git, not on GitHub and not in the installer. The installer copies

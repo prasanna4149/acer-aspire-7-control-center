@@ -76,7 +76,7 @@ The zone check on the Lighting page, and a shortcut that shows or hides the read
 ### D. Before and after a release
 | What | What is open |
 |---|---|
-| **P2 winget** | 0.4.0 is released, and `fill.ps1` made a manifest that `winget validate` accepts. Open: the owner's yes for the name `prasanna4149.ControlCenter` and for sending it in. It may be refused: without the vendor DLL the app has no readings on their test computer, and the certificate is our own |
+| **P2 winget** | 0.4.0 was [sent to Microsoft](https://github.com/microsoft/winget-pkgs/pull/525815) on 2 January 2027. Open: the owner signs their Contributor License Agreement, then their tests and review. It may be refused: without the vendor DLL the app has no readings on their test computer, and the certificate is our own |
 | **P1 Signing that Windows accepts** | Ask SignPath first, because the installer copies the vendor DLL |
 | **P3 Other versions of this laptop** | Names and drawings have to follow what the laptop reports. Needs an owner of such a laptop |
 
