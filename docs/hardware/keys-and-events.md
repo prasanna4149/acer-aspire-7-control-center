@@ -44,8 +44,14 @@ is missing), and the installed service talks to `CLV0001` directly.
 The same service starts the old app at every sign-in and unlock: `LaunchFnkey.exe`, which waits about
 two minutes and runs `AddFn.exe`, which starts `FnKey.exe`. It copies `LaunchFnkey.exe` back if it is
 missing, and waits forever if the store app is removed. So the new app removes nothing: its "Old Control
-Center off" switch denies Everyone the right to run `AddFn.exe`, and closes `FnKey.exe` if it appears.
+Center off" switch denies Everyone the right to run `AddFn.exe`, and requests a graceful exit from the verified helper.
 Turning the switch off removes that denial.
+
+Read-only check on 2 Jan 2027: the CLEVO Store package (version 7.103.2.0) has family
+`CLEVOCO.FnhotkeysandOSD_6h6z29zh29qx0`. Its manifest lists `FnKey\FnKey.exe` under the package root.
+Windows reported Store origin. The executable has no separate Authenticode signature.
+The watcher uses the registered root for the running version and leaves unverified matches alone.
+Actual exit behavior on sign-in and unlock still needs testing.
 
 ## Key locks (command 4, `SetDCHU_DataEx`)
 

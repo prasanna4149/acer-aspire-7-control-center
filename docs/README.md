@@ -1,5 +1,7 @@
 # Documentation
 
+The [0.4.2 release notes](releases/0.4.2.md) cover user changes. See the [changelog](../CHANGELOG.md) for implementation details and the [R1 through R5 roadmap](../Acer-Aspire-7-Control-Center-Roadmap.md) for test evidence.
+
 | Folder | What is in it |
 |---|---|
 | [product/](product/) | [What to build](product/features.md), [roadmap](product/roadmap.md), [phases and progress](product/phases.md), [what comes next](product/next.md), [better cooling](product/cooling.md), [old app checklist](product/old-app-checklist.md) |

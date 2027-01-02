@@ -1,4 +1,6 @@
+mod utility;
 use super::wide_text;
+pub use utility::Watch as UtilityWatch;
 use windows::Win32::{
     Foundation::CloseHandle,
     System::Diagnostics::ToolHelp::{
@@ -6,14 +8,12 @@ use windows::Win32::{
         TH32CS_SNAPPROCESS,
     },
     System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
-        QueryFullProcessImageNameW, TerminateProcess,
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
     },
 };
 use windows::core::PWSTR;
 
-/// The old app's helper. It re-applies its own settings while it runs.
-const OLD_APP: &str = "FnKey.exe";
 /// The mouse maker's program. Each brand has its own version number behind this.
 const MOUSE_APP: &str = "gaming mouse";
 
@@ -23,23 +23,7 @@ pub fn mouse_app_is_running() -> bool {
 }
 
 pub fn old_app_is_running() -> bool {
-    old_app().is_some()
-}
-
-/// For the "old app off" setting. It runs as the same user, so no admin rights are needed.
-pub fn close_old_app() {
-    let Some(id) = old_app() else { return };
-    // SAFETY: the handle just opened is closed again.
-    unsafe {
-        if let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, id) {
-            let _ = TerminateProcess(process, 0);
-            let _ = CloseHandle(process);
-        }
-    }
-}
-
-fn old_app() -> Option<u32> {
-    find(|_, name| name.eq_ignore_ascii_case(OLD_APP)).map(|(id, _)| id)
+    UtilityWatch::default().poll(false).running
 }
 
 /// The file name only. Works for every program.

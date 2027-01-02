@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { DEFAULT_CURVE } from './curve';
-import type { Profile } from './ipc';
-import { inUse, type Now } from './profiles';
+import type { Profile, ProfileResult } from './ipc';
+import { inUse, profileIssue, type Now } from './profiles';
 
 const now: Now = {
   power_mode: 'quiet', fan_mode: 'custom', curve: null, refresh_hz: 60, screen_pct: 40, boost: null, charge: { on: true, start: 60, stop: 80 },
@@ -26,4 +26,18 @@ test('a profile is in use when every part it has is', () => {
 
 test('a profile without any part is never in use', () => {
   expect(inUse(empty, now)).toBe(false);
+});
+
+test('unfinished or restored components never imply a fully applied profile', () => {
+  const report: ProfileResult = {
+    id: 1, name: 'Desk', manual: true, running: false, interrupted: false, retry: false,
+    before_brightness: null, before_hz: null, before_charge: null,
+    rows: [{ part: 'Gpu', status: 'Skipped', detail: 'Already on' }, { part: 'Power', status: 'Applied', detail: 'Sent' }],
+  };
+  expect(profileIssue(report)).toBeNull();
+  expect(profileIssue({ ...report, interrupted: true })).toContain('interrupted');
+  report.rows.push({ part: 'Fans', status: 'Unknown', detail: 'No reply' });
+  expect(profileIssue(report)).toBe('No reply');
+  report.rows.splice(2, 1, { part: 'Fans', status: 'Restored', detail: 'Previous value restored' });
+  expect(profileIssue(report)).toContain('restored');
 });

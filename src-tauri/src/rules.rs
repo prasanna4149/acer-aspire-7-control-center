@@ -5,6 +5,7 @@
 use crate::{
     config::Config,
     firmware::commands::{FanMode, PowerMode},
+    gpu_switch::Intent,
     ipc::{Control, devices::Port},
     layers::{New, Parts, Past},
     os::{display, log, process, programs},
@@ -30,6 +31,8 @@ type Modes = (Option<PowerMode>, Option<FanMode>);
 
 /// What did not work, and how everything was after that.
 struct Again {
+    pending: Option<u64>,
+    winner: Option<u32>,
     parts: Parts,
     kind: &'static str,
     popup: Popup,
@@ -102,6 +105,9 @@ pub fn start(app: AppHandle) {
             thread::sleep(INTERVAL);
             let Some((plugged_in, level_pct)) = control.power_now() else { continue };
             let config = control.config.get();
+            if again.as_ref().is_some_and(|a| a.pending.is_some() && a.at.elapsed() >= PATIENCE) {
+                look.at = None;
+            }
             look.refresh(&config.rules);
             let facts = Facts {
                 plugged_in,
@@ -114,6 +120,8 @@ pub fn start(app: AppHandle) {
             let (from, to) = match watch.step(&config.rules, &facts, Instant::now()) {
                 Step::Turn { from, to } => (from, to),
                 Step::Looked => {
+                    again = None;
+                    control.gpu_gate.clear();
                     past.look(watch.winner, |id| watch.holds(id));
                     let _ = save(&app, &past);
                     continue;
@@ -130,16 +138,38 @@ pub fn start(app: AppHandle) {
                             let _ = save(&app, &past);
                         }
                     }
-                    let due = |a: &mut Again| a.at.elapsed() >= PATIENCE && !old_app_runs();
-                    if let Some(failed) = again.take_if(due)
-                        && failed.is_wanted(&config, control.sent(), display::refresh_hz())
+                    if let Some(failed) = &again
+                        && let Some(id) = failed.pending
+                        && (!watch.still_wins(failed.winner, &facts)
+                            || control.gpu_gate.pending().is_none_or(|p| p.id != id)
+                            || config != failed.config
+                            || control.sent() != failed.modes)
                     {
-                        try_again(&app, &failed);
-                        settle(&app, &mut past);
+                        control.gpu_gate.cancel(id);
+                        again = None;
+                    }
+                    let due = |a: &mut Again| a.at.elapsed() >= PATIENCE && !old_app_runs();
+                    if let Some(mut failed) = again.take_if(due) {
+                        if failed.is_wanted(&config, control.sent(), control.profile_rate())
+                            && watch.still_wins(failed.winner, &facts)
+                        {
+                            try_again(&app, &failed);
+                            if failed.pending.is_some_and(|id| {
+                                control.gpu_gate.pending().is_some_and(|p| p.id == id)
+                            }) {
+                                failed.at = Instant::now();
+                                again = Some(failed);
+                            } else {
+                                settle(&app, &mut past);
+                            }
+                        } else if let Some(id) = failed.pending {
+                            control.gpu_gate.cancel(id);
+                        }
                     }
                     continue;
                 }
             };
+            control.gpu_gate.clear();
             // While the old app runs it would change everything back. The turn stays due until then.
             if old_app_runs() {
                 watch.winner = from;
@@ -158,12 +188,23 @@ pub fn start(app: AppHandle) {
             let with_mouse =
                 past.has_mouse() || new.as_ref().is_some_and(|n| n.profile.has_mouse());
             let now = control.parts_now(with_mouse);
-            if skip_mouse_without_snapshot(new.as_mut(), &now) {
+            let skipped_mouse = skip_mouse_without_snapshot(new.as_mut(), &now);
+            if skipped_mouse {
                 log::line("rule: mouse settings not changed because they could not be read");
             }
             let previous = past.clone();
             let Some(send) = past.turn(new, |id| watch.holds(id), &now) else {
                 let _ = save(&app, &past);
+                if skipped_mouse
+                    && let Some(p) = rule.and_then(|r| profiles::find(&config, &r.profile))
+                {
+                    let skipped = profiles::Profile {
+                        name: p.name.clone(),
+                        mouse: p.mouse.clone(),
+                        ..Default::default()
+                    };
+                    let _ = control.apply_with(&skipped, None, false, false);
+                }
                 continue;
             };
             // Saved first, so that it also goes back after a crash in between.
@@ -181,7 +222,14 @@ pub fn start(app: AppHandle) {
             let kind = rule.map_or("no rule", |rule| rule.when.kind());
             let name = rule.map(|rule| rule.profile.clone()).filter(|_| !send.back);
             let mouse = mouse_for_rule(&send.parts, &now);
-            let sent = control.apply_with(&send.parts.profile(), mouse.as_ref(), true, false);
+            let mut target = send.parts.profile();
+            target.name = name.clone().unwrap_or_default();
+            if skipped_mouse {
+                target.mouse = rule
+                    .and_then(|r| profiles::find(&config, &r.profile))
+                    .and_then(|p| p.mouse.clone());
+            }
+            let sent = control.apply_with(&target, mouse.as_ref(), false, false);
             settle(&app, &mut past);
             let done = name.clone().map_or(Popup::Back, |name| Popup::Profile { name });
             let popup = match sent {
@@ -192,16 +240,26 @@ pub fn start(app: AppHandle) {
                 }
                 // Without the name, which is the user's own text.
                 Err(text) => {
-                    log::line(format!("rule for {kind} failed: {text}"));
-                    again = Some(Again {
-                        parts: send.parts,
-                        kind,
-                        popup: done,
-                        at: Instant::now(),
-                        config: control.config.get(),
-                        modes: control.sent(),
-                        refresh_hz: display::refresh_hz(),
-                    });
+                    let pending = control.gpu_gate.pending().map(|p| p.id);
+                    // Keep process names out of the log. Never retry a refused or
+                    // uncertain GPU-off request through the generic retry path.
+                    if pending.is_none() {
+                        log::line(format!("rule for {kind} failed: {text}"));
+                    }
+                    // Only the GPU deferral is known to have made no changes.
+                    if pending.is_some() {
+                        again = Some(Again {
+                            pending,
+                            winner: to,
+                            parts: send.parts,
+                            kind,
+                            popup: done,
+                            at: Instant::now(),
+                            config: control.config.get(),
+                            modes: control.sent(),
+                            refresh_hz: control.profile_rate(),
+                        });
+                    }
                     Popup::Failed {
                         text: name.map_or(text.clone(), |name| format!("{name}: {text}")),
                     }
@@ -272,12 +330,18 @@ fn prepare(store: &crate::config::Store, past: &mut Past, previous: Past) -> Res
 /// Without a question from Windows, and quiet when it fails again: the user was told already.
 fn try_again(app: &AppHandle, failed: &Again) {
     let (control, kind) = (app.state::<Control>(), failed.kind);
-    // The mouse is not among the failures, so it is not sent again.
-    match control.apply_with(&failed.parts.profile(), None, false, false) {
+    // A GPU deferral happened before any profile component was applied.
+    let mouse = failed
+        .pending
+        .filter(|_| failed.parts.has_mouse())
+        .and_then(|_| mouse_for_rule(&failed.parts, &control.parts_now(true)));
+    let intent = failed.pending.map_or(Intent::Rule, Intent::Retry);
+    match control.apply_intent(&failed.parts.profile(), mouse.as_ref(), false, intent) {
         Ok(()) => {
             log::line(format!("rule for {kind}: done at the second try"));
             panes::popup(app, failed.popup.clone());
         }
+        Err(_) if control.gpu_gate.pending().is_some() => control.mark_changed(),
         Err(text) => log::line(format!("rule for {kind} failed again: {text}")),
     }
     let _ = app.emit("config:changed", ());
@@ -342,6 +406,8 @@ mod tests {
         let config = Config::default();
         let modes = (Some(PowerMode::Quiet), None);
         let again = Again {
+            pending: None,
+            winner: None,
             parts: Parts::default(),
             kind: "battery",
             popup: Popup::Back,

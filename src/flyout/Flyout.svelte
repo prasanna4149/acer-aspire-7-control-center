@@ -74,8 +74,13 @@
   {#if controls.error}<p role="status">{strings.writeFailed} {controls.error}</p>{/if}
   {#if now?.full?.left_s === null}<p role="status" class="warn">{strings.fullHot}</p>{/if}
   {#if now?.gpu_switching}<p role="status" class="wait">{strings.gpuSwitching}</p>{/if}
+  {#if now?.gpu_pending}
+    {const pending = $derived(now.gpu_pending)}
+    <p class="warn">{pending.reason} <button class="btn" onclick={() => controls.cancelGpuSwitch(pending.id)}>Cancel</button></p>
+  {/if}
+  {#if now?.firmware.problem}<p class="warn">{now.firmware.problem}</p>{/if}
   {#if live.watchOnly}<p class="warn">{strings.watchOnly}</p>{/if}
-  {#if now?.old_app_running}<p class="warn">{strings.oldAppChanges}</p>{/if}
+  {#if now?.old_app_notice || now?.old_app_running}<p class="warn">{now?.old_app_notice ?? strings.oldAppChanges}</p>{/if}
 </main>
 <ConfirmGpuOff />
 

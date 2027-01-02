@@ -7,6 +7,7 @@ mod curve;
 mod effects;
 mod firmware;
 mod gpu;
+mod gpu_switch;
 mod health;
 mod heat;
 mod history;
@@ -42,13 +43,17 @@ fn test_folder(name: &str) -> std::path::PathBuf {
     }
 }
 
-use firmware::{mock::Mock, queue::Queue, real::Real};
+use firmware::{mock::Mock, owner, queue::Queue};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 fn main() {
     // The elevated copies, which each do one thing and end.
     let mut arguments = std::env::args().skip(1);
     let first = arguments.next();
+    if first.as_deref() == Some(owner::ARGUMENT) {
+        owner::serve();
+        return;
+    }
     let helper: Option<fn(bool) -> i32> = match first.as_deref() {
         Some(os::nvidia_power::ARGUMENT) => Some(os::nvidia_power::helper),
         Some(os::gpu_task::ARGUMENT) => Some(os::gpu_task::helper),
@@ -73,8 +78,7 @@ fn main() {
     let firmware = match (sample, known) {
         (true, true) => Queue::start(|| Ok(Mock::default())),
         (true, false) => Queue::watch_only(|| Ok(Mock::default())),
-        (false, true) => Queue::start(Real::load),
-        (false, false) => Queue::watch_only(Real::load),
+        (false, _) => Queue::supervised(owner::Process::open, !known),
     };
     let (events, inbox) = actions::channel_pair();
     let app = tauri::Builder::default()
@@ -103,6 +107,7 @@ fn main() {
             ipc::set_theme,
             ipc::set_power_mode,
             ipc::turn_gpu_on,
+            ipc::cancel_gpu_switch,
             ipc::set_fan_mode,
             ipc::set_full_speed,
             ipc::set_boost,
@@ -115,6 +120,8 @@ fn main() {
             ipc::rename_profile,
             ipc::delete_profile,
             ipc::apply_profile,
+            ipc::retry_profile,
+            ipc::dismiss_profile_result,
             ipc::set_rules,
             ipc::automatic::set_profile_part,
             ipc::automatic::set_profile_mouse,

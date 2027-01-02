@@ -2,8 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: version 0.4.0 (phases 7 and 8) goes out on the owner's decision of 2 January 2027 with most laptop tests not done. Later that day the owner marked 17 of them done. An empty box
-below means: not tried. Phase 4 is still in its week of trial.**
+**Now** 0.4.1 is released. The 0.4.2 reliability changes passed automated tests. Laptop checks remain open. Phase 4 is still in trial.
 
 | Phase | State |
 |---|---|
@@ -17,6 +16,17 @@ below means: not tried. Phase 4 is still in its week of trial.**
 | 6 Devices | done, 1 Jan 2027 |
 | 7 Strong base | released in 0.4.0; laptop tests open |
 | 8 Power, heat, battery, light and automatic | released in 0.4.0; part tried on the laptop, the rest open |
+| 0.4.1 Vendor files and fan presets | released |
+| 0.4.2 Reliability | in review, laptop checks open |
+
+### 0.4.2 reliability
+
+- [x] Validate sensor channels in the foreground and tray.
+- [x] Isolate firmware calls and test recovery with a fake owner.
+- [x] Check NVIDIA workloads and allow pending rules to be cancelled.
+- [x] Report partial profiles and test recovery after interruption.
+- [x] Verify the original utility before requesting a graceful exit.
+- [ ] Complete the [laptop checks](../engineering/testing-and-safety.md#042-laptop-checks).
 
 How to keep this file true: tick a box only after the thing was run and checked. Change the state in
 the table and the "Now" line in the same change. A task that turns out not to be possible is struck

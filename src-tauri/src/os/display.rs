@@ -31,7 +31,7 @@ pub struct Display {
     height: u32,
     refresh_hz: u32,
     /// The rates offered at this size, slowest first.
-    rates: Vec<u32>,
+    pub rates: Vec<u32>,
 }
 
 /// The screens in use: how each is connected, and its name, such as `\\.\DISPLAY1`.

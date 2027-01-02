@@ -51,19 +51,20 @@ const MISSING: Duration = Duration::from_secs(35);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Temps {
-    cpu: u32,
+    cpu: Option<u32>,
     /// Empty while the NVIDIA GPU sleeps or is off.
     gpu: Option<u32>,
 }
 
 impl Temps {
     fn hottest(self) -> u32 {
-        self.cpu.max(self.gpu.unwrap_or(0))
+        self.cpu.max(self.gpu).expect("at least one temperature")
     }
 
     fn text(self) -> String {
         let gpu = self.gpu.map(|t| format!("\nNVIDIA {t} °C")).unwrap_or_default();
-        format!("{NAME}\nProcessor {} °C{gpu}", self.cpu)
+        let cpu = self.cpu.map(|t| format!("\nProcessor {t} °C")).unwrap_or_default();
+        format!("{NAME}{cpu}{gpu}")
     }
 }
 
@@ -81,7 +82,7 @@ enum Note {
         shown: Shown,
         number: bool,
     },
-    Temps(Temps),
+    Temps(Option<Temps>),
     /// Windows moves the mark by itself when an entry is clicked.
     Clicked,
 }
@@ -111,9 +112,7 @@ impl Tray {
 
     /// Each reading the live loop made anyway.
     pub fn temps(&self, cpu: Option<u32>, gpu: Option<u32>) {
-        if let Some(cpu) = cpu {
-            self.note(Note::Temps(Temps { cpu, gpu }));
-        }
+        self.note(Note::Temps(cpu.or(gpu).map(|_| Temps { cpu, gpu })));
     }
 }
 
@@ -264,7 +263,7 @@ fn follow(app: &AppHandle, tray: &TrayIcon, items: &Items, inbox: &Receiver<Note
                     shown = items.mark(&now).and(list).is_ok().then_some(now);
                 }
             }
-            Ok(Note::Temps(temps)) => last = Some((temps, Instant::now())),
+            Ok(Note::Temps(temps)) => last = temps.map(|t| (t, Instant::now())),
             Ok(Note::Clicked) => {
                 if let Some(now) = &shown {
                     let _ = items.mark(now);
@@ -304,16 +303,19 @@ mod tests {
 
     #[test]
     fn shows_the_hotter_one_and_names_both() {
-        let both = Temps { cpu: 61, gpu: Some(70) };
+        let both = Temps { cpu: Some(61), gpu: Some(70) };
         assert_eq!(both.hottest(), 70);
         assert_eq!(both.text(), "Control Center\nProcessor 61 °C\nNVIDIA 70 °C");
-        let alone = Temps { cpu: 61, gpu: None };
+        let gpu = Temps { cpu: None, gpu: Some(97) };
+        assert_eq!(gpu.hottest(), 97);
+        assert!(!gpu.text().contains("Processor"));
+        let alone = Temps { cpu: Some(61), gpu: None };
         assert_eq!((alone.hottest(), alone.text().lines().count()), (61, 2));
     }
 
     #[test]
     fn an_old_reading_is_not_shown() {
-        let temps = Temps { cpu: 61, gpu: None };
+        let temps = Temps { cpu: Some(61), gpu: None };
         let (read, soon) = (Instant::now(), Duration::from_secs(20));
         let last = Some((temps, read));
         assert_eq!(fresh(true, last, read + soon), Some(temps));

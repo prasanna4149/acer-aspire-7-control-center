@@ -8,7 +8,7 @@ const RPM_FACTOR: f64 = 2_156_220.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FanReading {
-    pub temp_c: u8,
+    pub temp_c: Option<u8>,
     pub fan_rpm: u32,
     pub duty_pct: u8,
 }
@@ -20,14 +20,14 @@ pub struct Readings {
 }
 
 impl Readings {
-    pub fn hottest(&self) -> u32 {
-        u32::from(self.cpu.temp_c.max(self.gpu.temp_c))
+    pub fn hottest(&self) -> Option<u32> {
+        self.cpu.temp_c.max(self.gpu.temp_c).map(u32::from)
     }
 }
 
 pub fn sensors(block: &Block) -> Readings {
     let fan = |speed: usize, duty: usize, temp: usize| FanReading {
-        temp_c: block[temp],
+        temp_c: (1..=125).contains(&block[temp]).then_some(block[temp]),
         fan_rpm: rpm(u16::from_be_bytes([block[speed], block[speed + 1]])),
         duty_pct: percent(block[duty]),
     };
@@ -121,8 +121,22 @@ mod tests {
     #[test]
     fn decodes_a_recorded_reading() {
         let readings = sensors(&Mock::default().read(Read::Sensors).unwrap());
-        assert_eq!(readings.cpu, FanReading { temp_c: 55, fan_rpm: 2102, duty_pct: 28 });
-        assert_eq!(readings.gpu, FanReading { temp_c: 46, fan_rpm: 2059, duty_pct: 28 });
+        assert_eq!(readings.cpu, FanReading { temp_c: Some(55), fan_rpm: 2102, duty_pct: 28 });
+        assert_eq!(readings.gpu, FanReading { temp_c: Some(46), fan_rpm: 2059, duty_pct: 28 });
+    }
+
+    #[test]
+    fn invalid_channels_do_not_mask_a_hot_chip() {
+        for raw in [0, 126, 255] {
+            let mut block = [0; 256];
+            block[18] = raw;
+            block[21] = 97;
+            let fans = sensors(&block);
+            assert_eq!(fans.cpu.temp_c, None);
+            assert_eq!(fans.hottest(), Some(97));
+            block[21] = raw;
+            assert_eq!(sensors(&block).hottest(), None);
+        }
     }
 
     #[test]

@@ -49,13 +49,21 @@ pub fn graphics_chips() -> Vec<GraphicsChip> {
 
 /// False when the chip is asleep, switched off or not there. Asking does not wake it.
 pub fn nvidia_is_awake() -> bool {
+    nvidia_awake_state() == Some(true)
+}
+
+pub fn nvidia_awake_state() -> Option<bool> {
     display_ids()
         .iter()
         .find(|id| id.starts_with(NVIDIA))
         .and_then(|id| property(id, &DEVPKEY_Device_PowerData))
         // CM_POWER_DATA: size, then the most recent power state.
         .and_then(|data| u32_at(&data, 4))
-        == Some(POWER_ON)
+        .and_then(|state| match state {
+            POWER_ON => Some(true),
+            2..=4 => Some(false),
+            _ => None,
+        })
 }
 
 pub fn nvidia_gpu() -> Option<String> {

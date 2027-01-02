@@ -88,3 +88,15 @@ Tests from the project folder that put everything back: `cargo test real_boost -
 `cargo test real_processor_limits -- --ignored --nocapture` (72 s of full load; on the charger).
 
 Update these tables after each test.
+
+## 0.4.2 laptop checks
+
+Use the permission and restoration rules above. Record Windows and driver versions, power source,
+expected and observed results, and restored settings. Leave a box open if the scenario was only simulated.
+
+- [ ] Upgrade from 0.4.1 on the A715-79G. Check saved settings, profiles, rules and clean helper shutdown.
+- [ ] Compare window and tray readings after startup, sleep and wake with the GPU asleep and awake. Check for chart gaps.
+- [ ] Confirm the installed firmware helper reconnects and reports uncertain changes without replaying them. Use mocks for forced hangs.
+- [ ] Check manual NVIDIA prompts with a disposable workload. Cancel a deferred rule and confirm it stays cancelled when idle. Check monitoring after permission denial.
+- [ ] Check profile results on charger and battery, including a disconnected mouse. Review an interrupted attempt after restart and dismiss the report.
+- [ ] Check the verified CLEVO utility at sign-in and unlock. Confirm the warning if it remains open. Restore the startup setting.

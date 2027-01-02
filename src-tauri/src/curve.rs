@@ -39,8 +39,16 @@ const HOT_DUTY: f64 = 66.0;
 const THIRD_POINTS: [u8; 4] = [0, 3, 0, 5];
 const THIRD_SLOPES: [u8; 6] = [0, 0, 0, 0, 0, 40];
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "Curve")]
 pub struct SafeCurve(Curve);
+
+impl TryFrom<Curve> for SafeCurve {
+    type Error = String;
+    fn try_from(curve: Curve) -> Result<Self, String> {
+        Self::new(curve)
+    }
+}
 
 impl SafeCurve {
     pub fn new(curve: Curve) -> Result<Self, String> {

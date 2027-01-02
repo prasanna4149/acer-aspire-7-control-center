@@ -76,6 +76,10 @@ impl Boost {
     }
 }
 
+pub fn preflight() -> Result<(), String> {
+    read(&active()?).map(drop)
+}
+
 /// Sets the plan in use and reads it back. What the plan had is saved first, so that it can go back.
 pub fn set(config: &config::Store, mode: PowerMode) -> Result<(), String> {
     let plan = active()?;

@@ -97,13 +97,13 @@ impl Values {
     ) -> Self {
         Self {
             cpu: Part {
-                temp_c: fans.map(|f| f.cpu.temp_c.into()),
+                temp_c: fans.and_then(|f| f.cpu.temp_c).map(Into::into),
                 load_pct: cpu.map(|c| c.load_pct),
                 watts: cpu.and_then(|c| c.power_w),
                 fan_rpm: fans.map(|f| f.cpu.fan_rpm),
             },
             gpu: Part {
-                temp_c: fans.filter(|_| !gpu_rests).map(|f| f.gpu.temp_c.into()),
+                temp_c: fans.filter(|_| !gpu_rests).and_then(|f| f.gpu.temp_c).map(Into::into),
                 load_pct: gpu.and_then(Gpu::load_pct),
                 watts: gpu.and_then(Gpu::power_w),
                 fan_rpm: fans.map(|f| f.gpu.fan_rpm),
@@ -375,7 +375,8 @@ pub mod tests {
 
     #[test]
     fn a_resting_gpu_has_no_temperature_but_its_fan_still_counts() {
-        let fan = |temp_c, fan_rpm| decode::FanReading { temp_c, fan_rpm, duty_pct: 40 };
+        let fan =
+            |temp_c, fan_rpm| decode::FanReading { temp_c: Some(temp_c), fan_rpm, duty_pct: 40 };
         let fans = decode::Readings { cpu: fan(50, 2000), gpu: fan(45, 1900) };
         let cpu = CpuLoad { load_pct: 5, clock_mhz: 2000, power_w: None };
         let values = Values::new(Some(&fans), Some(&cpu), Some(&Gpu::Asleep), true);

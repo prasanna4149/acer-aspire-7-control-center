@@ -31,7 +31,7 @@
       draw={(ctx) => drawScene(ctx, camera(pose.shot, shape), { ...COLD, ...shape, look: light.look, lightTheme: theme.shown === 'light' })} /></div>
   {/if}
   {#await system() then found}<p>{strings.welcomeFound(found.model, found.cpu.name.replace(/\((R|TM)\)/gi, ''))}</p>{/await}
-  <p>{live.now?.old_app_running ? strings.welcomeOldRuns : strings.welcomeOldClosed}</p>
+  <p>{live.now?.old_app_notice ?? (live.now?.old_app_running ? strings.welcomeOldRuns : strings.welcomeOldClosed)}</p>
   <p>{strings.welcomeSafe}</p>
 </Dialog>
 

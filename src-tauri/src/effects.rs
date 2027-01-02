@@ -269,7 +269,7 @@ fn dimmed(rgb: [u8; 3], light: f32) -> [u8; 3] {
 fn steady(shown: Option<i32>, now: Option<i32>) -> Option<i32> {
     match (shown, now) {
         (Some(shown), Some(now)) if (shown - now).abs() < DEGREES => Some(shown),
-        (_, now) => now.or(shown),
+        (_, now) => now,
     }
 }
 
@@ -360,8 +360,8 @@ mod tests {
         assert_eq!(steady(None, Some(50)), Some(50));
         assert_eq!(steady(Some(50), Some(52)), Some(50));
         assert_eq!(steady(Some(50), Some(53)), Some(53));
-        // A missing reading keeps the colour.
-        assert_eq!(steady(Some(50), None), Some(50));
+        // A missing reading clears the smoothing state.
+        assert_eq!(steady(Some(50), None), None);
     }
 
     #[test]

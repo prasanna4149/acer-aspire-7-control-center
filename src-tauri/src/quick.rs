@@ -7,7 +7,7 @@ use crate::{
         commands::{FanMode, PowerMode},
     },
     ipc::Control,
-    os::{ask, log, nvidia_power, process, reach},
+    os::{log, process, reach},
     panes::{self, Popup},
     profiles,
     shortcuts::{self, Action},
@@ -73,20 +73,10 @@ fn allowed(app: &AppHandle) -> bool {
     allowed
 }
 
-/// True when this mode switches the NVIDIA GPU off and the user does not want that.
-fn declines(control: &Control, mode: Option<PowerMode>) -> bool {
-    let closes_programs =
-        mode == Some(PowerMode::PowerSaving) && (control.sample || !nvidia_power::is_off());
-    closes_programs && !ask::gpu_off()
-}
-
 /// From the tray. As on the Modes page: first the warning, and then Windows may ask for permission.
 pub fn power_mode(app: &AppHandle, mode: PowerMode) {
     let control = app.state::<Control>();
     let Some(_turn) = Turn::take(&CHOOSING).filter(|_| allowed(app)) else { return };
-    if declines(&control, Some(mode)) {
-        return;
-    }
     let popup = match control.power_mode(mode, true) {
         Ok(None) => control.config.get().notify_mode.then_some(Popup::Mode { mode }),
         // The laptop changed, something after it did not.
@@ -126,7 +116,7 @@ pub fn full_speed(app: &AppHandle) {
     say(app, Some(popup));
 }
 
-/// From the tray (`asks`) with the same questions as in the window, from a key without any.
+/// Tray and key actions share GPU confirmation. Only the tray may request elevation.
 pub fn profile(app: &AppHandle, name: &str, asks: bool) {
     let control = app.state::<Control>();
     let Some(_turn) = Turn::take(&CHOOSING).filter(|_| allowed(app)) else { return };
@@ -134,9 +124,6 @@ pub fn profile(app: &AppHandle, name: &str, asks: bool) {
     let popup = match profiles::find(&config, name) {
         None => Popup::Failed { text: "this profile is gone".into() },
         Some(profile) => {
-            if asks && declines(&control, profile.power_mode) {
-                return;
-            }
             match control.apply(profile, asks, true) {
                 Ok(()) => Popup::Profile { name: name.to_owned() },
                 // Without the name, which is the user's own text.

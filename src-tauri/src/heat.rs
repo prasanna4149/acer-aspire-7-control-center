@@ -35,6 +35,10 @@ pub struct Watch {
 }
 
 impl Watch {
+    pub fn interrupt(&mut self) {
+        self.since = None;
+    }
+
     /// True when it is time to warn.
     pub fn check(&mut self, temp_c: u32, now: Instant) -> bool {
         if temp_c <= LIMIT_C {
@@ -73,6 +77,10 @@ pub struct Rescue {
 }
 
 impl Rescue {
+    pub fn interrupt(&mut self) {
+        self.since = None;
+    }
+
     /// `on`: the fans are at full speed for the heat now. Somebody else ending that while it is still
     /// hot counts as a wish to be left alone for a while. Without a temperature nothing starts, and
     /// nothing ends either.

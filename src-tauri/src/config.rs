@@ -306,6 +306,10 @@ pub struct Store {
 }
 
 impl Store {
+    pub(crate) fn profile_journal(&self) -> Option<PathBuf> {
+        self.path.as_ref().map(|p| p.with_extension("profile.json"))
+    }
+
     /// Where the settings and the log are.
     pub fn folder() -> Option<PathBuf> {
         Some(PathBuf::from(std::env::var_os("APPDATA")?).join("ControlCenter"))

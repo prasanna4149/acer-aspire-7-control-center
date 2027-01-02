@@ -62,7 +62,7 @@
   const gpu = $derived(live.now?.gpu?.state === 'awake' ? live.now.gpu : null);
   const battery = $derived(live.now?.battery ?? null);
   /** In steps of 3 degrees, as a change draws the whole model again. */
-  const warmth = (temp: number | undefined) => (temp === undefined ? null : Math.round(temp / 3) * 3);
+  const warmth = (temp: number | null | undefined) => (temp == null ? null : Math.round(temp / 3) * 3);
   const cpuHeat = $derived(warmth(fans?.cpu.temp_c));
   const gpuHeat = $derived(rest ? null : warmth(fans?.gpu.temp_c));
   const shape = $derived({ kind, spread: spread.current });

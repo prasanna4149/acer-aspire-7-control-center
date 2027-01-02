@@ -14,6 +14,8 @@
   import ProfileMore from './ProfileMore.svelte';
   import Rules from './Rules.svelte';
 
+  const result = $derived(live.now?.profile_result);
+  const labels = { Gpu: 'NVIDIA GPU', Refresh: 'Refresh rate', Power: 'Power mode', Boost: 'CPU boost' } as Record<string, string>;
   const MOST = 10;
   const profiles = $derived(settings.config?.profiles ?? []);
   let more = $state<string | null>(null);
@@ -23,6 +25,13 @@
   let newName = $state('');
   /** The profile to replace or delete, once that is confirmed. */
   let asking = $state.raw<{ kind: 'update' | 'delete'; name: string } | null>(null);
+
+  function dismiss(id: number) {
+    void controls.write('profiles', async () => {
+      await ipc.dismissProfileResult(id);
+      if (live.now?.profile_result?.id === id) live.now = { ...live.now, profile_result: null };
+    });
+  }
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -53,6 +62,33 @@
   const focus = (field: HTMLInputElement) => field.select();
 </script>
 
+{#if result}
+  <section aria-live="polite" class="attempt">
+    <Card title={result.name || (result.manual ? 'Profile' : 'Automatic rule')} aside={result.interrupted ? 'Interrupted' : result.running ? 'Applying' : 'Last attempt'}>
+      {#each result.rows as row (row.part)}
+        <div class="component">
+          <b>{labels[row.part] ?? row.part}</b>
+          <span class={{ problem: row.status === 'Failed' || row.status === 'Unknown' }}>{row.status}</span>
+          <span>{row.detail}</span>
+        </div>
+      {/each}
+      {#if result.interrupted}
+        <p>Check the current settings before applying this profile again.
+          {#if result.before_brightness != null}Previous brightness was {result.before_brightness}%.{/if}
+          {#if result.before_hz != null}Previous refresh rate was {result.before_hz} Hz.{/if}
+          {#if result.before_charge}Previous charging limit was {result.before_charge.on ? result.before_charge.stop + '%' : 'off'}.{/if}
+        </p>
+      {:else if result.retry}
+        <button class="btn retry" disabled={controls.isBusy('mode') || live.watchOnly} onclick={() => result && controls.retryProfile(result.id)}>
+          {result.rows.some((r) => r.status === 'Applied' || r.status === 'Verified' || r.status === 'Restored') ? 'Retry failed settings' : 'Retry profile'}
+        </button>
+      {/if}
+      {#if !result.running}
+        <button class="btn retry" onclick={() => result && dismiss(result.id)}>Dismiss report</button>
+      {/if}
+    </Card>
+  </section>
+{/if}
 <div class="cards">
   <Card title={strings.myProfiles} aside={profiles.length ? strings.ofMost(profiles.length, MOST) : undefined}>
     {#if profiles.length}
@@ -97,6 +133,15 @@
 <ProfileMore name={more} close={() => (more = null)} />
 
 <style>
+  .attempt { margin-bottom: var(--gap); }
+  .component { display: grid; grid-template-columns: 9rem 6rem 1fr; align-items: baseline; gap: 8px; padding: 7px 0; font-size: 13px; overflow-wrap: anywhere; }
+  .component span:last-child { color: var(--sub); }
+  .problem { color: var(--crit); }
+  .retry { align-self: flex-start; margin-top: 10px; }
+  @media (max-width: 680px) {
+    .component { grid-template-columns: 1fr auto; }
+    .component span:last-child { grid-column: 1 / -1; }
+  }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
   @media (max-width: 1360px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   p { margin-top: auto; padding-top: 14px; font-size: 12px; color: var(--muted); }

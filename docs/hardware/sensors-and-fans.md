@@ -19,6 +19,25 @@
 - The GPU temperature here is about 3 °C above NVIDIA's own (54 against 51 °C at the same moment). The app
   shows this one, because the fans follow it. [tested]
 
+### R1 validation policy
+
+The recorded mock block gives 55 °C and 46 °C. The accepted interval of 1–125 °C
+is a software plausibility check, still to be verified on hardware. Zero and
+out-of-range bytes are unavailable independently. A sleeping or disabled GPU
+can retain an old temperature, so its byte is ignored. An unknown GPU state
+does not establish sleep. CPU temperature is always required.
+
+An empty reply, including a header without usable temperatures or any speed
+or duty data, provides no RPM evidence. Otherwise a zero tachometer count
+remains a valid stop. Unchanged readings alone do not indicate stale data.
+
+Either valid hot chip can trigger protection. Ending rescue or a heat rule
+requires complete readings. Five consecutive incomplete reads after settling
+trigger the warning and an Automatic request for Custom. If rejected, Custom
+remains eligible every 15 additional misses. Full speed takes precedence.
+The watched UI expires samples after five seconds. History uses collection
+time, including when a window opens from the tray.
+
 ## Fan curve
 
 ### Read: `GetDCHU_Data_Buffer(13)` [log]

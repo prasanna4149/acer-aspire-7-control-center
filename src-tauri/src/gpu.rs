@@ -83,7 +83,7 @@ pub struct Readings {
     memory_total_mb: u64,
     slow: Option<Slow>,
     /// What runs on the GPU, and so keeps it awake.
-    apps: Vec<App>,
+    apps: Option<Vec<App>>,
 }
 
 /// A program on the GPU, once for all its processes.
@@ -96,15 +96,49 @@ pub struct App {
     intel: bool,
 }
 
-fn apps(device: &Device) -> Vec<App> {
-    let graphics = device.running_graphics_processes().unwrap_or_default();
-    let compute = device.running_compute_processes().unwrap_or_default();
+/// No cached values and no driver connection for a sleeping GPU. Both NVML
+/// process lists must succeed before an unattended switch can assume idle.
+pub fn workload() -> crate::gpu_switch::Workload {
+    use crate::gpu_switch::Workload;
+    match devices::nvidia_awake_state() {
+        Some(false) => return Workload::Idle,
+        None => return Workload::Unknown,
+        Some(true) => {}
+    }
+    let Ok(nvml) = Nvml::init() else { return Workload::Unknown };
+    if !matches!(nvml.device_count(), Ok(1)) {
+        return Workload::Unknown;
+    }
+    let Ok(device) = nvml.device_by_index(0) else { return Workload::Unknown };
+    let graphics = device.running_graphics_processes();
+    let compute = device.running_compute_processes();
+    let unknown = graphics.is_err() || compute.is_err();
+    let mut names = std::collections::BTreeSet::new();
+    for p in graphics.into_iter().flatten().chain(compute.into_iter().flatten()) {
+        let name = process::name_of(p.pid).unwrap_or_else(|| "Unknown program".into());
+        names.insert(format!("{name} (PID {})", p.pid));
+    }
+    if names.is_empty() && !unknown {
+        return Workload::Idle;
+    }
+    if names.is_empty() {
+        return Workload::Unknown;
+    }
+    if unknown {
+        names.insert("Other programs could not be checked".into());
+    }
+    Workload::Busy(names.into_iter().collect())
+}
+
+fn apps(device: &Device) -> Option<Vec<App>> {
+    let graphics = device.running_graphics_processes().ok()?;
+    let compute = device.running_compute_processes().ok()?;
     let mut apps: Vec<App> = Vec::new();
     for id in graphics.iter().chain(&compute).map(|p| p.pid) {
         let path = process::path_of(id);
         let file = path.as_deref().and_then(|p| p.rsplit('\\').next()).map(str::to_owned);
         // A program that has just ended has no name any more.
-        let Some(name) = file.or_else(|| process::name_of(id)) else { continue };
+        let name = file.or_else(|| process::name_of(id)).unwrap_or_else(|| format!("PID {id}"));
         let path = path.filter(|p| gpu_choice::can_choose(p));
         if !apps.iter().any(|app| app.name == name && app.path == path) {
             let intel = path.as_deref().is_some_and(gpu_choice::is_intel);
@@ -112,7 +146,7 @@ fn apps(device: &Device) -> Vec<App> {
         }
     }
     apps.sort_by_key(|app| app.name.to_lowercase());
-    apps
+    Some(apps)
 }
 
 pub struct Monitor {
@@ -180,7 +214,7 @@ impl Monitor {
             memory_used_mb: memory.used >> 20,
             memory_total_mb: memory.total >> 20,
             // Not every driver answers this. The other readings still count.
-            apps: if with_apps { apps(&device) } else { Vec::new() },
+            apps: if with_apps { apps(&device) } else { None },
             slow: device.current_throttle_reasons().ok().and_then(|why| why_slow(load_pct, why)),
         })
     }

@@ -22,7 +22,7 @@
     const gpu = now?.gpu?.state === 'awake' ? now.gpu : null;
     const asleep = gpuRest(now?.gpu);
     const battery = now?.battery ?? null;
-    const degrees = (t: number | undefined) => (t === undefined ? strings.noData : `${t} °C`);
+    const degrees = (t: number | null | undefined) => (t == null ? strings.noData : `${t} °C`);
     const energy = (mwh: number | null | undefined) => mwh != null && `${wh(mwh)} Wh`;
     const gpuTemp = asleep ? asleep : degrees(fans?.gpu.temp_c);
     switch (part) {

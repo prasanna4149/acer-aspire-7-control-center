@@ -5,7 +5,7 @@ use crate::curve::SafeCurve;
 use serde::{Deserialize, Serialize};
 
 /// Blocks read with `GetDCHU_Data_Buffer`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum Read {
     /// Temperatures, fan speed and duty. See docs/hardware/sensors-and-fans.md.
     Sensors = 12,
@@ -14,7 +14,7 @@ pub enum Read {
 }
 
 /// Questions asked with `SetDCHU_DataEx(4, [function])`. They answer and change nothing.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum Query {
     /// What the laptop supports. See docs/hardware/commands.md, feature detection.
     Capabilities = 8,
@@ -44,7 +44,7 @@ pub enum FanMode {
 }
 
 /// The three parts of the keyboard light, and the sub-command that colours each.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Zone {
     Left = 240,
     Middle = 241,
@@ -105,7 +105,7 @@ pub const CURVE: i32 = 14;
 pub const REPORT_KEYS: i32 = 70;
 
 /// Everything the app can change in the firmware.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Write {
     Power(PowerMode),
     Fan(FanMode),
