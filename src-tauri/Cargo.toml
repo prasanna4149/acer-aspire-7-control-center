@@ -1,6 +1,6 @@
 [package]
 name = "control-center"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 description = "Open-source Control Center for the Acer Aspire A715-79G on Windows 11"
 license = "GPL-3.0-only"

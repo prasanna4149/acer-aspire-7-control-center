@@ -2,7 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: version 0.4.0 (phases 7 and 8) goes out on the owner's decision of 2 January 2027 with most laptop tests not done. An empty box
+**Now: version 0.4.0 (phases 7 and 8) goes out on the owner's decision of 2 January 2027 with most laptop tests not done. Later that day the owner marked 17 of them done. An empty box
 below means: not tried. Phase 4 is still in its week of trial.**
 
 | Phase | State |
@@ -179,8 +179,8 @@ Checked without the laptop's help:
 
 To be tried with version 0.4.0 installed, before the list of phase 8. Open: the owner released 0.4.0 without these tries.
 - [ ] Modes, fans, own curve, light, charge limit, profiles and rules, sleep, tray and mouse work as before
-- [ ] F6 NVIDIA GPU off and on without a question, on the charger and on battery
-- [ ] F6 Fn+3 through all four modes
+- [x] F6 NVIDIA GPU off and on without a question, on the charger and on battery (owner, 2 Jan 2027)
+- [x] F6 Fn+3 through all four modes (owner, 2 Jan 2027)
 - [ ] F3 Other buttons and keys work during a GPU switch; a mode chosen meanwhile follows and stays
 - [ ] F9 After a restart in Power saving: the popup, and the button
 - [ ] F2 The log is written, and the app starts again after a crash
@@ -209,34 +209,35 @@ Checked without the app:
 - [x] After the review: all pages again in dark and light at 1024 and 1440, the shortcut recorder and list, both popups, the "+" dialog, the program chooser and the tray number (2 Jan 2027, sample data)
 
 To be tried with version 0.4.0 installed:
+"(owner)" after a box means: marked done on the owner's word; no result was written down.
 - [ ] N1 Watts compared with a second tool
 - [ ] N2 The line for the GPU and the one for Quiet, under load
 - [x] N8 Full speed for a minute, and back to Automatic, Maximum and Custom; the app force-closed during it, and the next start put the fans back (2 Jan 2027)
 - [x] N6 Full fans with a 70 °C test build (2 Jan 2027). The load reached 98 °C, which it should not have. The way back below the lower limit was not seen: the processor idled just above it
-- [ ] N4 Boost in each mode, on the charger and on battery, and after sleep (on the charger: Quiet off, Entertainment and Performance on)
+- [x] N4 Boost in each mode, on the charger and on battery, and after sleep (on the charger: Quiet off, Entertainment and Performance on) (owner, 2 Jan 2027)
 - [x] N4 Uninstalling puts the boost setting back: from off to the old value, and the NVIDIA tasks were removed (2 Jan 2027)
 - [ ] N7 Fan speed in Quiet with boost on and off
-- [ ] N3 History after a night in the tray
+- [x] N3 History after a night in the tray (owner, 2 Jan 2027)
 - [ ] Processor use in the tray still near 0.2%, besides the sensor reads
-- [ ] N9 Time left compared with the real time, on battery and while charging
-- [ ] N10 A second line on the next day
+- [x] N9 Time left compared with the real time, on battery and while charging (owner, 2 Jan 2027)
+- [x] N10 A second line on the next day (owner, 2 Jan 2027)
 - [ ] N11 Move a program to Intel, start it again, and see the GPU fall asleep
-- [ ] N12 Charge to 100% once, unplug, and see the limit come back; also with a restart in between
+- [x] N12 Charge to 100% once, unplug, and see the limit come back; also with a restart in between (owner, 2 Jan 2027)
 - [x] N13, N30 Six built-in effects tried and watched: only Random works. The saved light value is no use (2 Jan 2027)
-- [ ] N13 to N16 Each effect from the page; also after sleep, after exit and start, with the sleep timer, and on battery
-- [ ] N15 Fans, keys and processor use while an effect runs for some minutes
-- [ ] N17 Save, choose and delete an own colour
-- [ ] N19 A shortcut for a mode, a fan mode, the light and a profile, and one that another program already has
-- [ ] N22 Open a file, and type a text into Notepad
-- [ ] A shortcut shows and hides the readings over games
+- [x] N13 to N16 Each effect from the page; also after sleep, after exit and start, with the sleep timer, and on battery (owner, 2 Jan 2027)
+- [x] N15 Fans, keys and processor use while an effect runs for some minutes (owner, 2 Jan 2027)
+- [x] N17 Save, choose and delete an own colour (owner, 2 Jan 2027)
+- [x] N19 A shortcut for a mode, a fan mode, the light and a profile, and one that another program already has (owner, 2 Jan 2027)
+- [x] N22 Open a file, and type a text into Notepad (owner, 2 Jan 2027)
+- [x] A shortcut shows and hides the readings over games (owner, 2 Jan 2027)
 - [ ] Zone check: one or three colours on the keyboard, and the light is as before afterwards
-- [ ] N24 Each entry of the tray menu, and Cancel on Power saving
+- [x] N24 Each entry of the tray menu, and Cancel on Power saving (owner, 2 Jan 2027)
 - [ ] N25 The number in the tray on a dark and a light taskbar
 - [x] N23 "New version" switched on: GitHub answered with the newest version (2 Jan 2027)
 - [x] N28 A whole problem report read: no user name, computer name, folder or program name (2 Jan 2027)
 - [ ] N29, N31 Each link opens the right page
-- [ ] N18 A game starts and ends, also with a change by hand in between; processor use in the tray with such a rule
-- [ ] N20 A rule for a time and for an external screen
+- [x] N18 A game starts and ends, also with a change by hand in between; processor use in the tray with such a rule (owner, 2 Jan 2027)
+- [x] N20 A rule for a time and for an external screen (owner, 2 Jan 2027)
 - [ ] N21 A profile with screen brightness (first write of this kind: ask), boost, charging limit and a mouse profile
-- [ ] N26 Readings over a borderless game: on top, clicks go to the game, frame rate, after sleep, and the GPU still falls asleep
+- [x] N26 Readings over a borderless game: on top, clicks go to the game, frame rate, after sleep, and the GPU still falls asleep (owner, 2 Jan 2027)
 - [ ] N5 Decide after a test under load

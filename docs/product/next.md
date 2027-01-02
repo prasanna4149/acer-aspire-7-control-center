@@ -15,7 +15,7 @@ effects without a look at the keyboard, the processor cost of Wave, the new-vers
 [phase 8 changelog](../changelog/phase-8-power-heat.md). Everything else in part A is open, and so is the GPU speed limit (N5).
 
 ### A. Still to try on the laptop
-The short boxes to tick are in [phases.md](phases.md). Here is how to try each one, and what is right.
+On 2 January 2027 the owner marked several tries done; they are no longer listed here. The short boxes to tick are in [phases.md](phases.md). Here is how to try each one, and what is right.
 
 **Needs a question to the owner first, because it writes something new**
 | What | How | Right when |
@@ -28,39 +28,28 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 |---|---|---|
 | Full fans when hot (N6) | A test build with a lower limit, so that nothing gets to 95 °C | Fans go to full, and back to your fan mode below the lower limit |
 | Full speed for a minute (N8) | From Automatic, Maximum and Custom; once exit the app meanwhile | Your fan mode is back each time |
-| Boost (N4, N7) | Each power mode, on charger and battery, after sleep, and after uninstalling. Compare the fan speed in Quiet with boost on and off | Windows has its old boost value after uninstalling. The fan speeds are written down for N7 |
-| NVIDIA GPU off and on (F6, F3, F9) | Without a question from Windows, with Fn+3, and a restart in Power saving | Other buttons keep working, and the popup comes after the restart |
-| Charge to 100% once (N12) | Start it, unplug; once with a restart in between | Your limit is back |
+| Fan speed and boost (N7) | Compare the fan speed in Quiet with boost on and off | The speeds are written down |
+| After a GPU switch (F3, F9) | Press other buttons during a switch; restart in Power saving | They keep working, and the popup comes after the restart |
 
 **Keyboard light**
 | What | How | Right when |
 |---|---|---|
 | Zone check | Lighting > Check the zones, then count the colours on the keyboard | Your answer is kept, and the light is as before |
-| Each effect (N13 to N16) | Random, Heartbeat, Spectrum, Wave, Temperature, Battery, Power mode, Screen, Music | It does what the page says, and "Still" brings your colour back |
-| Cost of an effect (N15) | Let Wave run for 5 minutes and look at Task Manager. Expected: about a tenth of one processor thread | Fans, Fn keys and temperatures work as before |
-| Rest | Unplug the charger; leave the laptop alone for 5 minutes; use the 30 s sleep timer | The light stands still, and the sleep timer still turns it off |
-| After sleep and after a restart | With an effect on | The effect is back. With "Restore at start-up" off it is not |
-| My colours (N17) | Save, choose, delete, and use one in a profile | |
 
 **Automatic**
 | What | How | Right when |
 |---|---|---|
-| A game starts and ends (N18) | Rule "Program runs". Change one thing by hand in between | The old settings come back 15 s after the end, apart from what you changed |
-| Time, external screen, hot (N20) | One rule for each | It acts once, and goes back at the end |
 | Old rules | Install over the version in use now | Your rules for charger and battery are in the new list |
-| Own shortcuts (N19, N22) | A mode, fans, light, a profile, the readings over games; one that another program has; open a file; type a text into Notepad | The popup names what happened. No key stays pressed |
 | Use in the tray | A program rule on, window closed, 5 minutes | Still near 0.2% of one thread, besides the sensor reads |
 
 **Everyday**
 | What | How | Right when |
 |---|---|---|
-| Tray menu (N24) | Each entry, and Cancel on Power saving | The mark goes back after Cancel |
 | Temperature in the tray icon (N25) | Dark and light taskbar | The number can be read |
-| Readings over games (N26) | A borderless game; also after sleep and with another screen size | On top, clicks go to the game, same frame rate, and the NVIDIA GPU still falls asleep afterwards |
 | New version (N23) | Switch it on and wait 3 minutes after a start. The question to GitHub was never really asked yet | The log has no error |
 | Problem report (N28) | Read the whole text | No name, folder, serial number or own text |
 | Links (N29, N31) | Night light, colour profile, Acer support page | The right page opens. The Acer address comes from search results and was not opened |
-| Watts, time left, history, health (N1, N3, N9, N10), programs on the GPU (N11) | Against a second tool; a night in the tray; the next day; move one program to Intel | The numbers are believable, and the GPU falls asleep |
+| Watts (N1), programs on the GPU (N11) | Against a second tool; move one program to Intel | The numbers are believable, and the GPU falls asleep |
 
 ### B. Decided on 2 January 2027
 | What | Decision |
@@ -71,7 +60,7 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 | **Effects on battery** | They stay still on battery, to save power. No switch |
 
 ### C. To build: done
-The zone check on the Lighting page, and a shortcut that shows or hides the readings over games. Neither was tried on the laptop.
+The zone check on the Lighting page, and a shortcut that shows or hides the readings over games. The zone check was not tried on the laptop; the owner marked the shortcut done.
 
 ### D. Before and after a release
 | What | What is open |

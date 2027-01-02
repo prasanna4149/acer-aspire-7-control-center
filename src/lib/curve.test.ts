@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { DEFAULT_CURVE, allowed, place, type Pair } from './curve';
+import { DEFAULT_CURVE, PRESETS, allowed, place, type Pair } from './curve';
 
 const pair = (t2: number, d2: number, t3: number, d3: number): Pair => [
   { temp_c: t2, duty_pct: d2 },
@@ -32,4 +32,8 @@ test('wherever a point is dragged, the curve stays allowed', () => {
     now = place(now, (i % 2) as 0 | 1, 30 + ((i * 37) % 80), ((i * 53) % 120) - 10);
     expect(allowed(now), JSON.stringify(now)).toBe(true);
   }
+});
+
+test('the ready curves are inside the limits', () => {
+  for (const [name, curve] of Object.entries(PRESETS)) expect(allowed(curve.cpu) && allowed(curve.gpu), name).toBe(true);
 });

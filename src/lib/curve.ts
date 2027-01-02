@@ -13,6 +13,14 @@ export const DEFAULT_CURVE: Curve = {
 };
 const TEMP_STEP = 5;
 
+const points = (t2: number, d2: number, t3: number, d3: number): Pair => [{ temp_c: t2, duty_pct: d2 }, { temp_c: t3, duty_pct: d3 }];
+/** Ready curves. Quiet starts later, Cool speeds up early. None of them is measured yet (docs/product/cooling.md). */
+export const PRESETS = {
+  quiet: { cpu: points(60, 40, 80, 66), gpu: points(60, 45, 80, 66) },
+  balanced: { cpu: points(55, 50, 75, 75), gpu: points(55, 55, 75, 75) },
+  cool: { cpu: points(55, 55, 75, 90), gpu: points(55, 60, 75, 90) },
+} satisfies Record<string, Curve>;
+
 /** The slowest the fans may be: as the laptop's own curve, 66% at 80 °C up to 100% at 100 °C. */
 export const lowest = (temp: number): number => (temp < HOT ? 0 : 66 + (temp - HOT) * 1.7);
 

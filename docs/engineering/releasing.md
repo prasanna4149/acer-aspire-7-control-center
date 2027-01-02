@@ -43,9 +43,15 @@ A release has the installer, `ControlCenter.cer` and `SHA256SUMS.txt`. Steps to 
 It may be refused or held up: Microsoft does not know our certificate, so SmartScreen or Defender may stop it in their tests, and the
 app is for one laptop and needs another program first. The first pull request says both.
 
-## The vendor DLL
-`InsydeDCHU.dll` may not be published, so it is not in git, not on GitHub and not in the installer. The installer copies
-it from `C:\Program Files (x86)\ControlCenter\DCHU\`, where the old app keeps it. That copy has the same code as the one in
+## The vendor files
+`InsydeDCHU.dll` and the two driver packages are not in git. The owner has permission to ship them (2 January 2027).
+
+| Installer built | What is in it |
+|---|---|
+| on a computer with the files in `vendor/` (`npm run tauri build`) | the DLL and both drivers. It installs a driver only on this model, and only when one is missing. Not yet tried on a clean Windows |
+| on GitHub (the Release workflow) | neither: GitHub does not have the files. The old Control Center is still needed |
+
+Without a DLL of its own, the installer copies one from `C:\Program Files (x86)\ControlCenter\DCHU\`, where the old app keeps it. That copy has the same code as the one in
 `vendor/` and is signed by Clevo [tested, 1 Jan 2027]. The copies in the driver folder and one folder up lack
 `SetDCHU_DataEx`, so they cannot be used.
 

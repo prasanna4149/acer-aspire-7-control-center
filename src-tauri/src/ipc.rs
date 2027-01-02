@@ -1930,4 +1930,104 @@ mod tests {
             }
         });
     }
+
+    /// Step 1 of docs/product/cooling.md: ten minutes of processor load in each fan mode, in Performance.
+    /// The app has to be closed. `CC_FANS` picks modes, for example `custom`.
+    /// cargo test --release cooling_measurement -- --ignored --nocapture
+    #[test]
+    #[ignore = "needs the laptop, changes the fans, loads the processor for a long time"]
+    fn cooling_measurement() {
+        use crate::{
+            config::Config,
+            curve::{Curve, Point, SafeCurve},
+            firmware::real::Real,
+            os::cpu,
+        };
+        const STEP_S: u64 = 10;
+        // `CC_LOAD_S` shortens a run. Rest and cooling are a third of it.
+        let load_s: u64 = std::env::var("CC_LOAD_S").map_or(600, |s| s.parse().unwrap());
+        let cool_s = (load_s / 3).min(180);
+        struct Restore<'a>(&'a Queue, &'a AtomicBool, Config);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                self.1.store(true, Ordering::Relaxed);
+                let saved = &self.2;
+                let curve = SafeCurve::new(saved.curve.unwrap_or(crate::curve::DEFAULT))
+                    .map(|c| self.0.write(Write::FanCurve(c)));
+                let fans = self.0.write(Write::Fan(saved.fan_mode.unwrap_or(FanMode::Automatic)));
+                let mode = saved.power_mode.unwrap_or(PowerMode::Performance);
+                let sent = (self.0.write(Write::Power(mode)), power::set(mode));
+                println!("put back: curve {curve:?}, fans {fans:?}, power {sent:?}");
+            }
+        }
+        assert_eq!(battery::plugged_in(), Some(true), "connect the charger");
+        assert!(system::is_this_laptop());
+        let path = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap());
+        let text = std::fs::read_to_string(path.join("ControlCenter/config.json")).unwrap();
+        let saved: Config = serde_json::from_str(&text).unwrap();
+        let fan = |a, b, c, d| [Point { temp_c: a, duty_pct: b }, Point { temp_c: c, duty_pct: d }];
+        let cooler = Curve { cpu: fan(55, 55, 75, 90), gpu: fan(55, 60, 75, 90) };
+        let cooler = SafeCurve::new(cooler).unwrap();
+        let wanted = std::env::var("CC_FANS").unwrap_or("automatic,custom,maximum".into());
+        let firmware = Queue::start(Real::load);
+        let stop = AtomicBool::new(false);
+        let _restore = Restore(&firmware, &stop, saved);
+        firmware.write(Write::Power(PowerMode::Performance)).unwrap();
+        power::set(PowerMode::Performance).unwrap();
+        firmware.write(Write::FanCurve(cooler)).unwrap();
+        let mut monitor = cpu::Monitor::new().unwrap();
+        let mut sample = |phase: &str, second: u64| {
+            thread::sleep(Duration::from_secs(STEP_S));
+            let fans = decode::sensors(&firmware.read(Read::Sensors).unwrap());
+            println!("{phase},{second},{fans:?},{:?}", monitor.poll());
+            fans.hottest()
+        };
+        // `CC_FANS=restore` only puts the saved settings back, after a run that was cut off.
+        let rest_s = if wanted == "restore" { 0 } else { cool_s.min(120) };
+        for second in (STEP_S..=rest_s).step_by(STEP_S as usize) {
+            sample("rest", second);
+        }
+        for name in wanted.split(',').filter(|&name| name != "restore") {
+            let mode = match name {
+                "automatic" => FanMode::Automatic,
+                "custom" => FanMode::Custom,
+                "maximum" => FanMode::Maximum,
+                _ => panic!("no fan mode {name}"),
+            };
+            firmware.write(Write::Fan(mode)).unwrap();
+            stop.store(false, Ordering::Relaxed);
+            thread::scope(|scope| {
+                // Stops the load also when a sample fails.
+                struct Stop<'a>(&'a AtomicBool);
+                impl Drop for Stop<'_> {
+                    fn drop(&mut self) {
+                        self.0.store(true, Ordering::Relaxed);
+                    }
+                }
+                let _stop = Stop(&stop);
+                for _ in 0..thread::available_parallelism().unwrap().get() {
+                    scope.spawn(|| {
+                        let mut n = 1u64;
+                        while !stop.load(Ordering::Relaxed) {
+                            n = std::hint::black_box(
+                                n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1),
+                            );
+                        }
+                    });
+                }
+                let mut hot = 0;
+                for second in (STEP_S..=load_s).step_by(STEP_S as usize) {
+                    hot = if sample(name, second) >= 99 { hot + 1 } else { 0 };
+                    if hot == 3 {
+                        println!("{name}: stopped, too hot");
+                        break;
+                    }
+                }
+            });
+            firmware.write(Write::Fan(FanMode::Maximum)).unwrap();
+            for second in (STEP_S..=cool_s).step_by(STEP_S as usize) {
+                sample("cooling", second);
+            }
+        }
+    }
 }

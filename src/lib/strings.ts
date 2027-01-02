@@ -86,6 +86,8 @@ export const strings = {
   tooSlow: 'Too slow',
   curveChanged: 'Not applied yet',
   curveReset: 'Reset',
+  readyCurves: 'Ready curves',
+  presets: { quiet: 'Quiet', balanced: 'Balanced', cool: 'Cool' },
   curveLimits: 'For safety the fans never stop, and the red area is not allowed. Reset puts in the curve the laptop came with.',
   undo: 'Undo',
   apply: 'Apply',
