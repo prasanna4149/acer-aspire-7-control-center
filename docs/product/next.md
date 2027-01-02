@@ -74,7 +74,7 @@ The short boxes to tick are in [phases.md](phases.md). Here is how to try each o
 ### D. Before and after a release
 | What | What is open |
 |---|---|
-| Commit, pull request, merge | Everything is on branch `phase-8-power-heat` |
+| Commit, pull request, merge | Everything is on branch `version-0.4.0` |
 | Installer | Build it, install it over the old version, uninstall it once |
 | Pictures in the README | Take new ones: Modes, Lighting and Settings changed |
 | **P2 winget** | Files and steps are ready in `packaging/winget`. Open: the name `prasanna4149.ControlCenter`, one run of `fill.ps1` with a real release, and sending it in. It may be refused: without the vendor DLL the app has no readings on their test computer, and the certificate is our own |

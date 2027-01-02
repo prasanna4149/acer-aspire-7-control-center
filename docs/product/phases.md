@@ -2,7 +2,7 @@
 
 Progress of the build. The order and the goal of each phase are in [roadmap.md](roadmap.md).
 
-**Now: phase 8 is built on branch `phase-8-power-heat`. Version 0.3.0 was never tried on the laptop, so phases 7 and 8 are tried together
+**Now: phase 8 is built on branch `version-0.4.0`. Version 0.3.0 was never tried on the laptop, so phases 7 and 8 are tried together
 with 0.4.0. Phase 4 is still in its week of trial.**
 
 | Phase | State |
@@ -193,7 +193,7 @@ To be tried with version 0.4.0 installed, before the list of phase 8:
 ## Phase 8: Power, heat and battery
 Done when: each test below passed on the laptop.
 
-Built on branch `phase-8-power-heat`, version 0.4.0. Details: [changelog](../changelog/phase-8-power-heat.md). The numbers are
+Built on branch `version-0.4.0`, version 0.4.0. Details: [changelog](../changelog/phase-8-power-heat.md). The numbers are
 those of [next.md](next.md).
 
 Checked without the app:
