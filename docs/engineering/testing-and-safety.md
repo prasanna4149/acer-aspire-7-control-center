@@ -55,6 +55,10 @@ In `src-tauri/src/heat.rs` (`Rescue`), on for everyone, with a switch in Setting
 | Processor boost in the Windows power plan (not firmware) | yes, 2 Jan 2027: 2 to 0 and back, no admin rights, the Windows power mode stays |
 | Graphics chip of a program in Windows (not firmware) | yes, 2 Jan 2027, for a test program, and removed; effect on a real program not watched |
 | GPU speed limit, `nvidia-smi -lgc` (not firmware, not in the app) | accepted and removed, 2 Jan 2027; effect not proven, the GPU had little to do |
+| Built-in effects of the keyboard light | yes, 2 Jan 2027, six of them, watched: only Random works; the light was put back |
+| Fast colour changes, 15 a second | yes, 2 Jan 2027: smooth, and sensors still answer |
+| Screen brightness from a profile (Windows, not firmware) | **never sent: ask the owner first** |
+| Mouse profile in a rule | **not tried**: it stores settings in the mouse at the start and the end of the rule |
 | Fan curve (command 14) | yes, 1 Jan 2027 |
 | Battery charge limit (function 31) | yes, 1 Jan 2027 |
 | Once to 100%, and the limit back by itself (same command) | not yet |
