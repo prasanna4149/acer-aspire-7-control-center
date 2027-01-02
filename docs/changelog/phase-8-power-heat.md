@@ -132,6 +132,8 @@ pickers, and moving effects send the average of their three zones. The check was
 - Each software effect ran without an error; the colours on the keyboard were not watched. Wave cost 10% of one processor thread.
 - The new-version check got an answer from GitHub, and a whole problem report held no private names.
 
+- Uninstalled once: boost was back to its old value, the tasks were gone, and the settings stayed. The released installer then went on.
+
 Not tried: the rest of part A in [next.md](../product/next.md). The owner released 0.4.0 anyway.
 
 ## 5. Good to know
