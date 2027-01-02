@@ -44,7 +44,7 @@ It may be refused or held up: Microsoft does not know our certificate, so SmartS
 app is for one laptop and needs another program first. The first pull request says both.
 
 ## The vendor files
-`InsydeDCHU.dll` and the two driver packages are in git, in `vendor/`. The owner has permission to ship them (2 January 2027).
+`InsydeDCHU.dll` and the two driver packages are in git, in `vendor/`.
 Every installer, built here or by the Release workflow, packs them. It installs a driver only on this model, and only when
 one is missing. Not yet tried on a Windows without the old Control Center. The workflow stops if the files are not in the
 installer. `.gitattributes` keeps git from changing them: a changed line ending would break the drivers' signatures.
